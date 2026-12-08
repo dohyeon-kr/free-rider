@@ -58,3 +58,15 @@ In **Start with OpenAPI** for a new collection, or **OpenAPI / API Specification
 This authentication is **only for downloading the specification**, separate from generated API request authentication. Credentials are reused for the same collection and URL during the current app session only. Changing the URL or closing the app clears them. They are not included in saved workspaces, collection exports, or Git sharing. Enter them again after restarting.
 
 For HTTP 401, check the username/password; for HTTP 403, check specification access permissions. Use the authentication fields rather than embedding `user:password@` in the URL. HTTPS is recommended. Redirects remain disabled.
+
+### Configure Viewup Swagger for the app and MCP
+
+Set these variables in the environment that launches Free Rider, then restart the app. Keep the credentials in your local launcher or secret manager.
+
+| Variable | Value |
+|---|---|
+| `FREE_RIDER_SWAGGER_ORIGIN` | The exact HTTPS origin, e.g. `https://docs.example.com:8443`. Include the port if needed. HTTP is supported on localhost, 127.0.0.1 and [::1] for local development. |
+| `SWAGGER_API_USERNAME` | Swagger reader username |
+| `SWAGGER_API_PASSWORD` | Swagger reader password |
+
+Connect to `/v2/docs-json` or `/v2/docs-yaml` on that origin and select **Swagger (environment)**. MCP automatically uses the same configuration for these document URLs. Other origins and paths, incomplete configuration, and **No Auth** use anonymous requests. Redirects are rejected. The upstream server returns 401 for invalid credentials and 404 when the documents are disabled.
