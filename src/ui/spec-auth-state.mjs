@@ -12,10 +12,10 @@ export class SpecAuthSession {
   }
 
   set(collectionId, source, auth) {
-    if (auth?.type !== "basic") return this.clear(collectionId);
+    if (!["basic", "swagger"].includes(auth?.type)) return this.clear(collectionId);
     this.#entries.set(collectionId, {
       source: String(source || "").trim(),
-      auth: { type: "basic", username: auth.username, password: auth.password },
+      auth: auth.type === "swagger" ? { type: "swagger" } : { type: "basic", username: auth.username, password: auth.password },
     });
   }
 

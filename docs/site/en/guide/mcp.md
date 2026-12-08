@@ -137,7 +137,7 @@ Use `set_openapi_source` to link or change an HTTP/HTTPS specification URL.
 
 The URL is fetched and parsed before it is saved. This only changes the linked specification source; it does **not** apply endpoint changes. Run `review_openapi` afterwards to inspect the diff. `unlink_openapi` disconnects the source while keeping the collection's saved requests intact.
 
-Source writes are rejected while the app has unsaved edits. Basic Auth credentials used by the OpenAPI UI are intentionally session-only and are not exposed through MCP, so protected specifications that need those credentials must still be managed from the app. Local specification files can be read when already linked, but linking a new local file remains an explicit file-picker action in the UI.
+Source writes are rejected while the app has unsaved edits. Basic Auth credentials used by the OpenAPI UI are intentionally session-only and are not exposed through MCP, while MCP can use the [configured Swagger origin](./openapi-sync.md#configure-viewup-swagger-for-the-app-and-mcp) for Viewup documents. Local specification files can be read when already linked, but linking a new local file remains an explicit file-picker action in the UI.
 
 ## Review OpenAPI changes
 

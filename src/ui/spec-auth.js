@@ -3,11 +3,11 @@ import { el, field, input, secretInput, select } from "./dom.js";
 export function specAuthEditor(initial = { type: "none" }, onChange = () => {}) {
   let auth = initial.type === "basic"
     ? { type: "basic", username: initial.username || "", password: initial.password || "" }
-    : { type: "none" };
+    : { type: initial.type === "swagger" ? "swagger" : "none" };
   const notify = () => onChange(structuredClone(auth));
   const details = el("div");
-  const type = select(auth.type, [["none", "No Auth"], ["basic", "Basic Auth"]], value => {
-    auth = value === "basic" ? { type: "basic", username: "", password: "" } : { type: "none" };
+  const type = select(auth.type, [["none", "No Auth"], ["basic", "Basic Auth"], ["swagger", "Swagger (environment)"]], value => {
+    auth = value === "basic" ? { type: "basic", username: "", password: "" } : { type: value };
     draw();
     notify();
   }, { "aria-label": "Specification authentication", "data-spec-auth-type": "" });

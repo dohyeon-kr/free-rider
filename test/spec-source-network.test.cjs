@@ -32,3 +32,35 @@ test("spec authentication works with the real bounded transport and cannot follo
   await assert.rejects(readSpecSource(base + "/redirect", auth, fetchText));
   assert.equal(redirected, 0);
 });
+
+test("configured Swagger credentials stay on the trusted origin and document routes", async t => {
+  const env = { SWAGGER_API_USERNAME: "fixture", SWAGGER_API_PASSWORD: "fixture:pw" };
+  const expected = "Basic " + Buffer.from("fixture:fixture:pw").toString("base64");
+  const mode = { type: "swagger" };
+  let foreignHits = 0;
+  async function listen(handler) {
+    const server = http.createServer(handler);
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+    t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
+    return "http://127.0.0.1:" + server.address().port;
+  }
+  const other = await listen((req, res) => {
+    foreignHits++;
+    res.end(req.headers.authorization ? "unexpected credentials" : "anonymous");
+  });
+  const origin = await listen((req, res) => {
+    if (req.url.includes("?redirect")) res.writeHead(307, { Location: other + "/v2/docs-json" });
+    res.end(req.headers.authorization === expected ? "authenticated" : "anonymous");
+  });
+  env.FREE_RIDER_SWAGGER_ORIGIN = origin;
+  const load = (url, auth = mode, config = env) => readSpecSource(url, auth, fetchText, config);
+  for (const path of ["/v2/docs-json", "/v2/docs-yaml"])
+    assert.equal(await load(origin + path), "authenticated");
+  await assert.rejects(load(origin + "/v2/docs-json?redirect"));
+  assert.equal(foreignHits, 0);
+  assert.equal(await load(other + "/v2/docs-json"), "anonymous");
+  assert.equal(await load(origin + "/v2/docs-json-extra"), "anonymous");
+  assert.equal(await load(origin + "/v2/docs-json", { type: "none" }), "anonymous");
+  for (const config of [{ FREE_RIDER_SWAGGER_ORIGIN: "" }, { FREE_RIDER_SWAGGER_ORIGIN: origin + "/docs" }, { SWAGGER_API_PASSWORD: "" }])
+    assert.equal(await load(origin + "/v2/docs-json", mode, { ...env, ...config }), "anonymous");
+});

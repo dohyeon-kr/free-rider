@@ -58,3 +58,15 @@ URL로 가져온 명세에서 상대 server URL을 사용하면 **명세 URL을 
 이 인증은 **명세 파일 다운로드 전용**이며, 생성된 API 요청의 Auth와 별개입니다. 인증 정보는 같은 컬렉션과 URL에서 앱 실행 중에만 재사용하고, URL 변경 또는 앱 종료 시 삭제합니다. 워크스페이스 저장, 컬렉션 Export, Git 공유에는 포함되지 않습니다. 재실행 후에는 다시 입력하세요.
 
 HTTP 401은 아이디/비밀번호를, HTTP 403은 명세 접근 권한을 확인하세요. URL에 `user:password@`를 넣지 말고 인증 입력란을 사용하세요. HTTPS 사용을 권장하며, 리다이렉트는 기존과 동일하게 허용하지 않습니다.
+
+### 앱과 MCP에서 Viewup Swagger 연결하기
+
+Free Rider를 실행하는 환경에 다음 변수를 설정하고 앱을 다시 시작하세요. 계정 정보는 로컬 실행 환경이나 비밀 관리자에 보관하세요.
+
+| 변수 | 값 |
+|---|---|
+| `FREE_RIDER_SWAGGER_ORIGIN` | 문서 서버의 HTTPS origin(예: `https://docs.example.com:8443`). 포트를 사용하면 함께 입력하세요. 로컬 개발 시 localhost, 127.0.0.1, [::1]에서는 HTTP도 지원합니다. |
+| `SWAGGER_API_USERNAME` | Swagger 문서 조회 계정 |
+| `SWAGGER_API_PASSWORD` | Swagger 문서 조회 비밀번호 |
+
+해당 서버의 `/v2/docs-json` 또는 `/v2/docs-yaml` URL을 입력하고 **Swagger (environment)**를 선택하세요. MCP는 이 두 문서를 조회할 때 같은 설정을 자동으로 사용합니다. 다른 origin이나 경로, 불완전한 설정, **No Auth**에서는 익명으로 요청합니다. 리디렉션은 차단합니다. 서버는 계정 정보가 틀리면 401, 문서가 비활성화되어 있으면 404를 반환합니다.

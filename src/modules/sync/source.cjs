@@ -15,7 +15,20 @@ function specFetchOptions(auth) {
   };
 }
 
-async function readSpecSource(source, auth, fetchText) {
+function swaggerAuth(url, env) {
+  if (!["/v2/docs-json", "/v2/docs-yaml"].includes(url.pathname)) return;
+  const configured = env.FREE_RIDER_SWAGGER_ORIGIN;
+  if (!configured) return;
+  let origin;
+  try { origin = new URL(configured); } catch { return; }
+  if (origin.href !== origin.origin + "/" || origin.origin !== url.origin) return;
+  if (origin.protocol !== "https:" && !["127.0.0.1", "[::1]", "localhost"].includes(origin.hostname)) return;
+  const username = env.SWAGGER_API_USERNAME;
+  const password = env.SWAGGER_API_PASSWORD;
+  if (username && password) return { type: "basic", username, password };
+}
+
+async function readSpecSource(source, auth, fetchText, env = process.env) {
   let url;
   try { url = new URL(String(source).trim()); }
   catch { throw Error("올바른 OpenAPI HTTP/HTTPS URL을 입력하세요."); }
@@ -24,7 +37,7 @@ async function readSpecSource(source, auth, fetchText) {
   if (url.username || url.password)
     throw Error("URL에 인증 정보를 넣지 말고 명세의 Basic Auth 입력란을 사용하세요.");
   // Keep the existing transport's timeout, size limit and redirect rejection.
-  const result = await fetchText(url.href, specFetchOptions(auth));
+  const result = await fetchText(url.href, specFetchOptions(auth?.type === "swagger" ? swaggerAuth(url, env) : auth));
   if (result.status === 401)
     throw Error("명세 HTTP 401: Basic Auth 아이디와 비밀번호를 확인하세요.");
   if (result.status === 403)

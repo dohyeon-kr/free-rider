@@ -62,7 +62,7 @@ async function loadGeneratedSpec({ collection }) {
     };
   }
   if (String(collection.source || "").trim()) {
-    return callApp("sync-spec", collection.source, collection.requests || [], undefined);
+    return callApp("sync-spec", collection.source, collection.requests || [], { type: "swagger" });
   }
   throw Error("Collection has no linked OpenAPI specification.");
 }
