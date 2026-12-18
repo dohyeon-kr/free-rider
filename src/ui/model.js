@@ -1,4 +1,13 @@
 export const REQUEST_TYPES = Object.freeze(["http", "sse", "websocket"]);
+// [value, label] for the request body type selector. "multipart" is rendered by
+// ui/multipart-body.js; "form-urlencoded" keeps its rows in request.form.
+export const BODY_TYPES = Object.freeze([
+  ["json", "JSON"],
+  ["text", "Text"],
+  ["none", "No Body"],
+  ["multipart", "Multipart / File"],
+  ["form-urlencoded", "Form URL Encoded"],
+]);
 
 export function requestTypeLabel(value) {
   const type = typeof value === "string" ? value : value?.type;

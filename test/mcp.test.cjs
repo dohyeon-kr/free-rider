@@ -941,3 +941,158 @@ test("tool errors are returned as MCP tool errors", async () => {
   assert.equal(result.result.isError, true);
   assert.match(result.result.content[0].text, /Collection not found/);
 });
+
+function callTool(instance, name, args) {
+  return instance
+    .handle({ jsonrpc: "2.0", id: 99, method: "tools/call", params: { name, arguments: args } })
+    .then((result) => result.result);
+}
+
+function writableServer(state, overrides = {}) {
+  const calls = { saved: null, reloads: 0 };
+  const instance = server({
+    loadWorkspace: async () => structuredClone(state),
+    saveWorkspace: async (next) => {
+      calls.saved = structuredClone(next);
+      return true;
+    },
+    reloadWorkspace: async () => {
+      calls.reloads += 1;
+    },
+    ...overrides,
+  });
+  return { instance, calls };
+}
+
+test("set_request without requestId creates a new request like the app and returns its id", async () => {
+  const state = fixture();
+  const { instance, calls } = writableServer(state);
+  const result = await callTool(instance, "set_request", {
+    collectionId: "collection-1",
+    name: "  Issue token  ",
+    group: "auth",
+    method: "post",
+    url: "{{baseUrl}}/oauth/token",
+    bodyType: "form-urlencoded",
+    form: [
+      { key: "grant_type", value: "client_credentials", enabled: true },
+      { key: "assertion", value: "ab+cd/ef==", enabled: true },
+    ],
+  });
+
+  assert.equal(result.isError, undefined);
+  const created = JSON.parse(result.content[0].text);
+  assert.match(created.id, /^[0-9a-f-]{36}$/);
+  assert.notEqual(created.id, "request-1");
+  assert.equal(created.name, "Issue token");
+  assert.equal(created.group, "auth");
+  assert.equal(created.type, "http");
+  assert.equal(created.method, "POST");
+  assert.equal(created.bodyType, "form-urlencoded");
+  assert.deepEqual(created.form[1], { key: "assertion", value: "ab+cd/ef==", enabled: true });
+  assert.equal(created.manual, true);
+  assert.deepEqual(created.authConfig, { type: "inherit" });
+
+  const savedRequests = calls.saved.collections[0].requests;
+  assert.equal(savedRequests.length, 2);
+  assert.equal(savedRequests[0].id, "request-1");
+  assert.deepEqual(savedRequests[1], created);
+  assert.equal(calls.reloads, 1);
+
+  const read = await callTool(
+    writableServer(calls.saved).instance,
+    "get_request",
+    { collectionId: "collection-1", requestId: created.id },
+  );
+  assert.deepEqual(JSON.parse(read.content[0].text), created);
+});
+
+test("set_request create works with only collectionId and uses app defaults", async () => {
+  const { instance, calls } = writableServer(fixture());
+  const result = await callTool(instance, "set_request", { collectionId: "collection-1" });
+  const created = JSON.parse(result.content[0].text);
+  assert.equal(created.name, "Untitled Request");
+  assert.equal(created.method, "GET");
+  assert.equal(created.url, "{{baseUrl}}/");
+  assert.equal(created.bodyType, "json");
+  assert.equal(calls.saved.collections[0].requests.length, 2);
+});
+
+test("set_request create honors realtime request types", async () => {
+  const { instance } = writableServer(fixture());
+  const result = await callTool(instance, "set_request", {
+    collectionId: "collection-1",
+    name: "Stream",
+    type: "sse",
+  });
+  const created = JSON.parse(result.content[0].text);
+  assert.equal(created.type, "sse");
+  assert.deepEqual(created.sse, { autoReconnect: true });
+});
+
+test("set_request with an unknown requestId still fails and points to creation", async () => {
+  const { instance, calls } = writableServer(fixture());
+  const result = await callTool(instance, "set_request", {
+    collectionId: "collection-1",
+    requestId: "typo",
+    name: "Oops",
+  });
+  assert.equal(result.isError, true);
+  assert.match(result.content[0].text, /Request not found: typo/);
+  assert.match(result.content[0].text, /Omit requestId/);
+  assert.equal(calls.saved, null);
+});
+
+test("set_request create rejects unsaved UI changes and invalid fields without saving", async () => {
+  const dirty = writableServer(fixture(), { hasUnsavedChanges: () => true });
+  const blocked = await callTool(dirty.instance, "set_request", { collectionId: "collection-1", name: "X" });
+  assert.equal(blocked.isError, true);
+  assert.match(blocked.content[0].text, /Save the Free Rider workspace/);
+  assert.equal(dirty.calls.saved, null);
+
+  const invalid = writableServer(fixture());
+  const bad = await callTool(invalid.instance, "set_request", { collectionId: "collection-1", bodyType: "xml" });
+  assert.equal(bad.isError, true);
+  assert.match(bad.content[0].text, /form-urlencoded/);
+  assert.equal(invalid.calls.saved, null);
+});
+
+test("set_request patches form-urlencoded rows on an existing request", async () => {
+  const { instance, calls } = writableServer(fixture());
+  const result = await callTool(instance, "set_request", {
+    collectionId: "collection-1",
+    requestId: "request-1",
+    bodyType: "form-urlencoded",
+    form: { username: "kim", password: "p+w/d=" },
+  });
+  const request = JSON.parse(result.content[0].text);
+  assert.equal(request.id, "request-1");
+  assert.equal(request.bodyType, "form-urlencoded");
+  assert.deepEqual(request.form, { username: "kim", password: "p+w/d=" });
+  assert.deepEqual(calls.saved.collections[0].requests[0].form, request.form);
+
+  const bad = await callTool(writableServer(fixture()).instance, "set_request", {
+    collectionId: "collection-1",
+    requestId: "request-1",
+    form: "a=1",
+  });
+  assert.equal(bad.isError, true);
+  assert.match(bad.content[0].text, /form must be an object or array/);
+});
+
+test("tools/list advertises request creation and the form-urlencoded body type", async () => {
+  const result = await server().handle({ jsonrpc: "2.0", id: 3, method: "tools/list", params: {} });
+  const tool = result.result.tools.find((item) => item.name === "set_request");
+  assert.deepEqual(tool.inputSchema.required, ["collectionId"]);
+  assert.match(tool.description, /Omit requestId to create/);
+  assert.deepEqual(tool.inputSchema.properties.bodyType.enum, [
+    "json",
+    "text",
+    "none",
+    "multipart",
+    "form-urlencoded",
+  ]);
+  assert.ok(tool.inputSchema.properties.form);
+  const get = result.result.tools.find((item) => item.name === "get_request");
+  assert.match(get.description, /form/);
+});

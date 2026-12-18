@@ -76,7 +76,7 @@ function interceptorPatch(args = {}) {
 
 
 const REQUEST_TYPES = new Set(["http", "sse", "websocket"]);
-const BODY_TYPES = new Set(["json", "text", "none", "multipart"]);
+const BODY_TYPES = new Set(["json", "text", "none", "multipart", "form-urlencoded"]);
 const AUTH_TYPES = new Set(["inherit", "none", "bearer", "basic"]);
 const REQUEST_PATCH_FIELDS = [
   "name",
@@ -89,6 +89,7 @@ const REQUEST_PATCH_FIELDS = [
   "vars",
   "body",
   "bodyType",
+  "form",
   "authConfig",
   "extract",
   "description",
@@ -108,7 +109,30 @@ function cloneRows(value, name) {
   return structuredClone(value);
 }
 
-function requestPatch(args = {}) {
+// Mirrors request() in src/ui/model.js so MCP-created requests are saved and
+// rendered exactly like requests created from the app (see request-defaults test).
+function newRequest(group = "", type = "http") {
+  return {
+    id: randomUUID(),
+    name: "Untitled Request",
+    group,
+    type: REQUEST_TYPES.has(type) ? type : "http",
+    method: "GET",
+    url: "{{baseUrl}}/",
+    query: [],
+    headers: [],
+    vars: [],
+    body: "",
+    bodyType: "json",
+    authConfig: { type: "inherit" },
+    extract: {},
+    sse: { autoReconnect: true },
+    websocket: { protocols: [], autoReconnect: true, messages: [] },
+    manual: true,
+  };
+}
+
+function requestPatch(args = {}, { allowEmpty = false } = {}) {
   const patch = {};
   let changed = false;
 
@@ -151,14 +175,14 @@ function requestPatch(args = {}) {
       continue;
     }
 
-    if (["query", "headers", "vars"].includes(name)) {
+    if (["query", "headers", "vars", "form"].includes(name)) {
       patch[name] = cloneRows(value, name);
       continue;
     }
 
     if (name === "bodyType") {
       if (typeof value !== "string" || !BODY_TYPES.has(value))
-        throw Error("bodyType must be one of json, text, none, or multipart.");
+        throw Error(`bodyType must be one of ${[...BODY_TYPES].join(", ")}.`);
       patch.bodyType = value;
       continue;
     }
@@ -200,7 +224,7 @@ function requestPatch(args = {}) {
     }
   }
 
-  if (!changed)
+  if (!changed && !allowEmpty)
     throw Error(
       "At least one editable request field must be provided. Request id and OpenAPI sync metadata cannot be changed through set_request.",
     );
@@ -454,7 +478,7 @@ function toolDefinitions() {
     },
     {
       name: "get_request",
-      description: "Read one saved Free Rider request, including URL, headers, body, auth, variables and assertions.",
+      description: "Read one saved Free Rider request, including URL, headers, body, bodyType, form-urlencoded rows (form), auth, variables and assertions.",
       inputSchema: {
         type: "object",
         properties: {
@@ -467,7 +491,7 @@ function toolDefinitions() {
     },
     {
       name: "set_request",
-      description: "Patch and save one existing Free Rider request. Omitted editable fields are preserved; request id and OpenAPI sync metadata are never changed. Free Rider must have no unsaved UI changes.",
+      description: "Create or patch and save one Free Rider request. Omit requestId to create a new request (app defaults fill omitted fields) and read its id from the response; provide requestId to patch an existing one. Omitted editable fields are preserved; request id and OpenAPI sync metadata are never changed. For bodyType form-urlencoded, put key/value rows in form; values are URL-encoded and Content-Type: application/x-www-form-urlencoded is added at send time unless a Content-Type header is set. Free Rider must have no unsaved UI changes.",
       inputSchema: {
         type: "object",
         properties: {
@@ -482,14 +506,18 @@ function toolDefinitions() {
           headers: { anyOf: [{ type: "array" }, { type: "object" }] },
           vars: { anyOf: [{ type: "array" }, { type: "object" }] },
           body: { type: "string" },
-          bodyType: { type: "string", enum: ["json", "text", "none", "multipart"] },
+          bodyType: { type: "string", enum: [...BODY_TYPES] },
+          form: {
+            anyOf: [{ type: "array" }, { type: "object" }],
+            description: "form-urlencoded fields as [{ key, value, enabled }] or { key: value }. Store raw values; do not pre-encode.",
+          },
           authConfig: { type: "object" },
           extract: { type: "object" },
           description: { type: "string" },
           sse: { type: "object" },
           websocket: { type: "object" },
         },
-        required: ["collectionId", "requestId"],
+        required: ["collectionId"],
         additionalProperties: false,
       },
     },
@@ -721,7 +749,7 @@ function createMcpServer(options) {
   const instructions =
     "Free Rider exposes the saved API workspace and recent network history. " +
     "Use list tools before selecting ids. Environment values are not returned by list tools. " +
-    "Read a request with get_request before patching it with set_request; request writes preserve ids/OpenAPI sync metadata and require the app to have no unsaved UI changes. " +
+    "Read a request with get_request before patching it with set_request; omit requestId in set_request to create a request; request writes preserve ids/OpenAPI sync metadata and require the app to have no unsaved UI changes. " +
     "Read collection interceptors before patching them; interceptor writes require the app to have no unsaved UI changes. " +
     "Courses are saved ordered HTTP request sequences; use set_course to configure them and ride_course to execute them. " +
     "OpenAPI sources can be inspected, linked, unlinked, reviewed, and selectively applied; source writes require a saved workspace. " +
@@ -814,13 +842,20 @@ function createMcpServer(options) {
         throw Error("Save the Free Rider workspace before changing requests through MCP.");
 
       const collection = collectionById(state, requiredString(args, "collectionId"));
-      const requestId = requiredString(args, "requestId");
-      const index = (collection.requests || []).findIndex((item) => item.id === requestId);
-      if (index < 0) throw Error(`Request not found: ${requestId}`);
-
-      const current = collection.requests[index];
-      const next = applyRequestPatch(current, requestPatch(args));
-      collection.requests[index] = next;
+      let next;
+      if (args.requestId === undefined) {
+        const patch = requestPatch(args, { allowEmpty: true });
+        next = applyRequestPatch(newRequest(patch.group || "", patch.type), patch);
+        collection.requests = Array.isArray(collection.requests) ? collection.requests : [];
+        collection.requests.push(next);
+      } else {
+        const requestId = requiredString(args, "requestId");
+        const index = (collection.requests || []).findIndex((item) => item.id === requestId);
+        if (index < 0)
+          throw Error(`Request not found: ${requestId}. Omit requestId to create a new request.`);
+        next = applyRequestPatch(collection.requests[index], requestPatch(args));
+        collection.requests[index] = next;
+      }
 
       await saveWorkspace(state);
       if (typeof reloadWorkspace === "function") await reloadWorkspace();
@@ -1477,6 +1512,8 @@ module.exports = {
   DEFAULT_PATH,
   createMcpServer,
   createLocalMcpHttpServer,
+  newRequest,
+  BODY_TYPES,
   toolDefinitions,
   validateProtocolRequest,
 };

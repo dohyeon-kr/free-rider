@@ -10,7 +10,7 @@ The request editor provides these tabs:
 | --- | --- |
 | Params | URL query parameters |
 | Headers | Request headers |
-| Body | String or multipart body |
+| Body | String, form-urlencoded, or multipart body |
 | Auth | Bearer / Basic authentication |
 | Vars | Request-scoped variables |
 | Docs | Request description |
@@ -40,6 +40,14 @@ A regular Body is sent as a string after variable substitution. A multipart Body
 - Total multipart file size must be **50MB or less** per request.
 - For multipart requests, Free Rider removes `Content-Type` so the runtime can attach the correct boundary through `FormData`.
 - If a file slot can no longer be resolved, select the file again.
+
+### Form URL Encoded
+
+Choose **Form URL Encoded** as the Body type to edit the body as a key/value table. Enter raw values; at send time Free Rider substitutes variables and then encodes the fields as `application/x-www-form-urlencoded`, so Base64 values containing `+`, `/`, `=` as well as `&`, spaces, and non-ASCII text arrive unchanged on the server.
+
+- Unless you set a `Content-Type` header yourself, `application/x-www-form-urlencoded` is added automatically. A header you set (for example with a `charset`) is used as-is.
+- Unchecked rows are not sent. GET/HEAD requests get neither a body nor the automatic header.
+- Form rows are stored in the request's `form` field; the existing `body` string is left untouched.
 
 ## Auth
 

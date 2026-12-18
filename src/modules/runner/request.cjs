@@ -1,5 +1,6 @@
 const { rows } = require("./context.cjs");
 const MULTIPART_MARKER = "__freeRiderMultipart";
+const FORM_URLENCODED = "application/x-www-form-urlencoded";
 
 function variablePattern() {
   return /\{\{\s*([^{}]+?)\s*\}\}/g;
@@ -111,6 +112,16 @@ function prepareMultipart(body, variables) {
       }),
   };
 }
+// Interpolate first, then encode, so {{variables}} resolve and values such as
+// Base64 (+ / =) arrive byte-for-byte after the server decodes the form.
+function encodeForm(form, variables) {
+  return new URLSearchParams(
+    rows(form).map(([key, value]) => [
+      interpolate(key, variables),
+      interpolate(value, variables),
+    ]),
+  ).toString();
+}
 function prepare(request, variables) {
   const target = resolveRequestTarget(request, variables);
   const scopedVariables = target.variables;
@@ -154,15 +165,24 @@ function prepare(request, variables) {
     throw Error("올바른 HTTP 메서드를 입력하세요.");
   if (["CONNECT", "TRACE", "TRACK"].includes(method))
     throw Error(method + "는 현재 전송 엔진에서 지원하지 않습니다.");
+  const hasBody = !["GET", "HEAD"].includes(method);
+  if (
+    hasBody &&
+    request.bodyType === "form-urlencoded" &&
+    !Object.keys(headers).some((key) => key.toLowerCase() === "content-type")
+  )
+    headers["Content-Type"] = FORM_URLENCODED;
   return {
     url: url.toString(),
     method,
     headers,
-    body: ["GET", "HEAD"].includes(method)
+    body: !hasBody
       ? undefined
       : request.bodyType === "multipart"
         ? prepareMultipart(request.body, scopedVariables)
-        : interpolate(request.body || "", scopedVariables),
+        : request.bodyType === "form-urlencoded"
+          ? encodeForm(request.form, scopedVariables)
+          : interpolate(request.body || "", scopedVariables),
   };
 }
 function extract(body, mapping) {
@@ -186,6 +206,8 @@ module.exports = {
   resolveRequestTarget,
   prepare,
   prepareMultipart,
+  encodeForm,
   extract,
   MULTIPART_MARKER,
+  FORM_URLENCODED,
 };

@@ -24,7 +24,7 @@ MCP reads collections, requests, and Environments from the saved workspace. Save
 | `list_collections` | List collection and Environment names |
 | `list_requests` | List requests in a collection |
 | `get_request` | Read saved request details |
-| `set_request` | Patch and save editable fields on an existing request |
+| `set_request` | Create a request (omit `requestId`) or patch and save editable fields on an existing request |
 | `get_collection_interceptors` | Read the collection's Before Request / After Response Interceptor configuration and source |
 | `set_collection_interceptors` | Patch and save collection Interceptor settings |
 | `get_openapi_spec` | Read the linked OpenAPI source and generated operation summaries |
@@ -61,7 +61,28 @@ Read the current saved request with `get_request`, then pass only the fields you
 }
 ```
 
-Editable fields include the name/group, request type, HTTP method and URL, Params, Headers, Vars, Body/Body Type, Auth, response extraction mapping, documentation, and SSE/WebSocket settings. Nested `authConfig`, `sse`, and `websocket` objects merge the provided keys into the existing object. Params/Headers/Vars/`extract` replace that entire field when supplied.
+Editable fields include the name/group, request type, HTTP method and URL, Params, Headers, Vars, Body/Body Type, form fields (`form`), Auth, response extraction mapping, documentation, and SSE/WebSocket settings. Nested `authConfig`, `sse`, and `websocket` objects merge the provided keys into the existing object. Params/Headers/Vars/`form`/`extract` replace that entire field when supplied.
+
+## Creating requests from MCP
+
+Omit `requestId` in `set_request` to create a new request. Omitted fields get the same defaults as the app's “New Request” (`GET {{baseUrl}}/`, JSON body, inherited auth), and the response contains the new request's `id`, which you can pass to `get_request`, `send_request`, or `set_course`. An unknown `requestId` still returns `Request not found` so a typo never creates a stray request.
+
+```json
+{
+  "collectionId": "collection-1",
+  "name": "Issue token",
+  "group": "auth",
+  "method": "POST",
+  "url": "{{baseUrl}}/oauth/token",
+  "bodyType": "form-urlencoded",
+  "form": [
+    { "key": "grant_type", "value": "client_credentials", "enabled": true },
+    { "key": "assertion", "value": "{{assertion}}", "enabled": true }
+  ]
+}
+```
+
+With `bodyType` set to `form-urlencoded`, the `form` key/value rows are URL-encoded at send time. Store raw values, not pre-encoded ones (Base64 values containing `+`, `/`, `=` are safe as-is). Unless you set a `Content-Type` header yourself, `application/x-www-form-urlencoded` is added automatically. `form` accepts `[{ "key", "value", "enabled" }]` rows or a `{ "key": "value" }` object.
 
 `set_request` cannot change the request `id`, OpenAPI synchronization metadata such as `openapi`/`baseline`, or internal origin metadata. Use the existing `review_openapi` → `apply_openapi_review` flow for OpenAPI structural changes.
 

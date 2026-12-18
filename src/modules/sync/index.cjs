@@ -265,6 +265,7 @@ function synchronize(old, generated) {
       "authConfig",
       "vars",
       "bodyType",
+      "form",
     ])
       if (JSON.stringify(prev[k]) !== JSON.stringify(prev.baseline?.[k]))
         merged[k] = prev[k];

@@ -42,6 +42,7 @@ import {
   normalize,
   rowList,
   requestTypeLabel,
+  BODY_TYPES,
 } from "./model.js";
 import {
   collapseEntireTree,
@@ -1748,30 +1749,37 @@ function requestView(col, r) {
         { class: "body-toolbar" },
         select(
           r.bodyType || "json",
-          [
-            ["json", "JSON"],
-            ["text", "Text"],
-            ["none", "No Body"],
-          ],
+          // multipart-body.js appends and manages the Multipart option itself.
+          BODY_TYPES.filter(([value]) => value !== "multipart"),
           (v) => {
             r.bodyType = v;
             mark(col);
             render();
           },
         ),
-        button(
-          "Format JSON",
-          () =>
-            action(() => {
-              r.body = JSON.stringify(JSON.parse(r.body), null, 2);
-              mark(col);
-              render();
-            }),
-          { class: "text-button" },
-        ),
+        r.bodyType === "form-urlencoded"
+          ? null
+          : button(
+              "Format JSON",
+              () =>
+                action(() => {
+                  r.body = JSON.stringify(JSON.parse(r.body), null, 2);
+                  mark(col);
+                  render();
+                }),
+              { class: "text-button" },
+            ),
       ),
     );
-    if (r.bodyType !== "none")
+    if (r.bodyType === "form-urlencoded")
+      content.append(
+        el("p", {
+          class: "hint form-urlencoded-hint",
+          text: "application/x-www-form-urlencoded · 값은 그대로 입력하세요. 보낼 때 URL 인코딩하고, Content-Type 헤더를 직접 넣지 않았다면 자동으로 붙여요.",
+        }),
+        kv(r, "form", col),
+      );
+    else if (r.bodyType !== "none")
       content.append(
         textarea(
           r.body,
