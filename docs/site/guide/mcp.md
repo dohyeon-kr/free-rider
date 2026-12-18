@@ -24,7 +24,7 @@ MCP는 저장된 워크스페이스를 기준으로 컬렉션, 요청, 환경, I
 | `list_collections` | 컬렉션과 환경 이름, Interceptor 활성화 여부 조회 |
 | `list_requests` | 컬렉션의 요청 목록 조회 |
 | `get_request` | 저장된 요청 상세 조회 |
-| `set_request` | 기존 요청의 사용자 편집 필드를 부분 수정 후 저장 |
+| `set_request` | 새 요청 생성(`requestId` 생략) 또는 기존 요청의 사용자 편집 필드를 부분 수정 후 저장 |
 | `get_collection_interceptors` | 컬렉션의 Before Request / After Response Interceptor 설정과 코드 조회 |
 | `set_collection_interceptors` | 컬렉션 Interceptor 활성화 여부와 코드를 부분 수정 후 저장 |
 | `get_openapi_spec` | 연결된 OpenAPI 소스와 생성될 operation 요약 조회 |
@@ -61,7 +61,28 @@ MCP는 저장된 워크스페이스를 기준으로 컬렉션, 요청, 환경, I
 }
 ```
 
-수정 가능한 범위는 이름/그룹, 요청 타입, HTTP 메서드와 URL, Params, Headers, Vars, Body/Body Type, Auth, 응답 추출 설정, 설명, SSE/WebSocket 설정입니다. `authConfig`, `sse`, `websocket`은 전달한 하위 필드만 기존 설정에 병합됩니다. Params/Headers/Vars/`extract`는 전달하면 해당 필드 전체를 교체합니다.
+수정 가능한 범위는 이름/그룹, 요청 타입, HTTP 메서드와 URL, Params, Headers, Vars, Body/Body Type, Form 필드(`form`), Auth, 응답 추출 설정, 설명, SSE/WebSocket 설정입니다. `authConfig`, `sse`, `websocket`은 전달한 하위 필드만 기존 설정에 병합됩니다. Params/Headers/Vars/`form`/`extract`는 전달하면 해당 필드 전체를 교체합니다.
+
+## MCP에서 요청 만들기
+
+`set_request`에서 `requestId`를 빼면 새 요청을 만듭니다. 생략한 필드는 앱의 “새 요청”과 같은 기본값(`GET {{baseUrl}}/`, JSON Body, 상위 Auth 상속)으로 채워지고, 응답에 새 요청의 `id`가 들어 있습니다. 이 `id`로 `get_request`, `send_request`, `set_course`를 이어서 호출할 수 있습니다. 존재하지 않는 `requestId`를 넘기면 오타로 다른 요청이 생기지 않도록 `Request not found` 오류를 돌려줍니다.
+
+```json
+{
+  "collectionId": "collection-1",
+  "name": "토큰 발급",
+  "group": "auth",
+  "method": "POST",
+  "url": "{{baseUrl}}/oauth/token",
+  "bodyType": "form-urlencoded",
+  "form": [
+    { "key": "grant_type", "value": "client_credentials", "enabled": true },
+    { "key": "assertion", "value": "{{assertion}}", "enabled": true }
+  ]
+}
+```
+
+`bodyType`이 `form-urlencoded`이면 `form`의 key-value를 보낼 때 URL 인코딩합니다. 값은 인코딩하지 말고 원래 값 그대로 저장하세요(`+`, `/`, `=`가 든 Base64 값도 그대로). `Content-Type` 헤더를 직접 넣지 않았다면 `application/x-www-form-urlencoded`가 자동으로 붙습니다. `form`은 `[{ "key", "value", "enabled" }]` 배열이나 `{ "key": "value" }` 객체로 넘길 수 있습니다.
 
 요청 `id`, OpenAPI 동기화용 `openapi`/`baseline`, 생성 출처 같은 내부 메타데이터는 `set_request`로 바꿀 수 없습니다. OpenAPI 구조 변경은 기존 `review_openapi` → `apply_openapi_review` 흐름을 사용하세요.
 

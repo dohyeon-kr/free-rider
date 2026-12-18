@@ -10,7 +10,7 @@
 | --- | --- |
 | Params | URL query parameter |
 | Headers | 요청 헤더 |
-| Body | 문자열 또는 multipart 본문 |
+| Body | 문자열, form-urlencoded 또는 multipart 본문 |
 | Auth | Bearer / Basic 인증 |
 | Vars | 요청 범위 변수 |
 | Docs | 요청 설명 |
@@ -40,6 +40,14 @@
 - multipart 파일의 총 크기는 요청당 **50MB 이하**입니다.
 - multipart 전송 시 `Content-Type`은 런타임이 boundary를 붙일 수 있도록 Free Rider가 직접 제거하고 `FormData`에 맡깁니다.
 - 파일 슬롯을 더 이상 해석할 수 없는 경우 파일을 다시 선택해야 합니다.
+
+### Form URL Encoded
+
+Body 형식에서 **Form URL Encoded**를 고르면 key-value 표로 입력합니다. 값은 원래 값 그대로 적으면 되고, 보낼 때 변수를 치환한 뒤 `application/x-www-form-urlencoded` 규칙으로 인코딩합니다. 그래서 `+`, `/`, `=`가 든 Base64 값이나 `&`, 공백, 한글도 서버에서 원래 값으로 읽힙니다.
+
+- `Content-Type` 헤더를 직접 넣지 않았다면 `application/x-www-form-urlencoded`를 자동으로 붙입니다. 직접 넣었다면(예: `charset` 지정) 그 값을 그대로 씁니다.
+- 체크를 끈 행은 보내지 않습니다. GET/HEAD 요청에는 본문과 자동 헤더를 붙이지 않습니다.
+- form 행은 요청의 `form` 필드에 저장되며, 기존 `body` 문자열은 건드리지 않습니다.
 
 ## Auth
 
