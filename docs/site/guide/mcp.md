@@ -125,7 +125,7 @@ Interceptor 코드에서 사용할 수 있는 `req`, `res`, `ctx` API는 [Script
 
 ## MCP에서 코스 설정하고 Ride하기
 
-**코스(Course)**는 저장된 HTTP 요청의 순서이고, **Ride**는 그 코스를 실제로 실행하는 동작입니다.
+**코스**(Course)는 저장된 HTTP 요청의 순서이고, **Ride**는 그 코스를 실제로 실행하는 동작입니다.
 
 기존 코스는 `list_courses`, `get_course`로 확인합니다. `set_course`에 순서가 있는 `requestIds` 배열을 넘기면 코스를 새로 만들거나 기존 코스를 교체할 수 있습니다. 배열 순서는 그대로 보존되고 같은 요청 ID를 여러 번 넣어도 됩니다.
 
@@ -202,7 +202,7 @@ MCP에서 OpenAPI 동기화는 **검토와 반영을 분리한 2단계 흐름**�
 - 명세의 `baseUrl`이 필요하면 `suggestedBaseUrl`로만 반환하며 Environment를 자동 수정하지 않음
 - 반영에 성공하면 직전 명세 반영 상태를 `syncUndo`로 보관하고 앱을 저장된 상태로 다시 읽음
 
-연결된 로컬 OpenAPI 파일이 있으면 해당 파일을 우선 사용하고, 아니면 컬렉션에 저장된 Specification URL을 사용합니다. UI에서 일시적으로 입력한 인증 정보가 필요한 명세 URL은 MCP에 인증 값을 노출하지 않으므로 앱의 OpenAPI 화면에서 검토하세요.
+연결된 로컬 OpenAPI 파일이 있으면 해당 파일을 우선 사용하고, 아니면 컬렉션에 저장된 **명세 URL**을 사용합니다. UI에서 일시적으로 입력한 인증 정보가 필요한 명세 URL은 MCP에 인증 값을 노출하지 않으므로 앱의 OpenAPI 화면에서 검토하세요.
 
 ## Network 탭 히스토리 조회
 
