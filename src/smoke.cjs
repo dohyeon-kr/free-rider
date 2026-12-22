@@ -106,6 +106,18 @@ function fixture() {
     layout: "vertical",
   };
 }
+// Git can still be writing here, so removal may fail with ENOTEMPTY. Every check
+// has passed by then; a leftover temp folder must not fail the build. fs.rm's own
+// maxRetries repeats at each folder level, so count the attempts here instead.
+async function removeTemp(dir) {
+  for (let attempt=1; ; attempt++) {
+    try { return await fs.rm(dir,{recursive:true,force:true}); }
+    catch (error) {
+      if (attempt===5) return console.warn("[smoke] could not remove", dir, error.message);
+      await new Promise(resolve=>setTimeout(resolve,500));
+    }
+  }
+}
 async function run(win) {
   await fs.mkdir("test-results", { recursive: true });
   const js = async (code) => {
@@ -323,7 +335,7 @@ async function run(win) {
   await require("./git-create-smoke.cjs").run({ js, poll, win, gitPath });
   await require("./spec-auth-smoke.cjs").run({ js, poll, baseUrl, win });
   server.close();
-  await fs.rm(path.dirname(workspacePath),{recursive:true,force:true});
+  await removeTemp(path.dirname(workspacePath));
   return "Native tabs, Network panel, Ride login chain with Cookie Jar, multiple scenarios, inherited auth, environments and IPC passed";
   async function screenshot(name) {
     await js(
