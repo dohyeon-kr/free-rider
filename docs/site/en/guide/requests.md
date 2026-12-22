@@ -17,7 +17,7 @@ The request editor provides these tabs:
 
 ## URL and HTTP method
 
-Request URLs must be absolute `http://` or `https://` addresses. Free Rider resolves variables such as `{{BASE_URL}}` before validating the URL.
+Request URLs must be absolute `http://` or `https://` addresses. Free Rider resolves variables such as <code v-pre>{{BASE_URL}}</code> before validating the URL.
 
 Supported methods include `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`, `QUERY`, and valid custom HTTP methods.
 
@@ -30,7 +30,7 @@ Supported methods include `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTI
 
 Only enabled entries are sent. A Params entry with an empty string value is not added to the query string.
 
-Variable support differs by feature. During request execution, `{{NAME}}` is resolved in URLs, query values, header values, bodies, and Auth values.
+Variable support differs by feature. During request execution, <code v-pre>{{NAME}}</code> is resolved in URLs, query values, header values, bodies, and Auth values.
 
 ## Body and file attachments
 
@@ -79,7 +79,7 @@ A collection can be deleted from its menu. After you delete the last one, Free R
 
 **컬렉션 내보내기** (Export collection) in the collection menu saves a collection to a file you can share. Environment variables are included by name only, without values. Secrets typed directly into a request's Auth, Headers, Params, Vars, or Form are blanked too, and the dialog lists them before you export. The values in the app do not change. To include them, select **비밀값도 그대로 넣기** (Include secret values).
 
-Values written directly in URLs, Bodies, Interceptor code, or Mock response bodies are exported as they are, so replace them with variables such as `{{TOKEN}}` first. Saving to a Git repository follows the [same rules](./git.md#values-excluded-from-shared-files).
+Values written directly in URLs, Bodies, Interceptor code, or Mock response bodies are exported as they are, so replace them with variables such as <code v-pre>{{TOKEN}}</code> first. Saving to a Git repository follows the [same rules](./git.md#values-excluded-from-shared-files).
 
 ## Responses and console
 

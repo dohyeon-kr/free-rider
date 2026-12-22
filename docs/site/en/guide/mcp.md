@@ -65,7 +65,7 @@ Editable fields include the name/group, request type, HTTP method and URL, Param
 
 ## Creating requests from MCP
 
-Omit `requestId` in `set_request` to create a new request. Omitted fields get the same defaults as the app's **새 요청** (New request) (`GET {{baseUrl}}/`, JSON body, inherited auth), and the response contains the new request's `id`, which you can pass to `get_request`, `send_request`, or `set_course`. An unknown `requestId` still returns `Request not found` so a typo never creates a stray request.
+Omit `requestId` in `set_request` to create a new request. Omitted fields get the same defaults as the app's **새 요청** (New request) (<code v-pre>GET {{baseUrl}}/</code>, JSON body, inherited auth), and the response contains the new request's `id`, which you can pass to `get_request`, `send_request`, or `set_course`. An unknown `requestId` still returns `Request not found` so a typo never creates a stray request.
 
 ```json
 {

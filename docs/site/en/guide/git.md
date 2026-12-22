@@ -66,8 +66,8 @@ The following values are not included in collaboration-oriented collection files
 - Restore backups
 - Secrets typed directly into Auth, Headers, Params, Vars, or Form on a request, folder, or collection
 
-Secrets are found by name, such as `Authorization`, `Cookie`, `password`, `token`, or `api_key`, and blanked. Headers and conditions in Mock rules are checked the same way. Values written as variables, such as `{{TOKEN}}`, are kept. The dialog lists what will be blanked before anything is saved, and the values in the app do not change. To share the values too, select **비밀값도 그대로 넣기** (Include secret values).
+Secrets are found by name, such as `Authorization`, `Cookie`, `password`, `token`, or `api_key`, and blanked. Headers and conditions in Mock rules are checked the same way. Values written as variables, such as <code v-pre>{{TOKEN}}</code>, are kept. The dialog lists what will be blanked before anything is saved, and the values in the app do not change. To share the values too, select **비밀값도 그대로 넣기** (Include secret values).
 
 ::: danger Secrets that are not detected
-Values written directly in URLs, Bodies, Interceptor code, or Mock response bodies are included in the collection file as they are. For shared requests, use variables such as `{{TOKEN}}` and keep actual values in an Environment.
+Values written directly in URLs, Bodies, Interceptor code, or Mock response bodies are included in the collection file as they are. For shared requests, use variables such as <code v-pre>{{TOKEN}}</code> and keep actual values in an Environment.
 :::

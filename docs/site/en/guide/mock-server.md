@@ -5,7 +5,7 @@ Free Rider runs a local HTTP server that returns OpenAPI-based mock JSON for sel
 ## Getting started
 
 1. Open a collection and select **Mock** in the toolbar.
-2. **Upstream URL** defaults to `{{baseUrl}}`, resolved from the currently selected environment. You may enter a custom HTTP(S) URL to override it, or clear it to disable Proxy forwarding.
+2. **Upstream URL** defaults to <code v-pre>{{baseUrl}}</code>, resolved from the currently selected environment. You may enter a custom HTTP(S) URL to override it, or clear it to disable Proxy forwarding.
 3. Switch endpoints to **Mock** or keep them as **Proxy**.
 4. Select **스키마 생성** (Generated from schema), **OpenAPI 예시** (OpenAPI example) or **직접 작성** (Custom) as the response mode, then check it with **응답 미리보기 · 검증** (Preview and validate response).
 5. Click **시작** (Start) and point your frontend base URL to http://127.0.0.1:4010 (or the displayed local URL).

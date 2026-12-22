@@ -65,7 +65,7 @@ MCP는 저장된 워크스페이스를 기준으로 컬렉션, 요청, 환경, I
 
 ## MCP에서 요청 만들기
 
-`set_request`에서 `requestId`를 빼면 새 요청을 만듭니다. 생략한 필드는 앱의 “새 요청”과 같은 기본값(`GET {{baseUrl}}/`, JSON Body, 상위 Auth 상속)으로 채워지고, 응답에 새 요청의 `id`가 들어 있습니다. 이 `id`로 `get_request`, `send_request`, `set_course`를 이어서 호출할 수 있습니다. 존재하지 않는 `requestId`를 넘기면 오타로 다른 요청이 생기지 않도록 `Request not found` 오류를 돌려줍니다.
+`set_request`에서 `requestId`를 빼면 새 요청을 만듭니다. 생략한 필드는 앱의 “새 요청”과 같은 기본값(<code v-pre>GET {{baseUrl}}/</code>, JSON Body, 상위 Auth 상속)으로 채워지고, 응답에 새 요청의 `id`가 들어 있습니다. 이 `id`로 `get_request`, `send_request`, `set_course`를 이어서 호출할 수 있습니다. 존재하지 않는 `requestId`를 넘기면 오타로 다른 요청이 생기지 않도록 `Request not found` 오류를 돌려줍니다.
 
 ```json
 {

@@ -17,7 +17,7 @@
 
 ## URL과 HTTP 메서드
 
-요청 URL은 `http://` 또는 `https://` 절대 주소여야 합니다. `{{BASE_URL}}` 같은 변수를 먼저 치환한 뒤 URL을 검증합니다.
+요청 URL은 `http://` 또는 `https://` 절대 주소여야 합니다. <code v-pre>{{BASE_URL}}</code> 같은 변수를 먼저 치환한 뒤 URL을 검증합니다.
 
 지원 범위는 `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`, `QUERY`와 유효한 사용자 정의 HTTP 메서드입니다.
 
@@ -30,7 +30,7 @@
 
 활성화된 항목만 전송합니다. Params 값이 빈 문자열이면 해당 query parameter를 추가하지 않습니다.
 
-키와 값에 변수를 사용할 수 있는 위치는 기능마다 다릅니다. 현재 요청 실행 시 URL, query 값, header 값, body와 Auth 값의 `{{NAME}}`를 해석합니다.
+키와 값에 변수를 사용할 수 있는 위치는 기능마다 다릅니다. 현재 요청 실행 시 URL, query 값, header 값, body와 Auth 값의 <code v-pre>{{NAME}}</code>를 해석합니다.
 
 ## Body와 파일 첨부
 
@@ -79,7 +79,7 @@ Bearer {{accessToken}}
 
 컬렉션 메뉴의 **컬렉션 내보내기**로 컬렉션을 파일로 저장해 공유할 수 있습니다. 환경변수는 이름만 넣고 값은 뺍니다. 요청의 Auth, Headers, Params, Vars, Form에 직접 입력한 비밀값도 비웁니다. 비우는 항목은 내보내기 전 확인 창에 나옵니다. 앱에 저장된 값은 바뀌지 않습니다. 값까지 넣으려면 **비밀값도 그대로 넣기**를 선택하세요.
 
-URL, Body, Interceptor 코드, Mock 응답 본문에 직접 적은 값은 그대로 들어갑니다. 내보내기 전에 `{{TOKEN}}` 같은 변수로 바꾸세요. Git 저장소에 저장할 때도 [같은 규칙](./git.md#shared-values)을 적용합니다.
+URL, Body, Interceptor 코드, Mock 응답 본문에 직접 적은 값은 그대로 들어갑니다. 내보내기 전에 <code v-pre>{{TOKEN}}</code> 같은 변수로 바꾸세요. Git 저장소에 저장할 때도 [같은 규칙](./git.md#shared-values)을 적용합니다.
 
 ## 응답과 콘솔
 

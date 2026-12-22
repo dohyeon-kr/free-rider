@@ -66,8 +66,8 @@ Free Rider는 로컬 diff와 commit에 집중합니다. 원격 저장소의 Push
 - 복원용 백업
 - 요청, 폴더, 컬렉션의 Auth, Headers, Params, Vars, Form에 직접 입력한 비밀값
 
-비밀값은 `Authorization`, `Cookie`, `password`, `token`, `api_key`처럼 이름으로 찾아 비웁니다. Mock 규칙의 헤더와 조건도 같은 방식으로 확인합니다. `{{TOKEN}}`처럼 변수로 쓴 값은 그대로 둡니다. 저장하기 전 확인 창에서 어떤 값을 비우는지 보여 주며, 앱에 저장된 값은 바뀌지 않습니다. 값까지 공유해야 한다면 **비밀값도 그대로 넣기**를 선택하세요.
+비밀값은 `Authorization`, `Cookie`, `password`, `token`, `api_key`처럼 이름으로 찾아 비웁니다. Mock 규칙의 헤더와 조건도 같은 방식으로 확인합니다. <code v-pre>{{TOKEN}}</code>처럼 변수로 쓴 값은 그대로 둡니다. 저장하기 전 확인 창에서 어떤 값을 비우는지 보여 주며, 앱에 저장된 값은 바뀌지 않습니다. 값까지 공유해야 한다면 **비밀값도 그대로 넣기**를 선택하세요.
 
 ::: danger 자동으로 찾지 못하는 비밀값
-URL, Body, Interceptor 코드, Mock 응답 본문에 직접 적은 값은 컬렉션 파일에 그대로 들어갑니다. 공유할 요청은 `{{TOKEN}}` 같은 변수로 작성하고 실제 값은 Environment에 두세요.
+URL, Body, Interceptor 코드, Mock 응답 본문에 직접 적은 값은 컬렉션 파일에 그대로 들어갑니다. 공유할 요청은 <code v-pre>{{TOKEN}}</code> 같은 변수로 작성하고 실제 값은 Environment에 두세요.
 :::

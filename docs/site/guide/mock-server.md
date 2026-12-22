@@ -5,7 +5,7 @@ Free Rider는 로컬 HTTP 서버에서 선택한 엔드포인트만 OpenAPI 기�
 ## 시작하기
 
 1. 컬렉션에서 상단 **Mock** 버튼을 누릅니다.
-2. **Upstream URL**은 현재 선택한 환경의 `{{baseUrl}}`이 기본값입니다. 필요하면 다른 HTTP(S) URL을 입력해 덮어쓰고, 비워두면 Proxy 전달을 끌 수 있습니다.
+2. **Upstream URL**은 현재 선택한 환경의 <code v-pre>{{baseUrl}}</code>이 기본값입니다. 필요하면 다른 HTTP(S) URL을 입력해 덮어쓰고, 비워두면 Proxy 전달을 끌 수 있습니다.
 3. **Endpoint Rules**에서 목킹할 요청을 **Mock**으로 전환하고 나머지는 **Proxy**로 둡니다.
 4. **스키마 생성**, **OpenAPI 예시**, **직접 작성** 중 응답 모드를 정하고 미리보기에서 검증합니다.
 5. **시작**을 누르고 프론트엔드 API base URL을 http://127.0.0.1:4010 으로 바꿉니다.
