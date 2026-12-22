@@ -1,4 +1,4 @@
-const REVERSIBLE_CONFIRM_LABELS = new Set(["Create", "Save"]);
+const REVERSIBLE_CONFIRM_LABELS = new Set(["만들기", "저장", "이동", "URL로 시작", "Create", "Save"]);
 const NON_TEXT_INPUT_TYPES = new Set([
   "button",
   "checkbox",

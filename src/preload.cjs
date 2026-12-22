@@ -35,6 +35,7 @@ for (const name of [
   "git-open",
   "git-create-parent",
   "git-create",
+  "git-reconnect",
   "git-status",
   "git-save",
   "git-diff",
@@ -59,7 +60,13 @@ for (const name of [
   "update-check",
   "update-install",
 ])
-  api[name] = (...args) => ipcRenderer.invoke(name, ...args);
+  api[name] = (...args) =>
+    ipcRenderer.invoke(name, ...args).catch((error) => {
+      // Electron puts the channel name in front of the message people read.
+      throw Error(
+        error.message.replace(/^Error invoking remote method '[^']+':\s*(?:\w*Error:\s*)?/, ""),
+      );
+    });
 api.onShortcut = (callback) => {
   const listener = (_event, key) => callback(key);
   ipcRenderer.on("ui-shortcut", listener);

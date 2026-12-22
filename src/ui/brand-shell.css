@@ -446,7 +446,7 @@ footer button:hover {
     display: none;
   }
 
-  .toolbar-actions button span:last-child {
+  .toolbar-actions button span:last-child:not(:first-child) {
     display: none;
   }
 

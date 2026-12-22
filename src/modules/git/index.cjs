@@ -3,7 +3,9 @@ const { createHash, randomUUID } = require("node:crypto");
 const { promisify } = require("node:util");
 const fs = require("node:fs/promises");
 const path = require("node:path");
-const run = promisify(execFile);
+const { gitError } = require("./errors.cjs");
+const exec = promisify(execFile);
+const run = (...args) => exec(...args).catch((error) => { throw gitError(error); });
 function gitEnvironment() {
   // A GUI launched from a Git hook must not inherit another repository's paths.
   return Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
@@ -79,7 +81,7 @@ class GitWorkspace {
       await run("git", ["-C", this.#root, ...args], {
         timeout: 15000,
         env: gitEnvironment(),
-        maxBuffer: 1024 * 1024,
+        maxBuffer: 32 * 1024 * 1024,
       })
     ).stdout;
   }
@@ -172,7 +174,7 @@ class GitWorkspace {
     const afterPosition = await this.#position();
     if (!samePosition(beforePosition, afterPosition) || beforeDigest !== afterDigest) {
       this.#reviewed = null;
-      throw Error("Diff를 확인하는 동안 Git 상태가 변경되었습니다. 다시 확인하세요.");
+      throw Error("변경 내용을 읽는 동안 저장소가 달라졌습니다. 다시 확인하세요.");
     }
     this.#reviewed = {
       root: this.#root,
@@ -189,7 +191,7 @@ class GitWorkspace {
     const text = await this.#diffText();
     const afterDigest = await this.#collectionDigest();
     const afterPosition = await this.#position();
-    if (!text.trim()) throw Error("커밋할 컬렉션 변경이 없습니다.");
+    if (!text.trim()) throw Error("커밋할 컬렉션 변경이 없습니다. 앱에서 고친 내용은 '컬렉션을 저장소에 저장'을 누른 뒤 커밋할 수 있습니다.");
     const reviewed = this.#reviewed;
     const changedDuringCheck =
       !samePosition(beforePosition, afterPosition) || beforeDigest !== afterDigest;
@@ -199,13 +201,13 @@ class GitWorkspace {
       reviewed.head === afterPosition.head &&
       reviewed.collection === afterDigest;
     if (changedDuringCheck || !reviewIsCurrent)
-      throw Error("커밋 전에 View Diff에서 현재 컬렉션 변경 내용을 확인하세요.");
+      throw Error("변경 내용을 확인한 뒤 저장소가 달라졌습니다. 변경 내용을 다시 확인하고 커밋하세요.");
     // --only ensures existing staged changes in other files never enter this commit.
     await this.command(["add", "--", "open-api.collection.json"]);
     const stagedPosition = await this.#position();
     const stagedDigest = await this.#collectionDigest();
     if (!samePosition(afterPosition, stagedPosition) || stagedDigest !== afterDigest)
-      throw Error("Diff 검토 후 Git 상태가 변경되었습니다. 다시 View Diff를 확인하세요.");
+      throw Error("변경 내용을 확인한 뒤 저장소가 달라졌습니다. 다시 확인하고 커밋하세요.");
     await this.command([
       "commit",
       "--only",

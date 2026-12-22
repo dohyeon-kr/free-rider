@@ -4,7 +4,7 @@ export const REQUEST_TYPES = Object.freeze(["http", "sse", "websocket"]);
 export const BODY_TYPES = Object.freeze([
   ["json", "JSON"],
   ["text", "Text"],
-  ["none", "No Body"],
+  ["none", "본문 없음"],
   ["multipart", "Multipart / File"],
   ["form-urlencoded", "Form URL Encoded"],
 ]);

@@ -56,6 +56,16 @@ let win,
 const runtime = new EnvironmentStore(),
   git = new Map(),
   replayRequests = new Map();
+// Repository folder last connected to each collection. Only folders chosen in a
+// native dialog get here; the renderer cannot add one.
+const gitRoots = new Map();
+async function rememberGitRoot(id, root) {
+  gitRoots.set(String(id), root);
+  // The connection works even if remembering it fails.
+  await workspace.patch((value) => {
+    value.gitRoots = Object.fromEntries(gitRoots);
+  }).catch((error) => console.error("git folder was not remembered", error));
+}
 function gitFor(id) {
   if (!git.has(id)) git.set(id, new GitWorkspace());
   return git.get(id);
@@ -445,10 +455,18 @@ handle("save-collection", async (value, options) => {
 function sharing(options) {
   return { includeSecrets: options?.includeSecrets === true };
 }
-require("./modules/git/create-ipc.cjs").registerGitCreation(handle, chooseOpen, gitFor);
+require("./modules/git/create-ipc.cjs").registerGitCreation(handle, chooseOpen, gitFor, rememberGitRoot);
 handle("git-open", async (id) => {
   const r = await chooseOpen({ properties: ["openDirectory"] });
-  return r.canceled ? null : gitFor(id).open(r.filePaths[0]);
+  if (r.canceled) return null;
+  const info = await gitFor(id).open(r.filePaths[0]);
+  await rememberGitRoot(id, info.root);
+  return info;
+});
+// Open the folder this collection was connected to before the app restarted.
+handle("git-reconnect", async (id) => {
+  const root = gitRoots.get(String(id));
+  return root ? gitFor(id).open(root) : null;
 });
 handle("git-status", (id) => gitFor(id).status());
 handle("git-save", (value, options) =>
@@ -464,10 +482,14 @@ handle("workspace-load", async () => {
   for(const col of value?.collections || []) if(col.sourceFile) specFiles.add(col.sourceFile);
   for(const col of value?.collections || []) for(const env of col.environments || [])
     if(env.file?.path) environmentFiles.allow(env.file.path);
+  for(const [id,root] of Object.entries(value?.gitRoots || {}))
+    if(typeof root==="string") gitRoots.set(id,root);
   return value;
 });
 handle("workspace-save", async (value) => {
-  await workspace.save(value);
+  const ids = new Set((value.collections || []).map((col) => col.id));
+  for (const id of gitRoots.keys()) if (!ids.has(id)) gitRoots.delete(id);
+  await workspace.save({ ...value, gitRoots: Object.fromEntries(gitRoots) });
   dirty = false;
   win.setDocumentEdited(false);
   return true;

@@ -426,8 +426,8 @@ function detailHeaders(entry) {
 function detailRequest(entry) {
   return h("div", { class: "network-detail-section" },
     h("div", { class: "network-inline-actions" },
-      button("Copy URL", () => copy(entry.request?.url || "", "URL을 복사했습니다.")),
-      button("Copy cURL", () => copy(curlFor(entry), "cURL을 복사했습니다.")),
+      button("URL 복사", () => copy(entry.request?.url || "", "URL을 복사했습니다.")),
+      button("cURL 복사", () => copy(curlFor(entry), "cURL을 복사했습니다.")),
     ),
     h("h3", { text: "Request Body" }),
     entry.request?.body ? bodyInspector(entry.request.body) : h("p", { class: "network-empty", text: "요청 본문이 없습니다." }),
@@ -468,7 +468,7 @@ function detailResponse(entry) {
         network.collapsedJson.clear();
         renderPanel();
       }) : null,
-      button("Copy", () => copy(body, "응답 본문을 복사했습니다.")),
+      button("복사", () => copy(body, "응답 본문을 복사했습니다.")),
     ),
     entry.response?.bodyTruncated ? h("p", { class: "network-warning", text: "히스토리에는 응답 본문 앞 512KB만 보관됩니다." }) : null,
     result,
@@ -543,9 +543,9 @@ function renderDetail(entry) {
           renderPanel();
         }, { disabled: !entry.replayable }),
         button("코스에 추가", () => addEntryToCourse(entry), { title: "저장된 엔드포인트를 선택한 코스에 삽입" }),
-        button("Mock this response", () => beginMockCapture(entry), { disabled: !entry.response?.status || entry.response?.bodyTruncated,
+        button("이 응답을 Mock 규칙으로", () => beginMockCapture(entry), { disabled: !entry.response?.status || entry.response?.bodyTruncated,
           title: "JSON 응답을 Mock 규칙으로 변환" }),
-        button("Copy cURL", () => copy(curlFor(entry), "cURL을 복사했습니다.")),
+        button("cURL 복사", () => copy(curlFor(entry), "cURL을 복사했습니다.")),
       ),
     ),
     h("div", { class: "network-detail-tabs" }, tabs.map(([id, label]) =>
@@ -586,11 +586,11 @@ function showNetworkMenu(event,entry) {
   dismissNetworkMenu();
   const menu=h("div",{class:"network-context-menu",role:"menu"},
     button("코스에 추가",()=>{dismissNetworkMenu();addEntryToCourse(entry);}),
-    button("Mock this response",()=>{
+    button("이 응답을 Mock 규칙으로",()=>{
       dismissNetworkMenu();
       beginMockCapture(entry);
     },{disabled:!entry.response?.status||entry.response?.bodyTruncated}),
-    button("Copy cURL",()=>{dismissNetworkMenu();copy(curlFor(entry),"cURL을 복사했습니다.");})
+    button("cURL 복사",()=>{dismissNetworkMenu();copy(curlFor(entry),"cURL을 복사했습니다.");})
   );
   menu.style.left=Math.max(8,Math.min(event.clientX,window.innerWidth-230))+"px";
   menu.style.top=Math.max(8,Math.min(event.clientY,window.innerHeight-115))+"px";
@@ -622,12 +622,12 @@ function renderPanel() {
       }),
       h("select", { onChange: (event) => { network.method = event.target.value; renderPanel(); } },
         ["ALL", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"].map((value) =>
-          h("option", { value, text: value === "ALL" ? "All methods" : value, selected: network.method === value ? "selected" : null }),
+          h("option", { value, text: value === "ALL" ? "모든 메서드" : value, selected: network.method === value ? "selected" : null }),
         ),
       ),
       h("select", { onChange: (event) => { network.status = event.target.value; renderPanel(); } },
         ["ALL", "2xx", "3xx", "4xx", "5xx", "ERR"].map((value) =>
-          h("option", { value, text: value === "ALL" ? "All status" : value, selected: network.status === value ? "selected" : null }),
+          h("option", { value, text: value === "ALL" ? "모든 상태" : value, selected: network.status === value ? "selected" : null }),
         ),
       ),
       h("span", { class: "network-count", text: `${entries.length}/${network.entries.length}` }),
@@ -651,7 +651,7 @@ function renderPanel() {
           network.message = "Track 기록을 지웠습니다.";
           renderPanel();
         }, "모두 지우기"), { disabled: !network.entries.length }),
-      button("×", () => { network.open = false; renderPanel(); }, { class: "network-close", title: "Close Track" }),
+      button("×", () => { network.open = false; renderPanel(); }, { class: "network-close", title: "Track 닫기", "aria-label": "Track 닫기" }),
     ),
     network.message ? h("div", { class: "network-message", text: network.message }) : null,
     h("div", { class: "network-columns" },

@@ -251,7 +251,7 @@ main {
   border-bottom: 1px solid var(--line);
   gap: 3px;
   padding-left: 12px;
-  overflow: auto;
+  overflow: auto hidden;
 }
 .work-tab {
   display: flex;
@@ -727,6 +727,59 @@ td input:focus {
 .error {
   color: #df9385;
 }
+.pending {
+  color: #a3a3a3;
+}
+.response-pane.waiting > :not(.response-toolbar) {
+  opacity: 0.45;
+}
+.response-failure {
+  margin: 14px 0;
+  padding: 14px 16px;
+  border-left: 3px solid #df9385;
+  background: #2a2020;
+  color: #e6cdc8;
+  font-size: 12px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.response-failure.cancelled {
+  border-left-color: #777;
+  background: #232323;
+  color: #bbb;
+}
+.response-failure p {
+  margin: 4px 0 8px;
+}
+.response-failure .text-button,
+.response-notice .text-button {
+  padding: 0;
+}
+.response-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-left: 3px solid #df9385;
+  background: #2a2020;
+  color: #e6cdc8;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.response-notice .text-button {
+  flex-shrink: 0;
+}
+.response-block {
+  display: block;
+  content-visibility: auto;
+}
+.execution-logs {
+  flex: 1;
+  min-height: 70px;
+  overflow: auto;
+}
 .response-body {
   flex: 1;
   overflow: auto;
@@ -928,6 +981,13 @@ footer button {
   white-space: nowrap;
   max-width: 70%;
 }
+#status.error {
+  color: #ed9a98;
+}
+.dialog-error {
+  color: #ed9a98;
+  overflow-wrap: anywhere;
+}
 dialog {
   background: #222;
   border: 1px solid #454545;
@@ -1038,7 +1098,7 @@ main, .work-tab.active { background:#202124; }
 .request-heading strong { font-size:22px; font-weight:600; color:#ededf0; }
 .urlbar { border:0; padding:0; gap:8px; height:40px; }
 .urlbar input { border:1px solid var(--line); border-radius:5px; background:#1b1c1f; }
-.urlbar #httpMethod { flex:0 0 110px; width:110px; color:#7dcea0; font-weight:700; }
+.urlbar #httpMethod { height:100%; flex:0 0 110px; width:110px; color:#7dcea0; font-weight:700; }
 .method-picker { position:relative; flex:0 0 110px; }
 .method-options { position:absolute; top:calc(100% + 5px); left:0; z-index:20; min-width:140px; max-height:300px; overflow:auto; padding:5px; border:1px solid var(--line); border-radius:6px; background:#25262a; box-shadow:0 8px 24px #0006; }
 .method-option { padding:7px 10px; border-radius:3px; color:#d4d4d8; cursor:pointer; font:12px/1.4 ui-monospace,Menlo,monospace; }

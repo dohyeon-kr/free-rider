@@ -1,4 +1,5 @@
 const { randomUUID } = require("node:crypto");
+const { requestError } = require("../runner/errors.cjs");
 
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const MAX_EVENT_BYTES = 1024 * 1024;
@@ -295,7 +296,7 @@ class RealtimeManager {
         }
       } catch (error) {
         if (state.closed || error?.name === "AbortError") break;
-        this.#event(state, "error", { message: error?.message || String(error) });
+        this.#event(state, "error", { message: requestError(error, { url: state.url }).message });
       } finally {
         controller.abort(); // Release the connection when we stop reading early.
         state.controller = null;

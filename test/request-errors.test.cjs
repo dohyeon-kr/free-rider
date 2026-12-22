@@ -1,0 +1,73 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const http = require("node:http");
+const { fetchText, execute } = require("../src/modules/runner/index.cjs");
+const { requestError, CANCELLED } = require("../src/modules/runner/errors.cjs");
+
+async function serve(t, handler) {
+  const server = http.createServer(handler);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  return "http://127.0.0.1:" + server.address().port;
+}
+
+test("Chromium network codes say what went wrong and keep the original code", () => {
+  for (const [raw, expected] of [
+    ["net::ERR_CONNECTION_REFUSED", /api\.test:8080.*연결할 수 없습니다.*ERR_CONNECTION_REFUSED/s],
+    ["net::ERR_NAME_NOT_RESOLVED", /api\.test.*주소를 찾을 수 없습니다.*ERR_NAME_NOT_RESOLVED/s],
+    ["net::ERR_CERT_AUTHORITY_INVALID", /인증서.*ERR_CERT_AUTHORITY_INVALID/s],
+    ["net::ERR_SSL_PROTOCOL_ERROR", /http:\/\/.*ERR_SSL_PROTOCOL_ERROR/s],
+    ["net::ERR_SOMETHING_NEW", /ERR_SOMETHING_NEW/],
+    ["Attempted to redirect, but redirect policy was 'error'", /리다이렉트.*따라가지 않습니다/s],
+  ])
+    assert.match(requestError(Error(raw), { url: "http://api.test:8080/a?key=secret" }).message, expected);
+});
+
+test("a translated error never repeats the query string", () => {
+  const { message } = requestError(Error("net::ERR_CONNECTION_REFUSED"), { url: "http://api.test/a?key=secret" });
+  assert.doesNotMatch(message, /secret/);
+});
+
+test("messages the app wrote itself pass through unchanged", () => {
+  const error = Error("응답이 10MB 제한을 넘었습니다.");
+  assert.equal(requestError(error, { url: "http://api.test" }), error);
+});
+
+test("a header the browser cannot send is explained", () => {
+  assert.match(
+    requestError(TypeError("Cannot convert argument to a ByteString because the character at index 0 has a value of 54620 which is greater than 255.")).message,
+    /헤더.*영문/s,
+  );
+});
+
+test("cancelling is reported as cancelling, a redirect as a redirect", async (t) => {
+  const base = await serve(t, (req, res) => {
+    if (req.url === "/redirect") { res.writeHead(302, { Location: "/x" }); res.end(); }
+  });
+  const controller = new AbortController();
+  const pending = fetchText(base + "/slow", { signal: controller.signal });
+  controller.abort();
+  await assert.rejects(pending, { message: CANCELLED });
+  await assert.rejects(fetchText(base + "/redirect"), /리다이렉트/);
+});
+
+test("cancelling while the body is still arriving is also a cancel", async (t) => {
+  const base = await serve(t, (_req, res) => { res.writeHead(200); res.write("partial"); });
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), 60);
+  await assert.rejects(fetchText(base, { signal: controller.signal }), { message: CANCELLED });
+});
+
+test("an endless interceptor names the time limit and a cancelled one is a cancel", async () => {
+  const request = { method: "GET", url: "http://127.0.0.1:9/" };
+  await assert.rejects(
+    execute(request, {}, undefined, { enabled: true, before: "while(true){}" }),
+    /Before Request interceptor.*1\.5초/s,
+  );
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(
+    execute(request, {}, controller.signal, { enabled: true, before: "while(true){}" }),
+    { message: CANCELLED },
+  );
+});

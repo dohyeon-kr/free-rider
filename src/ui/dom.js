@@ -76,7 +76,7 @@ export function table(rows, columns, onChange, { secrets = false, toggles = true
           el("input", {
             type: "checkbox",
             checked: row.enabled !== false,
-            "aria-label": "Enable row",
+            "aria-label": "이 줄 사용",
             onChange: (e) => {
               row.enabled = e.target.checked;
               onChange(rows);
@@ -122,7 +122,7 @@ export function table(rows, columns, onChange, { secrets = false, toggles = true
               onChange(rows);
               draw();
             },
-            { title: "Delete row", "aria-label": "Delete row" },
+            { title: "줄 삭제", "aria-label": "줄 삭제" },
           ),
         ),
       );
@@ -147,7 +147,7 @@ export function table(rows, columns, onChange, { secrets = false, toggles = true
       body,
     ),
     button(
-      "+ Add row",
+      "+ 줄 추가",
       () => {
         rows.push(
           Object.fromEntries([

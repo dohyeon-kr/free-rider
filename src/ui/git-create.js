@@ -63,7 +63,7 @@ export function createGitRepositoryDialog({ collectionId, api, modal, onCreated,
       return true;
     } catch (e) { error.textContent = e.message; return false; }
     finally { setBusy(false); }
-  }, "Create"); // Existing reversible-dialog Enter handling recognizes this label.
+  }, "만들기"); // Existing reversible-dialog Enter handling recognizes this label.
   const lifecycle = new AbortController();
   $("dialog").addEventListener("cancel", event => {
     if (busy) event.preventDefault();

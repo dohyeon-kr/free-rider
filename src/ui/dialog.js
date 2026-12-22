@@ -1,25 +1,52 @@
-import { $ } from "./dom.js";
+import { $, el } from "./dom.js";
 
 export function status(text) {
-  $("status").textContent = text;
+  const node = $("status");
+  node.textContent = text;
+  node.title = text;
+  node.classList?.remove("error");
+}
+// The footer is dimmed behind an open dialog, so say it in the dialog too.
+export function showError(message) {
+  status(message);
+  $("status").classList?.add("error");
+  const slot = $("dialog").open && $("dialogError");
+  if (!slot) return;
+  slot.textContent = message;
+  slot.hidden = false;
+  slot.scrollIntoView?.({ block: "nearest" });
 }
 export async function action(fn) {
   try {
     return await fn();
   } catch (e) {
-    status(e.message);
+    showError(e.message);
     return null;
   }
 }
-export function modal(title, content, confirm, label = "Save") {
-  const d = $("dialog");
+// Only a button that closes the dialog: "Cancel" next to it would do the same.
+const CLOSE_LABEL = "닫기";
+export function modal(title, content, confirm, label = "저장") {
+  const d = $("dialog"),
+    confirmButton = $("dialogConfirm");
   if (d.open) d.close();
   $("dialogTitle").textContent = title;
-  $("dialogContent").replaceChildren(content);
-  $("dialogConfirm").textContent = label;
-  $("dialogConfirm").onclick = () =>
+  $("dialogContent").replaceChildren(
+    content,
+    el("p", { id: "dialogError", class: "dialog-error", role: "alert", hidden: true }),
+  );
+  $("dialogCancel").hidden = label === CLOSE_LABEL;
+  confirmButton.textContent = label;
+  confirmButton.disabled = false;
+  confirmButton.onclick = () =>
     action(async () => {
-      if ((await confirm()) !== false) d.close();
+      $("dialogError").hidden = true;
+      confirmButton.disabled = true;
+      try {
+        if ((await confirm()) !== false) d.close();
+      } finally {
+        confirmButton.disabled = false;
+      }
     });
   d.showModal();
   setTimeout(() => d.querySelector("input")?.focus(), 0);

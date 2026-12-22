@@ -6,7 +6,7 @@ export function specAuthEditor(initial = { type: "none" }, onChange = () => {}) 
     : { type: initial.type === "swagger" ? "swagger" : "none" };
   const notify = () => onChange(structuredClone(auth));
   const details = el("div");
-  const type = select(auth.type, [["none", "No Auth"], ["basic", "Basic Auth"], ["swagger", "Swagger (environment)"]], value => {
+  const type = select(auth.type, [["none", "인증 없음"], ["basic", "Basic Auth"], ["swagger", "Swagger (환경변수 사용)"]], value => {
     auth = value === "basic" ? { type: "basic", username: "", password: "" } : { type: value };
     draw();
     notify();
@@ -31,7 +31,7 @@ export function specAuthEditor(initial = { type: "none" }, onChange = () => {}) 
 
   draw();
   return {
-    element: el("div", { "data-spec-auth": "" }, field("Specification authentication", type), details),
+    element: el("div", { "data-spec-auth": "" }, field("명세를 받을 때 쓸 인증", type), details),
     value: () => structuredClone(auth),
     reset() {
       auth = { type: "none" };

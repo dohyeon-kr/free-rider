@@ -1,6 +1,14 @@
 const {runScript}=require("../scripts/index.cjs");
 const { prepare, extract, MULTIPART_MARKER } = require("./request.cjs");
+const { requestError, CANCELLED, TIMEOUT_MS } = require("./errors.cjs");
 async function fetchText(url, options = {}, fetcher = fetch) {
+  try {
+    return await readResponse(url, options, fetcher);
+  } catch (error) {
+    throw requestError(error, { url, signal: options.signal });
+  }
+}
+async function readResponse(url, options, fetcher) {
   const parsed = new URL(url);
   if (!["http:", "https:"].includes(parsed.protocol))
     throw Error("HTTP/HTTPS만 지원합니다.");
@@ -9,8 +17,8 @@ async function fetchText(url, options = {}, fetcher = fetch) {
     ...options,
     redirect: "error",
     signal: options.signal
-      ? AbortSignal.any([options.signal, AbortSignal.timeout(30000)])
-      : AbortSignal.timeout(30000),
+      ? AbortSignal.any([options.signal, AbortSignal.timeout(TIMEOUT_MS)])
+      : AbortSignal.timeout(TIMEOUT_MS),
   });
   const headersAt = performance.now();
   const chunks = [];
@@ -97,7 +105,10 @@ async function execute(request, variables, signal, interceptors = {}, environmen
       if(!/^[!#$%&'*+.^_`|~0-9A-Z-]+$/.test(p.method) || ["CONNECT","TRACE","TRACK"].includes(p.method)) throw Error("지원하지 않는 HTTP 메서드입니다.");
       if(["GET","HEAD"].includes(p.method)) p.body=undefined;
       capture(before);
-    } catch(error) {throw Error("Before Request interceptor: "+error.message);}
+    } catch(error) {
+      if(signal?.aborted)throw Error(CANCELLED);
+      throw Error("Before Request interceptor: "+error.message);
+    }
   }
   const requestHeaders = fetchHeaders(p.headers, p.body);
   const response = await fetchText(p.url, {
