@@ -1106,6 +1106,14 @@ main, .work-tab.active { background:#202124; }
 .method-option.is-muted { color:#92949c; }
 .method-option:hover, .method-option[aria-selected="true"] { outline:1px solid var(--gold); outline-offset:-1px; background:#3b3c40; color:#fff; }
 .urlbar button { background:var(--gold); color:#201d17; border-radius:5px; font-weight:600; }
+/* A wide sidebar or a small window leaves the address too short to read: give it its own row. */
+.request-view { container-type:inline-size; }
+@container (max-width: 520px) {
+  .urlbar { flex-wrap:wrap; height:auto; justify-content:space-between; }
+  .urlbar > :is(.method-picker, .realtime-url-kind, .realtime-request-state, button) { height:40px; }
+  .urlbar > .realtime-request-state { display:inline-flex; align-items:center; height:auto; margin-left:auto; }
+  .urlbar > #requestUrl { order:3; flex:1 0 100%; height:40px; }
+}
 .subtabs { min-height:45px; }
 .subtabs button { padding:13px 0; }
 .primary { background:var(--gold); }

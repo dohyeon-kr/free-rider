@@ -1,7 +1,9 @@
 import { $, el } from "./dom.js";
+import { t } from "./english.mjs";
 
 export function status(text) {
   const node = $("status");
+  text = t(text);
   node.textContent = text;
   node.title = text;
   node.classList?.remove("error");
@@ -12,7 +14,7 @@ export function showError(message) {
   $("status").classList?.add("error");
   const slot = $("dialog").open && $("dialogError");
   if (!slot) return;
-  slot.textContent = message;
+  slot.textContent = t(message);
   slot.hidden = false;
   slot.scrollIntoView?.({ block: "nearest" });
 }
@@ -30,13 +32,13 @@ export function modal(title, content, confirm, label = "저장") {
   const d = $("dialog"),
     confirmButton = $("dialogConfirm");
   if (d.open) d.close();
-  $("dialogTitle").textContent = title;
+  $("dialogTitle").textContent = t(title);
   $("dialogContent").replaceChildren(
     content,
     el("p", { id: "dialogError", class: "dialog-error", role: "alert", hidden: true }),
   );
   $("dialogCancel").hidden = label === CLOSE_LABEL;
-  confirmButton.textContent = label;
+  confirmButton.textContent = t(label);
   confirmButton.disabled = false;
   confirmButton.onclick = () =>
     action(async () => {

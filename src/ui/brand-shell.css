@@ -445,12 +445,21 @@ footer button:hover {
   .title-end {
     display: none;
   }
+}
 
-  .toolbar-actions button span:last-child:not(:first-child) {
+/* The sidebar takes space too, so follow the toolbar's own width, not the window's. */
+.collection-toolbar {
+  container-type: inline-size;
+}
+
+@container (max-width: 710px) {
+  .toolbar-actions button:not(.accent-action) span:last-child:not(:first-child) {
     display: none;
   }
+}
 
+@container (max-width: 600px) {
   .toolbar-actions button.accent-action span:last-child {
-    display: inline;
+    display: none;
   }
 }

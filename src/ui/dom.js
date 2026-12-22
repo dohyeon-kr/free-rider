@@ -1,7 +1,11 @@
+import { t } from "./english.mjs";
+
 export const $ = (id) => document.getElementById(id);
+const LABEL_ATTRIBUTES = new Set(["text", "title", "placeholder", "aria-label"]);
 export function el(tag, attrs = {}, ...children) {
   const n = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
+  for (const [k, value] of Object.entries(attrs)) {
+    const v = LABEL_ATTRIBUTES.has(k) ? t(value) : value;
     if (k.startsWith("on")) n.addEventListener(k.slice(2).toLowerCase(), v);
     else if (k === "class") n.className = v;
     else if (k === "text") n.textContent = v;
@@ -10,7 +14,7 @@ export function el(tag, attrs = {}, ...children) {
     else n.setAttribute(k, v);
   }
   for (const child of children.flat()) {
-    if (child != null) n.append(child);
+    if (child != null) n.append(t(child));
   }
   return n;
 }
@@ -33,8 +37,8 @@ export function secretInput(value, onChange, attrs = {}) {
     const revealing = control.type === "password";
     control.type = revealing ? "text" : "password";
     toggle.setAttribute("aria-pressed", String(revealing));
-    toggle.title = revealing ? "값 가리기" : "값 보기";
-    toggle.setAttribute("aria-label", revealing ? "값 가리기" : "값 보기");
+    toggle.title = t(revealing ? "값 가리기" : "값 보기");
+    toggle.setAttribute("aria-label", toggle.title);
   }, {
     class: "secret-toggle",
     title: "값 보기",

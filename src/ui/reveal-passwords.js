@@ -1,3 +1,5 @@
+import { t } from "./english.mjs";
+
 function enhance(input) {
   if (!(input instanceof HTMLInputElement)) return;
   if (input.type !== "password" || input.dataset.revealControl === "true") return;
@@ -13,14 +15,14 @@ function enhance(input) {
   toggle.type = "button";
   toggle.className = "secret-toggle";
   toggle.textContent = "👁";
-  toggle.title = "값 보기";
-  toggle.setAttribute("aria-label", "값 보기");
+  toggle.title = t("값 보기");
+  toggle.setAttribute("aria-label", toggle.title);
   toggle.setAttribute("aria-pressed", "false");
   toggle.addEventListener("click", () => {
     const revealing = input.type === "password";
     input.type = revealing ? "text" : "password";
-    toggle.title = revealing ? "값 가리기" : "값 보기";
-    toggle.setAttribute("aria-label", revealing ? "값 가리기" : "값 보기");
+    toggle.title = t(revealing ? "값 가리기" : "값 보기");
+    toggle.setAttribute("aria-label", toggle.title);
     toggle.setAttribute("aria-pressed", String(revealing));
     input.focus();
   });

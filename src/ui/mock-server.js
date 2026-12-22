@@ -1,6 +1,7 @@
 import { el, button, input, select, textarea, field } from "./dom.js";
 import { filterMockEndpoints } from "./mock-rules.mjs";
 import { mockServerConfig, mockUpstreamSetting } from "./mock-upstream.mjs";
+import { t } from "./english.mjs";
 const api=window.client;
 let runtime={enabled:false,collectionId:""};
 const editorProfiles=new Map();
@@ -68,7 +69,7 @@ export function mockServerView(col,{state,mark,render,status,modal}){
       panel.hidden=!shown.has(method+"\u0000"+path);
       if(!panel.hidden)visible++;
     }
-    resultCount.textContent=visible+" / "+panels.length+"개 엔드포인트";
+    resultCount.textContent=t(visible+" / "+panels.length+"개 엔드포인트");
     emptyState.hidden=visible!==0;
   }
   state.mockServer||={port:4010,upstreams:{}};
@@ -92,12 +93,12 @@ export function mockServerView(col,{state,mark,render,status,modal}){
   });
   const address=el("code",{text:"http://127.0.0.1:"+(local.port||4010)});
   const feedback=el("p",{class:"mock-message",role:"status"});
-  const setMessage=msg=>{feedback.textContent=msg;status(msg);};
+  const setMessage=msg=>{feedback.textContent=t(msg);status(msg);};
   async function sync(){
     try{
       const next=await api["mock-state"]();runtime=next;
       if(running.isConnected){
-        running.textContent=next.enabled?(next.collectionId===col.id?"● 실행 중":"다른 컬렉션 실행 중"):"○ 중지됨";
+        running.textContent=t(next.enabled?(next.collectionId===col.id?"● 실행 중":"다른 컬렉션 실행 중"):"○ 중지됨");
         startServer.disabled=!!next.enabled&&next.collectionId===col.id;
         stopServer.disabled=!next.enabled;
       }
@@ -273,7 +274,7 @@ export function mockServerView(col,{state,mark,render,status,modal}){
               if(!next||typeof next!=="object"||Array.isArray(next)||Object.values(next).some(value=>typeof value!=="string"))
                 throw Error("헤더는 문자열 값만 담은 JSON 객체여야 합니다.");
               saveRule("headers",next);feedback.textContent="";
-            }catch(e){feedback.textContent="헤더 JSON 형식을 확인하세요: "+e.message;}
+            }catch(e){feedback.textContent=t("헤더 JSON 형식을 확인하세요: "+e.message);}
           },{rows:3})));
           const details=el("pre",{class:"mock-preview",hidden:true});
           if(!rule.fault || rule.fault==="none"){
@@ -282,7 +283,7 @@ export function mockServerView(col,{state,mark,render,status,modal}){
                 const result=await api["mock-preview"](request,rule);
                 details.textContent="HTTP "+result.status+"\nContent-Type: "+result.mediaType+"\nHeaders: "+JSON.stringify(result.headers)+"\n\n"+
                   JSON.stringify(JSON.parse(result.body),null,2);
-              }catch(e){details.textContent="검증 실패: "+e.message;}
+              }catch(e){details.textContent=t("검증 실패: "+e.message);}
               details.hidden=false;
             }),details);
           }else{
@@ -340,7 +341,7 @@ export function mockServerView(col,{state,mark,render,status,modal}){
                   verifyConditionDraft(candidate);
                   update("when",candidate);
                   hint.textContent="";
-                }catch(e){hint.textContent="조건 입력 중: "+e.message;}
+                }catch(e){hint.textContent=t("조건 입력 중: "+e.message);}
               },{rows:5,spellcheck:false})
             ),
             el("div",{class:"mock-rule-settings"},
@@ -378,7 +379,7 @@ export function mockServerView(col,{state,mark,render,status,modal}){
               try{
                 const value=await api["mock-preview"](request,variant);
                 result.textContent="HTTP "+value.status+"\n\n"+JSON.stringify(JSON.parse(value.body),null,2);
-              }catch(e){result.textContent="검증 실패: "+e.message;}
+              }catch(e){result.textContent=t("검증 실패: "+e.message);}
               result.hidden=false;
             }),result);
           }

@@ -31,6 +31,7 @@ const requestHistory = new RequestHistory();
 import { isCurl, parseCurl } from "../modules/curl/index.mjs";
 import { $, el, button, input, select, textarea, field, table } from "./dom.js";
 import { action, modal, showError, status } from "./dialog.js";
+import { t, translatePage } from "./english.mjs";
 import { shareNotice } from "./share-notice.mjs";
 import { folderContents, movedPath, parentPath, removeFolder } from "./folders.mjs";
 import { binaryType, textBlocks } from "./response-text.mjs";
@@ -58,6 +59,7 @@ import {
 import { moveItem, nextTabIndex, numberedTabIndex } from "./tab-actions.mjs";
 import { resolveShortcut } from "../shortcut-keys.mjs";
 const api = window.client;
+translatePage();
 let state = {
     collections: [collection("My API Collection")],
     activeCollection: null,
@@ -390,7 +392,7 @@ function updateTreeCollapseControl(search = "") {
   const fullyCollapsed = isTreeFullyCollapsed(state.collections, collapsed);
   const label = fullyCollapsed ? "모두 펼치기" : "모두 접기";
   control.disabled = !state.collections.length || Boolean(search);
-  control.title = search ? "검색을 지운 뒤 모두 접기/펼치기를 사용할 수 있습니다." : label;
+  control.title = t(search ? "검색을 지운 뒤 모두 접기/펼치기를 사용할 수 있습니다." : label);
   control.setAttribute("aria-label", control.title);
 }
 
@@ -1270,7 +1272,7 @@ function refreshRealtimeDom(key, event = null) {
   const countNode = root.querySelector("[data-role='realtime-count']");
   const list = root.querySelector("[data-role='realtime-log']");
   if (stateNode) {
-    stateNode.textContent = realtimeStatusLabel(session);
+    stateNode.textContent = t(realtimeStatusLabel(session));
     stateNode.className =
       "realtime-request-state " +
       (session.connected
@@ -1282,7 +1284,7 @@ function refreshRealtimeDom(key, event = null) {
             : "idle");
   }
   if (connectButton)
-    connectButton.textContent = session.id ? "연결 끊기" : "연결";
+    connectButton.textContent = t(session.id ? "연결 끊기" : "연결");
   if (sendButton) sendButton.disabled = !session.connected;
   if (countNode) {
     const count = session.events.filter((item) =>
@@ -1989,7 +1991,7 @@ function requestMenu(col, r) {
       button("복제", () => {
         const copy = structuredClone(r);
         copy.id = crypto.randomUUID();
-        copy.name += " 복사본";
+        copy.name = t(copy.name + " 복사본");
         copy.manual = true;
         delete copy.baseline;
         col.requests.push(copy);
@@ -2149,7 +2151,7 @@ function responseView(col, r) {
     if (!entries.length) root.append(el("p",{class:"hint",text:"실행 로그가 없습니다."}));
     const log = el("div", { class: "execution-logs" }, entries.map(entry => el("div", {
       class:"execution-log " + entry.level,
-      text:entry.at + "  " + entry.level.toUpperCase() + "  " + entry.message
+      text:entry.at + "  " + entry.level.toUpperCase() + "  " + t(entry.message)
     })));
     root.append(log);
     queueMicrotask(() => (log.scrollTop = log.scrollHeight)); // The latest run is last.
@@ -2161,7 +2163,7 @@ function responseView(col, r) {
       ...entries.map((h) =>
         el("div", {
           class: "history-entry",
-          text: `${h.at}  ${h.method}  ${h.status || (h.cancelled ? "취소됨" : "실패")}  ${h.elapsed} ms`,
+          text: `${h.at}  ${h.method}  ${h.status || t(h.cancelled ? "취소됨" : "실패")}  ${h.elapsed} ms`,
         }),
       ),
     );
@@ -2412,7 +2414,7 @@ function environments(col) {
         button("복제", () => {
           const copy = structuredClone(current);
           copy.id = crypto.randomUUID();
-          copy.name += " 복사본";
+          copy.name = t(copy.name + " 복사본");
           delete copy.file;
           col.environments.push(copy);
           selectEnvironment(col, copy.id);
@@ -2496,7 +2498,7 @@ function environments(col) {
         "값 보기",
         (event) => {
           revealed = !revealed;
-          event.target.textContent = revealed ? "값 숨기기" : "값 보기";
+          event.target.textContent = t(revealed ? "값 숨기기" : "값 보기");
           redraw();
         },
       ),
