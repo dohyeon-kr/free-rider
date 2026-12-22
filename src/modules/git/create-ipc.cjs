@@ -2,7 +2,7 @@ const path = require("node:path");
 const { validateFolderName } = require("./index.cjs");
 
 // Register through main's sender-validated handle, not directly on ipcMain.
-function registerGitCreation(handle, chooseOpen, gitFor) {
+function registerGitCreation(handle, chooseOpen, gitFor, onConnected = async () => {}) {
   const parents = new Map();
   const pending = new Set();
   function check(id) {
@@ -33,6 +33,7 @@ function registerGitCreation(handle, chooseOpen, gitFor) {
     try {
       const info = await gitFor(id).create(parent, folderName);
       parents.delete(id);
+      await onConnected(id, info.root);
       return info;
     } finally { pending.delete(id); }
   });

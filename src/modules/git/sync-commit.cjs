@@ -4,7 +4,7 @@ const { GitWorkspace } = require("./index.cjs");
 // displayed repository, but cannot authorize a new filesystem path through IPC.
 function registerGitSyncCommit(handle, getConnectedGit, shareCollection) {
   const pending = new Set();
-  handle("git-sync-commit", async (collection, message, expected) => {
+  handle("git-sync-commit", async (collection, message, expected, options) => {
     const id = collection?.id;
     if (typeof id !== "string" || !id || id.length > 240)
       throw Error("올바른 컬렉션을 선택하세요.");
@@ -27,7 +27,7 @@ function registerGitSyncCommit(handle, getConnectedGit, shareCollection) {
       const opened = await git.open(current.root);
       if (opened.root !== expected.root || opened.branch !== expected.branch)
         throw Error("Git 저장소 또는 브랜치가 변경되었습니다. Git 화면에서 새로고침한 뒤 다시 커밋하세요.");
-      const saved = await git.save(shareCollection(collection));
+      const saved = await git.save(shareCollection(collection, options));
       if (!(await git.diff()).trim()) return { committed: false, info: saved };
       return { committed: true, info: await git.commit(message.trim()) };
     } finally {

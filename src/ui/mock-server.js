@@ -1,6 +1,7 @@
 import { el, button, input, select, textarea, field } from "./dom.js";
 import { filterMockEndpoints } from "./mock-rules.mjs";
 import { mockServerConfig, mockUpstreamSetting } from "./mock-upstream.mjs";
+import { t } from "./english.mjs";
 const api=window.client;
 let runtime={enabled:false,collectionId:""};
 const editorProfiles=new Map();
@@ -68,7 +69,7 @@ export function mockServerView(col,{state,mark,render,status,modal}){
       panel.hidden=!shown.has(method+"\u0000"+path);
       if(!panel.hidden)visible++;
     }
-    resultCount.textContent=visible+" / "+panels.length+"개 엔드포인트";
+    resultCount.textContent=t(visible+" / "+panels.length+"개 엔드포인트");
     emptyState.hidden=visible!==0;
   }
   state.mockServer||={port:4010,upstreams:{}};
@@ -82,14 +83,24 @@ export function mockServerView(col,{state,mark,render,status,modal}){
     el("p",{class:"muted",text:"OpenAPI 응답 스키마를 기준으로 선택한 엔드포인트만 목킹합니다. 나머지 요청은 지정된 Upstream으로 전달합니다."})
   );
   const running=el("strong",{text:"상태 확인 중…"});
+  const startServer=button("시작",async()=>{
+    try{runtime=await api["mock-start"](config());setMessage("Mock 서버가 시작됐습니다.");await sync();}
+    catch(e){setMessage(e.message);}
+  },{class:"primary"});
+  const stopServer=button("중지",async()=>{
+    try{runtime=await api["mock-stop"]();setMessage("Mock 서버를 중지했습니다.");await sync();}
+    catch(e){setMessage(e.message);}
+  });
   const address=el("code",{text:"http://127.0.0.1:"+(local.port||4010)});
   const feedback=el("p",{class:"mock-message",role:"status"});
-  const setMessage=msg=>{feedback.textContent=msg;status(msg);};
+  const setMessage=msg=>{feedback.textContent=t(msg);status(msg);};
   async function sync(){
     try{
       const next=await api["mock-state"]();runtime=next;
       if(running.isConnected){
-        running.textContent=next.enabled?(next.collectionId===col.id?"● 실행 중":"다른 컬렉션 실행 중"):"○ 중지됨";
+        running.textContent=t(next.enabled?(next.collectionId===col.id?"● 실행 중":"다른 컬렉션 실행 중"):"○ 중지됨");
+        startServer.disabled=!!next.enabled&&next.collectionId===col.id;
+        stopServer.disabled=!next.enabled;
       }
     }catch(e){if(running.isConnected)running.textContent=e.message;}
   }
@@ -107,14 +118,7 @@ export function mockServerView(col,{state,mark,render,status,modal}){
     el("section",{class:"mock-card"},
       el("div",{class:"mock-server-head"},el("div",{},el("h2",{text:"Local Mock Proxy"}),running),
         el("div",{class:"mock-actions"},
-          button("시작",async()=>{
-            try{runtime=await api["mock-start"](config());setMessage("Mock 서버가 시작됐습니다.");await sync();}
-            catch(e){setMessage(e.message);}
-          },{class:"primary"}),
-          button("중지",async()=>{
-            try{runtime=await api["mock-stop"]();setMessage("Mock 서버를 중지했습니다.");await sync();}
-            catch(e){setMessage(e.message);}
-          })
+          startServer,stopServer
         )
       ),
       el("div",{class:"mock-settings"},
@@ -220,9 +224,10 @@ export function mockServerView(col,{state,mark,render,status,modal}){
         },{"aria-label":method+" "+path+" mode"});
         const heading=el("div",{class:"mock-rule-head"},
           title,el("div",{class:"mock-actions"},chooser,
-            rule&&!request?button("삭제",()=>{
-              col.mock.rules=col.mock.rules.filter(x=>x!==rule);change({redraw:true});
-            }):null
+            rule&&!request?button("삭제",()=>modal("Mock 규칙 삭제",
+              el("p",{text:method+" "+path+" 규칙을 삭제할까요?"}),
+              ()=>{col.mock.rules=col.mock.rules.filter(x=>x!==rule);change({redraw:true});},
+              "삭제")):null
           )
         );
         panel.append(heading);
@@ -251,10 +256,10 @@ export function mockServerView(col,{state,mark,render,status,modal}){
                 const n=Number(v);
                 if(Number.isInteger(n)&&n>=0&&n<=30000)saveRule("delayMs",n);
               },{type:"number",min:0,max:30000,step:100})),
-              field("Failure simulation",select(rule.fault||"none",[
-                ["none","Normal response"],
+              field("실패 상황 만들기",select(rule.fault||"none",[
+                ["none","정상 응답"],
                 ["timeout","HTTP 504 timeout"],
-                ["disconnect","Disconnect socket"],
+                ["disconnect","연결 끊기"],
               ],v=>{saveRule("fault",v);render();}))
             )
           );
@@ -267,9 +272,9 @@ export function mockServerView(col,{state,mark,render,status,modal}){
             try{
               const next=JSON.parse(v);
               if(!next||typeof next!=="object"||Array.isArray(next)||Object.values(next).some(value=>typeof value!=="string"))
-                throw Error("Headers must be an object of string values");
+                throw Error("헤더는 문자열 값만 담은 JSON 객체여야 합니다.");
               saveRule("headers",next);feedback.textContent="";
-            }catch(e){feedback.textContent="헤더 JSON 형식을 확인하세요: "+e.message;}
+            }catch(e){feedback.textContent=t("헤더 JSON 형식을 확인하세요: "+e.message);}
           },{rows:3})));
           const details=el("pre",{class:"mock-preview",hidden:true});
           if(!rule.fault || rule.fault==="none"){
@@ -278,7 +283,7 @@ export function mockServerView(col,{state,mark,render,status,modal}){
                 const result=await api["mock-preview"](request,rule);
                 details.textContent="HTTP "+result.status+"\nContent-Type: "+result.mediaType+"\nHeaders: "+JSON.stringify(result.headers)+"\n\n"+
                   JSON.stringify(JSON.parse(result.body),null,2);
-              }catch(e){details.textContent="검증 실패: "+e.message;}
+              }catch(e){details.textContent=t("검증 실패: "+e.message);}
               details.hidden=false;
             }),details);
           }else{
@@ -288,7 +293,7 @@ export function mockServerView(col,{state,mark,render,status,modal}){
         // A route may contain several conditioned rules plus one default rule.
         panel.append(
           el("div",{class:"mock-scenarios-heading"},
-            el("strong",{text:"Conditional responses"}),
+            el("strong",{text:"조건별 응답"}),
             button("+ 조건 추가",()=>{
               const serial=col.mock.rules.filter(r=>r.method===method&&r.path===path&&(r.scenarioId||"")===editorScenarioId).length+1;
               const available=Object.keys(request?.responses||{}).find(code=>/^[2-5]\d\d$/.test(code));
@@ -323,20 +328,20 @@ export function mockServerView(col,{state,mark,render,status,modal}){
                     onChange:e=>update("enabled",e.target.checked)}),
                   el("span",{text:"사용"})
                 ),
-                button("제거",()=>{
-                  col.mock.rules=col.mock.rules.filter(r=>r!==variant);
-                  change({redraw:true});
-                },{class:"danger"})
+                button("제거",()=>modal("조건부 응답 제거",
+                  el("p",{text:"조건 "+(i+1)+"과 그 응답을 제거할까요?"}),
+                  ()=>{col.mock.rules=col.mock.rules.filter(r=>r!==variant);change({redraw:true});},
+                  "제거"),{class:"danger"})
               )
             ),
-            field("Match JSON — query / headers / body",
+            field("일치 조건 JSON — query / headers / body",
               textarea(JSON.stringify(variant.when||{query:{}},null,2),v=>{
                 try {
                   const candidate=JSON.parse(v);
                   verifyConditionDraft(candidate);
                   update("when",candidate);
                   hint.textContent="";
-                }catch(e){hint.textContent="조건 입력 중: "+e.message;}
+                }catch(e){hint.textContent=t("조건 입력 중: "+e.message);}
               },{rows:5,spellcheck:false})
             ),
             el("div",{class:"mock-rule-settings"},
@@ -360,8 +365,8 @@ export function mockServerView(col,{state,mark,render,status,modal}){
                 const n=Number(v);
                 if(Number.isInteger(n)&&n>=0&&n<=30000)update("delayMs",n);
               },{type:"number",min:0,max:30000,step:100})),
-              field("Failure simulation",select(variant.fault||"none",[
-                ["none","Normal response"],["timeout","HTTP 504 timeout"],["disconnect","Disconnect socket"]
+              field("실패 상황 만들기",select(variant.fault||"none",[
+                ["none","정상 응답"],["timeout","HTTP 504 timeout"],["disconnect","연결 끊기"]
               ],v=>{update("fault",v);show();}))
             )
           );
@@ -374,7 +379,7 @@ export function mockServerView(col,{state,mark,render,status,modal}){
               try{
                 const value=await api["mock-preview"](request,variant);
                 result.textContent="HTTP "+value.status+"\n\n"+JSON.stringify(JSON.parse(value.body),null,2);
-              }catch(e){result.textContent="검증 실패: "+e.message;}
+              }catch(e){result.textContent=t("검증 실패: "+e.message);}
               result.hidden=false;
             }),result);
           }

@@ -53,7 +53,7 @@ test('empty form stays open and asks for a parent selection', async () => {
   const form = await setup({});
   assert.equal(await form.submit(), false);
   assert.match(form.get('gitCreateError').textContent, /상위 폴더/);
-  assert.equal(form.confirm.textContent, 'Create');
+  assert.equal(form.confirm.textContent, '만들기');
 });
 
 test('parent cancel creates nothing; success previews the path and connects the result', async () => {

@@ -4,10 +4,12 @@ export const REQUEST_TYPES = Object.freeze(["http", "sse", "websocket"]);
 export const BODY_TYPES = Object.freeze([
   ["json", "JSON"],
   ["text", "Text"],
-  ["none", "No Body"],
+  ["none", "본문 없음"],
   ["multipart", "Multipart / File"],
   ["form-urlencoded", "Form URL Encoded"],
 ]);
+
+export const DEFAULT_BASE_URL = "http://localhost:3000";
 
 export function requestTypeLabel(value) {
   const type = typeof value === "string" ? value : value?.type;
@@ -34,7 +36,7 @@ export function collection(title = "Untitled Collection") {
       {
         id: crypto.randomUUID(),
         name: "Local",
-        values: { baseUrl: "http://localhost:3000" },
+        values: { baseUrl: DEFAULT_BASE_URL },
       },
     ],
   };

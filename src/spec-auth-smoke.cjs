@@ -21,7 +21,7 @@ async function run({ js, poll, baseUrl, win }) {
     input.dispatchEvent(new Event(input.tagName === 'SELECT' ? 'change' : 'input', {bubbles:true}));
   })()`);
   const success = () => poll(() => js(`document.querySelector('#status').textContent.includes('변경 검토 후')`));
-  const sync = () => js(`[...document.querySelectorAll('[data-view=spec] button')].find(b=>b.textContent.includes('Synchronize')).click()`);
+  const sync = () => js(`[...document.querySelectorAll('[data-view=spec] button')].find(b=>b.textContent.includes('명세 동기화')).click()`);
   await js(`document.querySelector('#newCollection').click();[...document.querySelectorAll('#dialogContent button')].find(b=>b.textContent==='OpenAPI로 시작하기').click()`);
   await input('#dialogContent input[placeholder="https://api.example.com/openapi.json"]', baseUrl + "/spec-basic-auth");
   await js(`document.querySelector('#dialogConfirm').click()`);

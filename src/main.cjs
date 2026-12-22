@@ -7,6 +7,7 @@ const {
   session,
   safeStorage,
   clipboard,
+  Menu,
 } = require("electron");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -19,16 +20,19 @@ const { serverUrl } = require("./modules/sync/server.cjs");
 const { readSpecSource } = require("./modules/sync/source.cjs");
 const {
   EnvironmentStore,
-  shareableEnvironments,
   mergeVariableScopes,
 } = require("./modules/env/index.cjs");
 const { WorkspaceStore } = require("./modules/workspace/index.cjs");
+const { shareCollection } = require("./modules/workspace/share.mjs");
+const { parseCollectionFile } = require("./modules/workspace/collection-file.cjs");
 const { resolveShortcut } = require("./shortcut-keys.mjs");
+const { macMenu } = require("./mac-menu.cjs");
 const {
   effectiveRequest,
   rows,
 } = require("./modules/runner/context.cjs");
 const {
+  applyAuth,
   interpolate,
   resolveRequestTarget,
 } = require("./modules/runner/request.cjs");
@@ -41,10 +45,6 @@ const MAX_REQUEST_FILE_BYTES = 25 * 1024 * 1024;
 const NETWORK_HISTORY_LIMIT = 200;
 const NETWORK_BODY_LIMIT = 512 * 1024;
 const { GitWorkspace } = require("./modules/git/index.cjs");
-function shareCollection(value) {
-  const {syncUndo, sourceFile, ...shared}=value;
-  return {...shared,environments:shareableEnvironments(value.environments)};
-}
 let win,
   controller,
   workspace,
@@ -52,10 +52,22 @@ let win,
   apiSession,
   updater,
   dirty = false,
+  quitting = false,
+  resumeClose = null,
   networkEntries = [];
 const runtime = new EnvironmentStore(),
   git = new Map(),
   replayRequests = new Map();
+// Repository folder last connected to each collection. Only folders chosen in a
+// native dialog get here; the renderer cannot add one.
+const gitRoots = new Map();
+async function rememberGitRoot(id, root) {
+  gitRoots.set(String(id), root);
+  // The connection works even if remembering it fails.
+  await workspace.patch((value) => {
+    value.gitRoots = Object.fromEntries(gitRoots);
+  }).catch((error) => console.error("git folder was not remembered", error));
+}
 function gitFor(id) {
   if (!git.has(id)) git.set(id, new GitWorkspace());
   return git.get(id);
@@ -292,18 +304,7 @@ function prepareRealtimeRequest(request, environment, collection) {
       interpolate(value, scopedVariables),
     ]),
   );
-  const auth = context.request.authConfig;
-  if (auth?.type === "bearer")
-    headers.Authorization =
-      "Bearer " + interpolate(auth.token || "{{token}}", scopedVariables);
-  if (auth?.type === "basic")
-    headers.Authorization =
-      "Basic " +
-      Buffer.from(
-        interpolate(auth.username || "", scopedVariables) +
-          ":" +
-          interpolate(auth.password || "", scopedVariables),
-      ).toString("base64");
+  applyAuth(headers, context.request.authConfig, scopedVariables);
   return { url: url.toString(), headers };
 }
 
@@ -434,26 +435,9 @@ handle("import-env", async () => {
 });
 handle("open-collection", async () => {
   const text = await readChosen([{ name: "Collection", extensions: ["json"] }]);
-  if (!text) return null;
-  const value = JSON.parse(text);
-  if (
-    ![1,2].includes(value.version) ||
-    !Array.isArray(value.requests) ||
-    !Array.isArray(value.environments) ||
-    !value.environments.length ||
-    value.environments.some(
-      (e) =>
-        !e.id ||
-        !e.values ||
-        typeof e.values !== "object" ||
-        Array.isArray(e.values),
-    ) ||
-    value.requests.some((r) => !r.id || !r.method || !r.url)
-  )
-    throw Error("올바른 Open API Client 컬렉션이 아닙니다.");
-  return value;
+  return text === null ? null : parseCollectionFile(text);
 });
-handle("save-collection", async (value) => {
+handle("save-collection", async (value, options) => {
   const r = await dialog.showSaveDialog(win, {
     defaultPath: "collection.json",
     filters: [{ name: "Collection", extensions: ["json"] }],
@@ -462,39 +446,69 @@ handle("save-collection", async (value) => {
   await fs.writeFile(
     r.filePath,
     JSON.stringify(
-      shareCollection(value),
+      shareCollection(value, sharing(options)),
       null,
       2,
     ) + "\n",
   );
   return true;
 });
-require("./modules/git/create-ipc.cjs").registerGitCreation(handle, chooseOpen, gitFor);
+// Anything but an explicit opt-in leaves credentials out of the shared file.
+function sharing(options) {
+  return { includeSecrets: options?.includeSecrets === true };
+}
+require("./modules/git/create-ipc.cjs").registerGitCreation(handle, chooseOpen, gitFor, rememberGitRoot);
 handle("git-open", async (id) => {
   const r = await chooseOpen({ properties: ["openDirectory"] });
-  return r.canceled ? null : gitFor(id).open(r.filePaths[0]);
+  if (r.canceled) return null;
+  const info = await gitFor(id).open(r.filePaths[0]);
+  await rememberGitRoot(id, info.root);
+  return info;
+});
+// Open the folder this collection was connected to before the app restarted.
+handle("git-reconnect", async (id) => {
+  const root = gitRoots.get(String(id));
+  return root ? gitFor(id).open(root) : null;
 });
 handle("git-status", (id) => gitFor(id).status());
-handle("git-save", (value) =>
-  gitFor(value.id).save(shareCollection(value)),
+handle("git-save", (value, options) =>
+  gitFor(value.id).save(shareCollection(value, sharing(options))),
 );
 handle("git-diff", (id) => gitFor(id).diff());
 handle("git-commit", (id, message) => gitFor(id).commit(message));
 require("./modules/git/sync-commit.cjs").registerGitSyncCommit(
-  handle, id => git.get(id), shareCollection,
+  handle, id => git.get(id), (value, options) => shareCollection(value, sharing(options)),
 );
-handle("workspace-load", async () => {
-  const value=await workspace.load() || (process.argv.includes("--smoke-test") ? require("./smoke.cjs").fixture() : null);
+handle("workspace-load", async (options) => {
+  const value=await workspace.load({ peek: options?.peek === true }) || (process.argv.includes("--smoke-test") ? require("./smoke.cjs").fixture() : null);
   for(const col of value?.collections || []) if(col.sourceFile) specFiles.add(col.sourceFile);
   for(const col of value?.collections || []) for(const env of col.environments || [])
     if(env.file?.path) environmentFiles.allow(env.file.path);
+  for(const [id,root] of Object.entries(value?.gitRoots || {}))
+    if(typeof root==="string") gitRoots.set(id,root);
   return value;
 });
 handle("workspace-save", async (value) => {
-  await workspace.save(value);
+  const ids = new Set((value.collections || []).map((col) => col.id));
+  for (const id of gitRoots.keys()) if (!ids.has(id)) gitRoots.delete(id);
+  await workspace.save({ ...value, gitRoots: Object.fromEntries(gitRoots) });
   dirty = false;
   win.setDocumentEdited(false);
   return true;
+});
+// Remember the chosen environment without saving other unsaved edits.
+handle("workspace-environment", (collectionId, environmentId) =>
+  workspace.patch((value) => {
+    value.selectedEnvironments = {
+      ...value.selectedEnvironments,
+      [String(collectionId)]: String(environmentId),
+    };
+  }),
+);
+handle("close-after-save", () => {
+  const resume = resumeClose;
+  resumeClose = null;
+  if (!dirty) resume?.();
 });
 handle("set-dirty", (value) => {
   dirty = !!value;
@@ -530,14 +544,43 @@ function createWindow() {
     if (dirty && !process.argv.includes("--smoke-test")) {
       const answer = dialog.showMessageBoxSync(win, {
         type: "question",
-        buttons: ["Keep editing", "Discard changes"],
+        buttons: ["저장하고 닫기", "계속 편집", "저장하지 않고 닫기"],
         defaultId: 0,
-        cancelId: 0,
-        message: "Unsaved workspace changes",
-        detail: "Save the workspace before closing to keep your changes.",
+        cancelId: 1,
+        message: "저장하지 않은 변경이 있습니다.",
+        detail: "저장하지 않고 닫으면 마지막 저장 이후의 변경이 사라집니다.",
       });
-      if (answer === 0) event.preventDefault();
+      if (answer === 2) {
+        // The window is gone after this, so a reopened one starts clean.
+        dirty = false;
+        return;
+      }
+      event.preventDefault();
+      // The renderer owns the unsaved edits; it saves and then asks us to go on.
+      if (answer === 0) {
+        resumeClose = quitting ? () => app.quit() : () => win.close();
+        win.webContents.send("save-before-close");
+      }
+      quitting = false;
     }
+  });
+  // The page refuses to unload while it has unsaved edits (see preload.cjs).
+  // Here preventDefault() means "leave anyway".
+  win.webContents.on("will-prevent-unload", (event) => {
+    if (!dirty) return event.preventDefault(); // Closing was already settled above.
+    if (process.argv.includes("--smoke-test")) return;
+    const answer = dialog.showMessageBoxSync(win, {
+      type: "question",
+      buttons: ["계속 편집", "저장하지 않고 새로고침"],
+      defaultId: 0,
+      cancelId: 0,
+      message: "저장하지 않은 변경이 있습니다.",
+      detail: "새로고침하면 마지막 저장 이후의 변경이 사라집니다.",
+    });
+    if (answer !== 1) return;
+    dirty = false;
+    win.setDocumentEdited(false);
+    event.preventDefault();
   });
   win.webContents.on("before-input-event", (event, input) => {
     const shortcut = resolveShortcut(input);
@@ -573,6 +616,10 @@ function createWindow() {
     });
 }
 app.whenReady().then(async () => {
+  if (process.platform === "darwin") {
+    app.setAboutPanelOptions({ applicationName: "Free Rider" });
+    Menu.setApplicationMenu(Menu.buildFromTemplate(macMenu("Free Rider")));
+  }
   const smokeTest = process.argv.includes("--smoke-test");
   if (smokeTest)
     await require("./smoke.cjs").start();
@@ -612,10 +659,16 @@ app.whenReady().then(async () => {
     if (!BrowserWindow.getAllWindows().length) createWindow();
   });
 });
+app.on("before-quit", () => {
+  quitting = true;
+});
 app.on("window-all-closed", () => {
+  quitting = false;
   mockServer.stop().catch(error => console.error("Mock server stop failed", error));
   runtime.clear();
   requestFiles.clear();
   replayRequests.clear();
   if (process.platform !== "darwin") app.quit();
 });
+// entry.cjs opens realtime streams with the same login cookies as requests.
+module.exports = { apiSession: () => apiSession };

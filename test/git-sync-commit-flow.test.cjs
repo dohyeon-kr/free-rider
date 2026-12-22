@@ -22,7 +22,7 @@ async function fixture({ connected = true, baseUrl = "https://old.example", fail
   const gitInfo = new Map(connected ? [["c1", { root: "/repo", branch: "main" }]] : []);
   let confirmBase;
   const context = {
-    structuredClone, URL, hasSyncChanges, state, gitInfo, api: {},
+    structuredClone, URL, DEFAULT_BASE_URL: "http://localhost:3000", hasSyncChanges, state, gitInfo, api: {},
     drafts: { discard() {} }, syncReviews: new Map(), render() {}, mark() {}, status() {},
     env: col => col.environments[0], $: () => dialog,
     action: async fn => fn(),
@@ -86,4 +86,12 @@ test("a deleted collection is not offered a late commit after baseUrl closes", a
   const f = await fixture({ baseUrl: "" }); await f.apply();
   f.state.collections.length = 0; await f.closeBase();
   assert.equal(f.offers.length, 0);
+});
+
+test("the placeholder baseUrl of a new collection is replaced by the specification server", async () => {
+  const f = await fixture({ baseUrl: "http://localhost:3000" });
+  await f.apply();
+  assert.deepEqual(f.events, ["persisted", "baseUrl 등록"]);
+  await f.closeBase(true);
+  assert.equal(f.collection.environments[0].values.baseUrl, "https://new.example");
 });

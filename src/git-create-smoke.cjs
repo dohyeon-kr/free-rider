@@ -26,7 +26,7 @@ async function run({ js, poll, win, gitPath }) {
   assert.equal((await fs.stat(path.join(target, ".git"))).isDirectory(), true);
   assert.deepEqual(await fs.readdir(target), [".git"]);
   assert.equal(await js(`document.querySelector('[data-view=git]').textContent.includes(${JSON.stringify(target)})`), true);
-  assert.equal(await js(`document.querySelector('[data-view=git]').textContent.includes('Branch: main')`), true);
+  assert.equal(await js(`document.querySelector('[data-view=git]').textContent.includes('브랜치: main')`), true);
 
   await openForm();
   await js(`document.querySelector('#dialogConfirm').click()`);

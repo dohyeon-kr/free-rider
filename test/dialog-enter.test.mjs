@@ -25,6 +25,21 @@ test("Enter confirms reversible text input dialogs", () => {
   );
 });
 
+test("Enter confirms the labels the app uses for typing a name", () => {
+  for (const confirmLabel of ["만들기", "저장", "이동", "URL로 시작"])
+    assert.equal(
+      shouldConfirmDialogOnEnter({ key: "Enter", targetTagName: "INPUT", confirmLabel }),
+      true,
+      confirmLabel,
+    );
+  for (const confirmLabel of ["삭제", "커밋", "저장 후 커밋", "바꾸기", "저장하고 닫기", "내보내기"])
+    assert.equal(
+      shouldConfirmDialogOnEnter({ key: "Enter", targetTagName: "INPUT", confirmLabel }),
+      false,
+      confirmLabel,
+    );
+});
+
 test("Enter does not confirm destructive dialogs", () => {
   assert.equal(
     shouldConfirmDialogOnEnter({
