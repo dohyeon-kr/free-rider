@@ -33,3 +33,7 @@ test("extraction accepts the JSONPath that Track copies", () => {
   );
   assert.throws(() => extract(body, { x: "$.nope" }), /\$\.nope/);
 });
+test("very long strings and escaped quotes are formatted", () => {
+  const value = { long: "x".repeat(20 * 1024 * 1024), "a\\": "\\\"", b: "\\" };
+  assert.equal(formatJson(JSON.stringify(value)) === JSON.stringify(value, null, 2), true);
+});

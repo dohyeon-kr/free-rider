@@ -8,7 +8,7 @@ export function formatJson(text) {
   const out = [];
   const line = (depth) => "\n" + "  ".repeat(depth);
   let depth = 0;
-  for (const [token] of source.matchAll(/"(?:[^"\\]|\\.)*"|[[\]{},:]|[^\s"[\]{},:]+/g)) {
+  for (const token of tokens(source)) {
     if (token === "{" || token === "[") out.push(token, line(++depth));
     else if (token === "}" || token === "]") {
       depth--;
@@ -20,6 +20,26 @@ export function formatJson(text) {
     else out.push(token === ":" ? ": " : token);
   }
   return out.join("");
+}
+
+// Strings are found by hand: one regular expression overflows on very long ones.
+function* tokens(source) {
+  const next = /[[\]{},:"]|[^\s"[\]{},:]+/g;
+  for (let found; (found = next.exec(source)); ) {
+    if (found[0] !== '"') {
+      yield found[0];
+      continue;
+    }
+    let end = source.indexOf('"', next.lastIndex);
+    while (escaped(source, end)) end = source.indexOf('"', end + 1);
+    yield source.slice(found.index, end + 1);
+    next.lastIndex = end + 1;
+  }
+}
+function escaped(source, at) {
+  let start = at;
+  while (source[start - 1] === "\\") start--;
+  return (at - start) % 2 === 1;
 }
 
 // Integers beyond Number's exact range become BigInt; everything else is unchanged.

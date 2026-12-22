@@ -67,6 +67,16 @@ for (const name of [
         error.message.replace(/^Error invoking remote method '[^']+':\s*(?:\w*Error:\s*)?/, ""),
       );
     });
+// Reloading the page (Cmd+R) would silently drop unsaved edits. main.cjs asks first.
+let unsaved = false;
+const setDirty = api["set-dirty"];
+api["set-dirty"] = (value) => {
+  unsaved = !!value;
+  return setDirty(value);
+};
+window.addEventListener("beforeunload", (event) => {
+  if (unsaved) event.preventDefault();
+});
 api.onShortcut = (callback) => {
   const listener = (_event, key) => callback(key);
   ipcRenderer.on("ui-shortcut", listener);

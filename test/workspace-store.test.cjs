@@ -53,3 +53,17 @@ test("patch changes only what it is asked to and never creates a file", async (t
   assert.equal(patched, true);
   assert.deepEqual(await store.load(), { collections: ["newer"], selected: 2, formatVersion: 2 });
 });
+
+test("a read for MCP does not cancel the backup of an unreadable file", async (t) => {
+  const { dir, file } = await setup(t);
+  await fs.writeFile(file, 'enc:{"collections":["only copy"]}');
+  let denied = true;
+  const store = new WorkspaceStore(file, { ...codec, decryptString: (bytes) => { if (denied) throw Error("denied"); return codec.decryptString(bytes); } });
+  await assert.rejects(store.load());
+  denied = false;
+  assert.deepEqual((await store.load({ peek: true })).collections, ["only copy"]);
+  await store.save({ collections: [] });
+  const kept = (await fs.readdir(dir)).filter((name) => name.includes(".unreadable-"));
+  assert.equal(kept.length, 1);
+  assert.match(await fs.readFile(path.join(dir, kept[0]), "utf8"), /only copy/);
+});

@@ -13,7 +13,7 @@ const {
   loadScriptReference,
   SCRIPT_REFERENCE_PAGE,
 } = require("./modules/docs-reference.cjs");
-const { createRealtimeManager } = require("./modules/realtime/index.cjs");
+const { createRealtimeManager, withCookieJar } = require("./modules/realtime/index.cjs");
 
 const capturedHandlers = new Map();
 const registerHandle = ipcMain.handle.bind(ipcMain);
@@ -49,7 +49,7 @@ async function callApp(channel, ...args) {
 }
 
 async function loadWorkspace() {
-  return (await callApp("workspace-load")) || { collections: [] };
+  return (await callApp("workspace-load", { peek: true })) || { collections: [] };
 }
 
 async function loadGeneratedSpec({ collection }) {
@@ -205,11 +205,12 @@ const realtime = createRealtimeManager({
     const win = BrowserWindow.getAllWindows()[0];
     if (win && !win.isDestroyed()) win.webContents.send("realtime-event", value);
   },
-  fetcher(url, options) {
-    return apiSession().fetch(url, {
-      ...options,
-      credentials: "include",
-    });
+  async fetcher(url, options) {
+    // Chromium replaces a typed Cookie header with the cookie jar, so join them here.
+    const headers = await withCookieJar(options.headers, () => apiSession().cookies.get({ url }));
+    return apiSession().fetch(url, headers
+      ? { ...options, headers, credentials: "omit" }
+      : { ...options, credentials: "include" });
   },
 });
 

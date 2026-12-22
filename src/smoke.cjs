@@ -256,6 +256,11 @@ async function run(win) {
   });
   await poll(() => js(`document.querySelector('#requestUrl').value === 'http://localhost:3456/edited'`));
 
+  win.webContents.reload();
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  if ((await js(`document.querySelector('#requestUrl')?.value`)) !== 'http://localhost:3456/edited')
+    throw Error("Reloading dropped unsaved edits");
+
   await js(`document.querySelector("#collectionHome").click()`);
   await screenshot("collection");
   await js(`[...document.querySelectorAll('#tree .tree-label')].find(e=>e.textContent.includes('Unsaved request')).click(); const invalid = document.querySelector('#requestUrl'); invalid.value='/relative'; invalid.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('#sendRequest').click()`);

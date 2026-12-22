@@ -6,7 +6,9 @@ class WorkspaceStore {
     this.queue = Promise.resolve();
     this.unreadable = false;
   }
-  async load() {
+  // `peek` reads the file for MCP. The screen may still show an empty workspace
+  // after a failed load, so only a load for the screen clears `unreadable`.
+  async load({ peek = false } = {}) {
     try {
       const bytes=await fs.readFile(this.filename);
       const value=JSON.parse(this.codec.decryptString(bytes));
@@ -15,11 +17,12 @@ class WorkspaceStore {
         catch(error) {if(error.code!=="EEXIST")throw error;}
         value.formatVersion=2;
       }
-      this.unreadable = false;
+      if (!peek) this.unreadable = false;
       return value;
     } catch (e) {
-      this.unreadable = e.code !== "ENOENT";
-      if (!this.unreadable) return null;
+      const missing = e.code === "ENOENT";
+      if (!missing || !peek) this.unreadable = !missing;
+      if (missing) return null;
       throw Error("저장된 워크스페이스를 읽지 못했습니다: " + e.message);
     }
   }

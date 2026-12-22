@@ -9,7 +9,7 @@ export function shareNotice(collection) {
   const found = directSecrets(collection);
   let includeSecrets = false;
   const element = el("div", { class: "share-notice" },
-    el("p", { class: "hint", text: "환경변수는 이름만 넣고 값은 뺍니다. URL·Body·Interceptor에 직접 쓴 값은 그대로 들어가니 비밀값은 {{변수}}로 바꿔 주세요." }),
+    el("p", { class: "hint", text: "환경변수는 이름만 넣고 값은 뺍니다. URL·Body·Interceptor·Mock 본문에 직접 쓴 값은 그대로 들어가니 비밀값은 {{변수}}로 바꿔 주세요." }),
   );
   if (found.length)
     element.append(

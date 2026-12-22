@@ -7,6 +7,7 @@ const {
   session,
   safeStorage,
   clipboard,
+  Menu,
 } = require("electron");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -25,6 +26,7 @@ const { WorkspaceStore } = require("./modules/workspace/index.cjs");
 const { shareCollection } = require("./modules/workspace/share.mjs");
 const { parseCollectionFile } = require("./modules/workspace/collection-file.cjs");
 const { resolveShortcut } = require("./shortcut-keys.mjs");
+const { macMenu } = require("./mac-menu.cjs");
 const {
   effectiveRequest,
   rows,
@@ -477,8 +479,8 @@ handle("git-commit", (id, message) => gitFor(id).commit(message));
 require("./modules/git/sync-commit.cjs").registerGitSyncCommit(
   handle, id => git.get(id), (value, options) => shareCollection(value, sharing(options)),
 );
-handle("workspace-load", async () => {
-  const value=await workspace.load() || (process.argv.includes("--smoke-test") ? require("./smoke.cjs").fixture() : null);
+handle("workspace-load", async (options) => {
+  const value=await workspace.load({ peek: options?.peek === true }) || (process.argv.includes("--smoke-test") ? require("./smoke.cjs").fixture() : null);
   for(const col of value?.collections || []) if(col.sourceFile) specFiles.add(col.sourceFile);
   for(const col of value?.collections || []) for(const env of col.environments || [])
     if(env.file?.path) environmentFiles.allow(env.file.path);
@@ -562,6 +564,24 @@ function createWindow() {
       quitting = false;
     }
   });
+  // The page refuses to unload while it has unsaved edits (see preload.cjs).
+  // Here preventDefault() means "leave anyway".
+  win.webContents.on("will-prevent-unload", (event) => {
+    if (!dirty) return event.preventDefault(); // Closing was already settled above.
+    if (process.argv.includes("--smoke-test")) return;
+    const answer = dialog.showMessageBoxSync(win, {
+      type: "question",
+      buttons: ["계속 편집", "저장하지 않고 새로고침"],
+      defaultId: 0,
+      cancelId: 0,
+      message: "저장하지 않은 변경이 있습니다.",
+      detail: "새로고침하면 마지막 저장 이후의 변경이 사라집니다.",
+    });
+    if (answer !== 1) return;
+    dirty = false;
+    win.setDocumentEdited(false);
+    event.preventDefault();
+  });
   win.webContents.on("before-input-event", (event, input) => {
     const shortcut = resolveShortcut(input);
     if (!shortcut) return;
@@ -596,6 +616,10 @@ function createWindow() {
     });
 }
 app.whenReady().then(async () => {
+  if (process.platform === "darwin") {
+    app.setAboutPanelOptions({ applicationName: "Free Rider" });
+    Menu.setApplicationMenu(Menu.buildFromTemplate(macMenu("Free Rider")));
+  }
   const smokeTest = process.argv.includes("--smoke-test");
   if (smokeTest)
     await require("./smoke.cjs").start();

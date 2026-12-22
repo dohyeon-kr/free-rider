@@ -6,6 +6,7 @@ const {
   normalizeHeaders,
   normalizeProtocols,
   RealtimeManager,
+  withCookieJar,
 } = require("../src/modules/realtime/index.cjs");
 
 test("normalizes SSE and WebSocket URLs", () => {
@@ -105,4 +106,39 @@ test("SSE waits before retrying even when it never connected", async () => {
   assert.deepEqual(waits, [3000, 3000]);
   assert.equal(calls, 2);
   assert.equal(events.filter((event) => event.type === "reconnecting").length, 2);
+});
+
+async function reconnects(statuses, { body = "data: one\n\n" } = {}) {
+  const waits = [], events = [];
+  const answers = [...statuses];
+  let manager;
+  manager = new RealtimeManager({
+    emit: (event) => events.push(event),
+    sleep: async (ms) => { waits.push(ms); },
+    fetcher: async () => {
+      if (!answers.length) { manager.closeAll(); throw Error("done"); }
+      const status = answers.shift();
+      return status === 200 ? sse([body]) : new Response("no", { status });
+    },
+  });
+  manager.open({ kind: "sse", url: "http://x.test/events" });
+  await settle();
+  return { waits, left: answers.length, opens: events.filter((event) => event.type === "open").length };
+}
+
+test("a stream that once worked retries 5xx and 429 at growing intervals", async () => {
+  assert.deepEqual(await reconnects([200, 503, 502, 429, 200, 503]), { waits: [3000, 6000, 12000, 24000, 3000, 6000], left: 0, opens: 2 });
+  const { waits } = await reconnects([200, ...Array(8).fill(503)]);
+  assert.equal(Math.max(...waits), 60000);
+});
+
+test("a stream that never opened, or is gone, does not retry an HTTP error", async () => {
+  assert.deepEqual(await reconnects([503, 200]), { waits: [], left: 1, opens: 0 });
+  assert.deepEqual(await reconnects([200, 404, 200]), { waits: [3000], left: 1, opens: 1 });
+});
+
+test("a typed Cookie header wins over stored cookies with the same name", async () => {
+  const jar = async () => [{ name: "sid", value: "jar" }, { name: "theme", value: "dark" }];
+  assert.equal(await withCookieJar({ Accept: "x" }, jar), null);
+  assert.deepEqual(await withCookieJar({ cookie: "sid=mine; a=b=c" }, jar), { cookie: "sid=mine; a=b=c; theme=dark" });
 });

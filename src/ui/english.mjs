@@ -116,8 +116,8 @@ export const LABELS = {
     "Headers, variables and auth set here apply to requests and folders inside.",
   "컬렉션 내보내기": "Export collection",
   "내보내기": "Export",
-  "환경변수는 이름만 넣고 값은 뺍니다. URL·Body·Interceptor에 직접 쓴 값은 그대로 들어가니 비밀값은 {{변수}}로 바꿔 주세요.":
-    "Environment variables are shared by name only, without values. Values typed into URLs, bodies or interceptors are included, so use {{variables}} for secrets.",
+  "환경변수는 이름만 넣고 값은 뺍니다. URL·Body·Interceptor·Mock 본문에 직접 쓴 값은 그대로 들어가니 비밀값은 {{변수}}로 바꿔 주세요.":
+    "Environment variables are shared by name only, without values. Values typed into URLs, bodies, interceptors or mock bodies are included, so use {{variables}} for secrets.",
 
   // Overview
   "개요": "Overview",
