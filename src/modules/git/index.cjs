@@ -8,7 +8,12 @@ const exec = promisify(execFile);
 const run = (...args) => exec(...args).catch((error) => { throw gitError(error); });
 function gitEnvironment() {
   // A GUI launched from a Git hook must not inherit another repository's paths.
-  return Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
+  // LANGUAGE keeps messages in the wording errors.cjs knows, without changing
+  // the text encoding that commit hooks see.
+  return {
+    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))),
+    LANGUAGE: "en",
+  };
 }
 function validateFolderName(name) {
   if (

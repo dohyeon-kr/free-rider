@@ -155,3 +155,13 @@ test("Git shows a diff larger than one megabyte", async t => {
   await w.save({ rows: rows("b") });
   assert.ok((await w.diff()).length > 1024 * 1024);
 });
+
+test("Git answers in English so its failures can be explained", async t => {
+  const { dir } = await repository(t);
+  const saved = process.env.LANGUAGE;
+  process.env.LANGUAGE = "ko";
+  t.after(() => { if (saved === undefined) delete process.env.LANGUAGE; else process.env.LANGUAGE = saved; });
+  const w = new GitWorkspace();
+  await w.open(dir);
+  assert.equal((await w.command(["-c", "alias.lang=!printenv LANGUAGE", "lang"])).trim(), "en");
+});
