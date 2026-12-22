@@ -4,7 +4,7 @@ import { resolve, dirname, relative, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Reuse the request renderer, not Electron-only integrations (updater, MCP, filesystem).
-const REQUEST_SCRIPTS = ['ui/app.js', 'ui/dialog-enter.mjs', 'ui/reveal-passwords.js'];
+const REQUEST_SCRIPTS = ['ui/lucide-icons.js', 'ui/app.js', 'ui/dialog-enter.mjs', 'ui/reveal-passwords.js'];
 const here = dirname(fileURLToPath(import.meta.url));
 const attribute = (tag, name) => tag.match(new RegExp(`\\b${name}\\s*=\\s*["']([^"']+)["']`, 'i'))?.[1];
 

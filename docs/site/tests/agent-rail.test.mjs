@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { LANDING_COPY } from '../.vitepress/theme/components/landing-copy.mjs'
 import { watchRailActivity } from '../.vitepress/theme/components/rail-activity.mjs'
 
 function browser() {
@@ -23,7 +24,10 @@ test('agent rail represents four coding agents and does not label Codex as ChatG
     assert.match(component, new RegExp(agent.replace(' ', '\\s+')))
   }
   assert.doesNotMatch(component, /name:\s*['"]ChatGPT['"]/)
-  assert.match(component, /ONE WORKSPACE\. ANY AGENT\./)
+  // Its text alternative names the same four agents in both languages.
+  for (const { mcp } of Object.values(LANDING_COPY)) {
+    for (const agent of ['Codex', 'Claude Code', 'Gemini CLI', 'Cursor']) assert.ok(mcp.figure.includes(agent))
+  }
 })
 
 test('SSR and missing elements stay still without browser globals', () => {

@@ -40,10 +40,9 @@ test('both MCP guides render the shared prompt component', () => {
   assert.match(read('en/guide/mcp.md'), /<McpHandoffPrompt locale="en" \/>/)
 })
 
-test('landing replaces the demo conversation with the shared prompt', () => {
-  const landing = read('.vitepress/theme/components/InteractiveLanding.vue')
-  assert.match(landing, /\.mcp-demo \.terminal > div/)
-  assert.match(landing, /<McpHandoffPrompt variant="terminal" \/>/)
+test('landing renders the shared prompt in the language of the page', () => {
+  const landing = read('.vitepress/theme/components/LandingHome.vue')
+  assert.match(landing, /<McpHandoffPrompt :locale="locale" variant="landing" \/>/)
 
   const theme = read('.vitepress/theme/index.mjs')
   assert.match(theme, /app\.component\('McpHandoffPrompt', McpHandoffPrompt\)/)

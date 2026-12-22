@@ -41,9 +41,9 @@ onBeforeUnmount(() => {
   >
     <div class="handoff-toolbar">
       <span>{{ label }}</span>
-      <button type="button" @click="copyPrompt">{{ copyLabel }}</button>
+      <button type="button" @click="copyPrompt"><span aria-live="polite">{{ copyLabel }}</span></button>
     </div>
-    <pre><code>{{ prompt }}</code></pre>
+    <pre tabindex="0" :aria-label="label"><code>{{ prompt }}</code></pre>
   </section>
 </template>
 
@@ -52,7 +52,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
   margin: 16px 0;
   border: 1px solid var(--vp-c-divider);
-  border-radius: 14px;
+  border-radius: 8px;
   background: var(--vp-code-block-bg);
 }
 .handoff-toolbar {
@@ -60,24 +60,26 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  min-height: 42px;
-  padding: 0 14px;
+  min-height: 60px;
+  padding: 0 8px 0 18px;
   border-bottom: 1px solid var(--vp-c-divider);
   color: var(--vp-c-text-2);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
 }
 .handoff-toolbar button {
-  padding: 5px 9px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 8px;
-  color: var(--vp-c-text-2);
-  background: var(--vp-c-bg-soft);
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 6px;
+  color: #fff;
+  background: var(--sign);
   font: inherit;
-  font-size: 11px;
+  font-size: 15px;
+  white-space: nowrap;
   cursor: pointer;
 }
-.handoff-toolbar button:hover { color: var(--vp-c-text-1); }
+.handoff-toolbar button:hover { background: var(--sign-hover); }
 pre {
   max-height: 520px;
   margin: 0;
@@ -88,43 +90,21 @@ pre {
 code {
   display: block;
   color: var(--vp-c-text-1);
-  font: 12px/1.72 var(--vp-font-family-mono);
+  font: 13px/1.72 var(--vp-font-family-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.mcp-handoff-prompt--terminal {
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
+.mcp-handoff-prompt--landing {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 210px;
+  border-radius: 10px;
+  background: var(--surface);
 }
-.mcp-handoff-prompt--terminal .handoff-toolbar {
-  min-height: 34px;
-  padding: 0 0 10px;
-  border-color: rgba(255,255,255,.08);
-  color: rgba(255,255,255,.42);
-  font-size: 9px;
-  letter-spacing: .04em;
-  text-transform: uppercase;
-}
-.mcp-handoff-prompt--terminal .handoff-toolbar button {
-  border-color: rgba(255,255,255,.1);
-  color: rgba(255,255,255,.62);
-  background: rgba(255,255,255,.05);
-  text-transform: none;
-  letter-spacing: 0;
-}
-.mcp-handoff-prompt--terminal pre {
-  max-height: 360px;
-  padding: 14px 3px 2px 0;
-}
-.mcp-handoff-prompt--terminal code {
-  color: rgba(255,255,255,.68);
-  font-size: 10px;
-  line-height: 1.72;
-}
-@media (max-width: 640px) {
-  .mcp-handoff-prompt--terminal pre { max-height: 330px; }
-  .mcp-handoff-prompt--terminal code { font-size: 9px; }
+.mcp-handoff-prompt--landing pre { flex: 1 1 0; min-height: 0; padding: 14px 18px; }
+.mcp-handoff-prompt--landing code { font-size: 14px; line-height: 1.7; }
+@media (max-width: 980px) {
+  .mcp-handoff-prompt--landing pre { flex: none; height: 220px; }
 }
 </style>

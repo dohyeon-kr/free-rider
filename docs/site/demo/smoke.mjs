@@ -71,8 +71,7 @@ try {
   const frame = page.frameLocator('[data-demo-frame]');
   await frame.locator('html[data-demo-ready="true"]').waitFor();
   assert.equal(await page.locator('[data-demo-frame]').count(), 1);
-  assert.match(await page.locator('.hero h1').innerText(), /Ride on your API/);
-  assert.equal(await page.locator('.product-stage > .app-window').isVisible(), false);
+  assert.match(await page.locator('.hero h1').innerText(), /공짜로 타는\s+API 클라이언트/);
 
   await page.getByTestId('demo-scenario-profile').click();
   await frame.locator('.request-heading strong').filter({ hasText: 'Profile' }).waitFor();
@@ -144,6 +143,7 @@ try {
   await page.getByTestId('renderer-demo').scrollIntoViewIfNeeded();
   await page.frameLocator('[data-demo-frame]').locator('html[data-demo-ready="true"]').waitFor();
   assert.match(await page.getByTestId('demo-scenario-login').innerText(), /Login/);
+  assert.match(await page.locator('.hero h1').innerText(), /The API client\s+you ride for free/);
   await captureDemo('english.png');
   assert.deepEqual(errors, [], 'No browser errors');
   assert.deepEqual(outgoing, [], 'The embedded renderer made no external requests');

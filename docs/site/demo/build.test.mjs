@@ -16,7 +16,7 @@ async function fixture(t) {
   await writeFile(join(sourceDir, 'index.html'), `<!doctype html><html lang="ko"><head>
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
     <link rel="stylesheet" href="style.css"></head><body><img src="assets/app-icon.png" alt=""><div id="view"></div>
-    <script type="module" src="ui/app.js"></script><script type="module" src="ui/dialog-enter.mjs"></script>
+    <script type="module" src="ui/lucide-icons.js"></script><script type="module" src="ui/app.js"></script><script type="module" src="ui/dialog-enter.mjs"></script>
     <script type="module" src="ui/reveal-passwords.js"></script><script type="module" src="ui/native.js"></script></body></html>`);
   await writeFile(join(sourceDir, 'style.css'), ':root { color-scheme: dark; }');
   await writeFile(join(sourceDir, 'assets/app-icon.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
@@ -24,6 +24,7 @@ async function fixture(t) {
   await writeFile(join(sourceDir, 'modules/value.mjs'), 'export const value = 42;');
   await writeFile(join(sourceDir, 'ui/dialog-enter.mjs'), 'export {};');
   await writeFile(join(sourceDir, 'ui/reveal-passwords.js'), 'export {};');
+  await writeFile(join(sourceDir, 'ui/lucide-icons.js'), 'export {};');
   for (const name of ['client.mjs', 'bootstrap.mjs', 'chrome.css']) await writeFile(join(demoDir, name), '/* demo asset */');
   return { root, sourceDir, demoDir, outDir };
 }

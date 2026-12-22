@@ -6,7 +6,7 @@ The landing progressively replaces its static product preview with a sandboxed i
 
 `npm run --prefix docs/site build` first runs `demo/build.mjs`. It reads `src/index.html`, copies its stylesheet dependencies and the real request renderer's transitive ESM imports into generated `public/demo/`, and adds only a browser adapter, bootstrap, and presentation overrides. A SHA-256 manifest makes the copied assets auditable. Generated output is not committed. Documentation CI also watches `src/**` so app UI changes rebuild the demo.
 
-`bootstrap.mjs` installs `window.client` before loading the real `ui/app.js`. Only request-editor, dialog-enter, and password-visibility scripts run; Electron integrations are not initialized. `window.appReady` gates the ready message. The parent and iframe validate message source/origin and accept only the three sample selections. No request bodies, credentials, or response bodies are sent to the parent.
+`bootstrap.mjs` installs `window.client` before loading the real `ui/app.js`. Only icon, request-editor, dialog-enter, and password-visibility scripts run; Electron integrations are not initialized. `window.appReady` gates the ready message. The parent and iframe validate message source/origin and accept only the three sample selections. No request bodies, credentials, or response bodies are sent to the parent.
 
 ## Supported flow
 
