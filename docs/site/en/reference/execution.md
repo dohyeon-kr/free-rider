@@ -4,7 +4,7 @@ These are the network, Body, and security rules applied by the request execution
 
 ## Variable substitution
 
-Values are substituted using the `{{NAME}}` syntax. Whitespace around the variable name is ignored.
+Values are substituted using the <code v-pre>{{NAME}}</code> syntax. Whitespace around the variable name is ignored.
 
 ```text
 {{ BASE_URL }}/users

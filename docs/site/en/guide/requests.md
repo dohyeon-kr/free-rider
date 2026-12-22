@@ -17,7 +17,7 @@ The request editor provides these tabs:
 
 ## URL and HTTP method
 
-Request URLs must be absolute `http://` or `https://` addresses. Free Rider resolves variables such as `{{BASE_URL}}` before validating the URL.
+Request URLs must be absolute `http://` or `https://` addresses. Free Rider resolves variables such as <code v-pre>{{BASE_URL}}</code> before validating the URL.
 
 Supported methods include `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`, `QUERY`, and valid custom HTTP methods.
 
@@ -30,7 +30,7 @@ Supported methods include `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTI
 
 Only enabled entries are sent. A Params entry with an empty string value is not added to the query string.
 
-Variable support differs by feature. During request execution, `{{NAME}}` is resolved in URLs, query values, header values, bodies, and Auth values.
+Variable support differs by feature. During request execution, <code v-pre>{{NAME}}</code> is resolved in URLs, query values, header values, bodies, and Auth values.
 
 ## Body and file attachments
 
@@ -69,10 +69,22 @@ Save to the encrypted local workspace with the save button or <kbd>Cmd</kbd> + <
 
 When closing a modified tab, you can choose save / discard / cancel. The tab context menu can close the current tab, other tabs, saved tabs, or all tabs.
 
-A collection can be deleted from its menu. Free Rider always keeps at least one collection.
+A collection can be deleted from its menu. After you delete the last one, Free Rider offers to create a new collection or import a file.
+
+### Delete a folder
+
+**폴더 삭제** (Delete folder) in the folder menu removes only the folder. Its requests and subfolders are kept and move up one level. Variables, headers, and auth set on the folder are deleted with it, so check whether the moved requests relied on them. If a folder with the same name already exists at the destination, nothing is deleted and Free Rider asks you to rename it first.
+
+### Export a collection
+
+**컬렉션 내보내기** (Export collection) in the collection menu saves a collection to a file you can share. Environment variables are included by name only, without values. Secrets typed directly into a request's Auth, Headers, Params, Vars, or Form are blanked too, and the dialog lists them before you export. The values in the app do not change. To include them, select **비밀값도 그대로 넣기** (Include secret values).
+
+Values written directly in URLs, Bodies, Interceptor code, or Mock response bodies are exported as they are, so replace them with variables such as <code v-pre>{{TOKEN}}</code> first. Saving to a Git repository follows the [same rules](./git.md#values-excluded-from-shared-files).
 
 ## Responses and console
 
-The Body area displays server responses, while transport errors and script logs appear in the response console. Free Rider reads response bodies up to **10MB**.
+The Body tab of the response area displays the server response. If no response arrives, the same place shows **응답을 받지 못했습니다** (No response received) with the reason, and **콘솔 보기** (Open console) opens the details. If the response arrived but an Interceptor failed, the error appears above the response. A request you cancel is shown as **취소됨** (Cancelled), not as a failure.
+
+Script logs appear in the console tab. Free Rider reads response bodies up to **10MB**.
 
 The network timeout is **30 seconds**. HTTP redirects are not followed automatically and are treated as errors.
