@@ -1,3 +1,4 @@
+const { shareableEnvironments } = require("../workspace/share.mjs");
 function parseEnv(text) {
   const result = {};
   for (const line of text.split(/\r?\n/)) {
@@ -20,17 +21,6 @@ function parseEnv(text) {
     });
   }
   return result;
-}
-function shareableEnvironments(environments) {
-  return environments.map((e) => ({
-    id:e.id,
-    name:e.name,
-    values: Object.fromEntries(
-      Object.keys(e.values)
-        .sort()
-        .map((k) => [k, ""]),
-    ),
-  }));
 }
 function mergeVariableScopes(baseVars = {}, environmentValues = {}, scopedVars = {}) {
   const values = { ...baseVars };

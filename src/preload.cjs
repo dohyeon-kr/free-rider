@@ -42,6 +42,8 @@ for (const name of [
   "git-sync-commit",
   "workspace-load",
   "workspace-save",
+  "workspace-environment",
+  "close-after-save",
   "set-dirty",
   "copy",
   "mcp-state",
@@ -62,6 +64,11 @@ api.onShortcut = (callback) => {
   const listener = (_event, key) => callback(key);
   ipcRenderer.on("ui-shortcut", listener);
   return () => ipcRenderer.removeListener("ui-shortcut", listener);
+};
+api.onSaveBeforeClose = (callback) => {
+  const listener = () => callback();
+  ipcRenderer.on("save-before-close", listener);
+  return () => ipcRenderer.removeListener("save-before-close", listener);
 };
 api.onUpdateStatus = (callback) => {
   const listener = (_event, value) => callback(value);

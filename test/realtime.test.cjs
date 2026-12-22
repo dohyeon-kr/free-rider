@@ -68,3 +68,41 @@ test("WebSocket custom headers fail explicitly instead of being ignored", () => 
   const manager = new RealtimeManager({ emit() {}, WebSocketImpl: class {} });
   assert.throws(() => manager.open({ kind: "websocket", url: "ws://example.com", headers: { Authorization: "Bearer x" } }), /사용자 정의 헤더/);
 });
+function sse(chunks, init = {}) {
+  return new Response(new ReadableStream({
+    start(controller) { for (const chunk of chunks) controller.enqueue(new TextEncoder().encode(chunk)); controller.close(); },
+  }), { headers: { "content-type": "text/event-stream" }, ...init });
+}
+const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+
+test("SSE messages keep the connection id so the screen can show them", async () => {
+  const events = [];
+  const manager = new RealtimeManager({ emit: (event) => events.push(event), fetcher: async () => sse(["id: 7\ndata: one\n\ndata: two\n\n"]) });
+  const { id } = manager.open({ kind: "sse", url: "http://x.test/events", autoReconnect: false });
+  await settle();
+  const messages = events.filter((event) => event.type === "message");
+  assert.deepEqual(messages.map((event) => [event.id, event.data, event.lastEventId]), [[id, "one", "7"], [id, "two", "7"]]);
+});
+
+test("SSE stops on an HTTP error instead of flooding the server", async () => {
+  const events = [];
+  let calls = 0;
+  const manager = new RealtimeManager({ emit: (event) => events.push(event), sleep: async () => {}, fetcher: async () => { calls++; return new Response("no", { status: 404 }); } });
+  manager.open({ kind: "sse", url: "http://x.test/missing" });
+  await settle();
+  assert.equal(calls, 1);
+  assert.match(events.find((event) => event.type === "error").message, /404/);
+  assert.equal(events.at(-1).type, "closed");
+});
+
+test("SSE waits before retrying even when it never connected", async () => {
+  const waits = [], events = [];
+  let calls = 0, manager;
+  const sleep = async (ms) => { waits.push(ms); if (waits.length === 2) manager.closeAll(); };
+  manager = new RealtimeManager({ emit: (event) => events.push(event), sleep, fetcher: async () => { calls++; throw Error("net::ERR_CONNECTION_REFUSED"); } });
+  manager.open({ kind: "sse", url: "http://x.test/events" });
+  await settle();
+  assert.deepEqual(waits, [3000, 3000]);
+  assert.equal(calls, 2);
+  assert.equal(events.filter((event) => event.type === "reconnecting").length, 2);
+});

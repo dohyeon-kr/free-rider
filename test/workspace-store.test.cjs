@@ -1,0 +1,55 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
+const { WorkspaceStore } = require("../src/modules/workspace/index.cjs");
+const codec = {
+  isEncryptionAvailable: () => true,
+  encryptString: (text) => Buffer.from("enc:" + text),
+  decryptString(bytes) {
+    const text = bytes.toString();
+    if (!text.startsWith("enc:")) throw Error("cannot decrypt");
+    return text.slice(4);
+  },
+};
+async function setup(t) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "fr-store-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  return { dir, file: path.join(dir, "workspace.enc") };
+}
+
+test("saving after an unreadable load keeps the original file", async (t) => {
+  const { dir, file } = await setup(t);
+  await fs.writeFile(file, "damaged but maybe recoverable");
+  const store = new WorkspaceStore(file, codec);
+  await assert.rejects(store.load(), /읽지 못했습니다/);
+  await store.save({ collections: [] });
+  await store.save({ collections: [1] });
+  const kept = (await fs.readdir(dir)).filter((name) => name.includes(".unreadable-"));
+  assert.equal(kept.length, 1, "one backup, made before the first overwrite");
+  assert.equal(await fs.readFile(path.join(dir, kept[0]), "utf8"), "damaged but maybe recoverable");
+  assert.deepEqual((await store.load()).collections, [1]);
+});
+
+test("a normal save makes no backup", async (t) => {
+  const { dir, file } = await setup(t);
+  const store = new WorkspaceStore(file, codec);
+  assert.equal(await store.load(), null);
+  await store.save({ collections: [] });
+  assert.deepEqual(await fs.readdir(dir), ["workspace.enc"]);
+});
+
+test("patch changes only what it is asked to and never creates a file", async (t) => {
+  const { dir, file } = await setup(t);
+  const store = new WorkspaceStore(file, codec);
+  assert.equal(await store.patch((value) => { value.selected = 1; }), false);
+  assert.deepEqual(await fs.readdir(dir), []);
+  await store.save({ collections: ["kept"], selected: 0 });
+  const [, patched] = await Promise.all([
+    store.save({ collections: ["newer"], selected: 0 }),
+    store.patch((value) => { value.selected = 2; }),
+  ]);
+  assert.equal(patched, true);
+  assert.deepEqual(await store.load(), { collections: ["newer"], selected: 2, formatVersion: 2 });
+});

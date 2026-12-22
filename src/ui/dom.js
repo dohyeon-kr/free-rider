@@ -60,14 +60,16 @@ export function textarea(value, onChange, attrs = {}) {
     ...attrs,
   });
 }
-export function table(rows, columns, onChange, { secrets = false } = {}) {
-  const wrap = el("div", { class: "kv-wrap" }),
+export function table(rows, columns, onChange, { secrets = false, toggles = true } = {}) {
+  // Turn toggles off when the stored format cannot remember a disabled row;
+  // otherwise unchecking a row silently deletes it.
+  const wrap = el("div", { class: toggles ? "kv-wrap" : "kv-wrap no-toggle" }),
     body = el("tbody");
   function draw() {
     body.replaceChildren();
     rows.forEach((row, i) => {
       const tr = el("tr");
-      tr.append(
+      if (toggles) tr.append(
         el(
           "td",
           { class: "checkcell" },
@@ -137,7 +139,7 @@ export function table(rows, columns, onChange, { secrets = false } = {}) {
         el(
           "tr",
           {},
-          el("th", {}),
+          toggles ? el("th", {}) : null,
           columns.map((c) => el("th", { text: c.label })),
           el("th", {}),
         ),

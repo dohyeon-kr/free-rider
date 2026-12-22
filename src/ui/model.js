@@ -9,6 +9,8 @@ export const BODY_TYPES = Object.freeze([
   ["form-urlencoded", "Form URL Encoded"],
 ]);
 
+export const DEFAULT_BASE_URL = "http://localhost:3000";
+
 export function requestTypeLabel(value) {
   const type = typeof value === "string" ? value : value?.type;
   if (type === "sse") return "SSE";
@@ -34,7 +36,7 @@ export function collection(title = "Untitled Collection") {
       {
         id: crypto.randomUUID(),
         name: "Local",
-        values: { baseUrl: "http://localhost:3000" },
+        values: { baseUrl: DEFAULT_BASE_URL },
       },
     ],
   };

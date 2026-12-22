@@ -220,9 +220,10 @@ export function mockServerView(col,{state,mark,render,status,modal}){
         },{"aria-label":method+" "+path+" mode"});
         const heading=el("div",{class:"mock-rule-head"},
           title,el("div",{class:"mock-actions"},chooser,
-            rule&&!request?button("삭제",()=>{
-              col.mock.rules=col.mock.rules.filter(x=>x!==rule);change({redraw:true});
-            }):null
+            rule&&!request?button("삭제",()=>modal("Mock 규칙 삭제",
+              el("p",{text:method+" "+path+" 규칙을 삭제할까요?"}),
+              ()=>{col.mock.rules=col.mock.rules.filter(x=>x!==rule);change({redraw:true});},
+              "삭제")):null
           )
         );
         panel.append(heading);
@@ -323,10 +324,10 @@ export function mockServerView(col,{state,mark,render,status,modal}){
                     onChange:e=>update("enabled",e.target.checked)}),
                   el("span",{text:"사용"})
                 ),
-                button("제거",()=>{
-                  col.mock.rules=col.mock.rules.filter(r=>r!==variant);
-                  change({redraw:true});
-                },{class:"danger"})
+                button("제거",()=>modal("조건부 응답 제거",
+                  el("p",{text:"조건 "+(i+1)+"과 그 응답을 제거할까요?"}),
+                  ()=>{col.mock.rules=col.mock.rules.filter(r=>r!==variant);change({redraw:true});},
+                  "제거"),{class:"danger"})
               )
             ),
             field("Match JSON — query / headers / body",

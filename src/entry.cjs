@@ -25,7 +25,7 @@ ipcMain.handle = (channel, listener) => {
   capturedHandlers.set(channel, listener);
   return registerHandle(channel, listener);
 };
-require("./main.cjs");
+const { apiSession } = require("./main.cjs");
 ipcMain.handle = registerHandle;
 
 function appWindow() {
@@ -206,7 +206,7 @@ const realtime = createRealtimeManager({
     if (win && !win.isDestroyed()) win.webContents.send("realtime-event", value);
   },
   fetcher(url, options) {
-    return appWindow().webContents.session.fetch(url, {
+    return apiSession().fetch(url, {
       ...options,
       credentials: "include",
     });
@@ -244,7 +244,8 @@ registerHandle("realtime-close", async (event, id) => {
   return realtime.close(id);
 });
 
-app.on("before-quit", () => {
+// Not before-quit: the user may still choose to keep editing.
+app.on("will-quit", () => {
   realtime.closeAll();
   mcp.stop().catch((error) => console.error("MCP server shutdown failed", error));
 });

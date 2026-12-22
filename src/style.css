@@ -524,7 +524,7 @@ td input:focus {
   background: #202020;
 }
 .checkcell,
-.kv-wrap th:first-child,
+.kv-wrap:not(.no-toggle) th:first-child,
 .kv-wrap th:last-child {
   width: 32px;
 }
@@ -535,6 +535,16 @@ td input:focus {
   border: 0;
   padding: 1px 5px;
   color: #858585;
+}
+.share-secrets {
+  color: #ecd17a;
+}
+.share-secret-list {
+  margin: 4px 0 12px;
+  padding-left: 18px;
+  color: #bdbdbd;
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 .add-row {
   padding: 13px 6px;
@@ -942,6 +952,10 @@ dialog h2 {
 dialog input,
 dialog select {
   width: 100%;
+}
+dialog input[type="checkbox"] {
+  width: auto;
+  vertical-align: -2px;
 }
 dialog p {
   font-size: 12px;

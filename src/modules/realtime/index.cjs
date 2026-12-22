@@ -229,6 +229,13 @@ class RealtimeManager {
     for (const id of [...this.sessions.keys()]) this.close(id);
   }
 
+  // A server-sent "id:" is the last event id, not our connection id.
+  #sseMessage(state, { id, ...event }) {
+    state.lastEventId = id || state.lastEventId;
+    state.retry = event.retry || state.retry;
+    this.#event(state, "message", { ...event, lastEventId: state.lastEventId });
+  }
+
   #event(state, type, payload = {}) {
     this.emit({ id: state.id, kind: state.kind, type, at: Date.now(), ...payload });
   }
@@ -248,8 +255,8 @@ class RealtimeManager {
   }
 
   async #runSse(state) {
+    let reconnecting = false;
     while (!state.closed) {
-      const reconnecting = state.openedOnce;
       this.#event(state, reconnecting ? "reconnecting" : "connecting", reconnecting ? { retry: state.retry } : {});
       if (reconnecting) await this.sleep(state.retry);
       if (state.closed) break;
@@ -265,38 +272,36 @@ class RealtimeManager {
           redirect: "error",
           signal: controller.signal,
         });
-        if (!response.ok) throw Error(`SSE 연결 실패: HTTP ${response.status}`);
+        // Like EventSource, treat a wrong answer as final. Only a dropped
+        // connection is worth retrying.
+        if (!response.ok) return this.#fatal(state, Error(`SSE 연결 실패: HTTP ${response.status}`));
         const type = response.headers?.get?.("content-type") || "";
         if (!String(type).toLowerCase().includes("text/event-stream"))
-          throw Error("SSE 응답 Content-Type이 text/event-stream이 아닙니다.");
+          return this.#fatal(state, Error("SSE 응답 Content-Type이 text/event-stream이 아닙니다."));
         state.openedOnce = true;
         this.#event(state, "open", { status: response.status, headers: responseHeaders(response.headers) });
         const parser = new SseParser();
         const decoder = new TextDecoder();
         for await (const chunk of response.body || []) {
           if (state.closed) break;
-          for (const event of parser.feed(decoder.decode(chunk, { stream: true }))) {
-            state.lastEventId = event.id || state.lastEventId;
-            state.retry = event.retry || state.retry;
-            this.#event(state, "message", event);
-          }
+          for (const event of parser.feed(decoder.decode(chunk, { stream: true })))
+            this.#sseMessage(state, event);
         }
         if (!state.closed) {
           const tail = decoder.decode();
           const finalEvents = [...parser.feed(tail), ...parser.end()];
-          for (const event of finalEvents) {
-            state.lastEventId = event.id || state.lastEventId;
-            state.retry = event.retry || state.retry;
-            this.#event(state, "message", event);
-          }
+          for (const event of finalEvents)
+            this.#sseMessage(state, event);
         }
       } catch (error) {
         if (state.closed || error?.name === "AbortError") break;
         this.#event(state, "error", { message: error?.message || String(error) });
       } finally {
+        controller.abort(); // Release the connection when we stop reading early.
         state.controller = null;
       }
       if (!state.autoReconnect) break;
+      reconnecting = true;
     }
     if (!state.closed) {
       state.closed = true;

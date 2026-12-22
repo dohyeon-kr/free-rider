@@ -1,4 +1,5 @@
 import { $, el, field, input } from "./dom.js";
+import { shareNotice } from "./share-notice.mjs";
 
 // A new timestamp, or choosing to keep every local value in a conflict, is not
 // an applied OpenAPI change. Preview/failure paths never call the offer.
@@ -14,6 +15,7 @@ export function offerSyncCommit({ collection, repository, counts = {}, api, moda
   const expected = { root: repository.root, branch: repository.branch || "" };
   const added = counts.added || 0, updated = counts.updated || 0, removed = counts.removed || 0;
   let message = `Sync OpenAPI: +${added} ~${updated} -${removed}`;
+  const notice = shareNotice(snapshot);
   let busy = false, finished = false, restoreControls = () => {};
   const error = el("p", { id: "syncCommitError", class: "error", role: "alert", "aria-live": "polite" });
   const messageInput = input(message, value => { message = value; error.textContent = ""; }, {
@@ -36,7 +38,7 @@ export function offerSyncCommit({ collection, repository, counts = {}, api, moda
       el("code", { id: "syncCommitRepository", text: `${expected.root} / ${expected.branch || "detached HEAD"}` })),
     field("커밋 메시지", messageInput),
     el("p", { class: "hint", text: "저장된 컬렉션 전체를 open-api.collection.json에 기록합니다. 이전에 커밋하지 않은 컬렉션 변경도 포함되며, 다른 파일은 커밋하지 않습니다." }),
-    el("p", { class: "hint", text: "환경변수 값은 제외됩니다. 요청 URL·Header·Body에 직접 쓴 비밀값은 포함될 수 있으므로 공유 전 {{변수}}로 바꿔주세요." }),
+    notice.element,
     el("p", { class: "hint", text: "건너뛰어도 동기화 결과는 유지됩니다. 원격 저장소로 Push하지 않습니다." }),
     error,
   ), async () => {
@@ -47,7 +49,7 @@ export function offerSyncCommit({ collection, repository, counts = {}, api, moda
     error.textContent = "";
     setBusy(true);
     try {
-      const result = await api["git-sync-commit"](snapshot, message.trim(), expected);
+      const result = await api["git-sync-commit"](snapshot, message.trim(), expected, notice.options());
       finished = true;
       onCommitted(result.info);
       status(result.committed ? "동기화 결과를 Git에 커밋했습니다." : "동기화 결과를 저장했습니다. Git에 커밋할 변경이 없습니다.");

@@ -26,10 +26,13 @@ import {
 } from "./run-plan.mjs";
 import { RequestDrafts } from "./drafts.mjs";
 const drafts = new RequestDrafts();
-import { RequestHistory } from "./request-history.mjs";
+import { RequestHistory, undoesRequestEdit } from "./request-history.mjs";
 const requestHistory = new RequestHistory();
 import { isCurl, parseCurl } from "../modules/curl/index.mjs";
 import { $, el, button, input, select, textarea, field, table } from "./dom.js";
+import { action, modal, status } from "./dialog.js";
+import { shareNotice } from "./share-notice.mjs";
+import { formatJson } from "../modules/runner/json-text.mjs";
 import {
   openApiBadge,
   parameterSchemaView,
@@ -43,6 +46,7 @@ import {
   rowList,
   requestTypeLabel,
   BODY_TYPES,
+  DEFAULT_BASE_URL,
 } from "./model.js";
 import {
   collapseEntireTree,
@@ -61,6 +65,7 @@ let state = {
     layout: "vertical",
   },
   dirty = new Set(),
+  savedCollections = new Map(),
   collapsed = new Set(),
   responses = new Map(),
   executionLogs = new Map(),
@@ -84,16 +89,10 @@ const env = (col) =>
   col.environments.find((e) => e.id === state.selectedEnvironments[col.id]) ||
   col.environments.find((e) => e.id === col.defaultEnvironment) ||
   col.environments[0];
-function status(text) {
-  $("status").textContent = text;
-}
-async function action(fn) {
-  try {
-    return await fn();
-  } catch (e) {
-    status(e.message);
-    return null;
-  }
+function selectEnvironment(col, id) {
+  state.selectedEnvironments[col.id] = id;
+  // Kept across restarts without counting as an unsaved edit.
+  api["workspace-environment"]?.(col.id, id).catch((e) => status(e.message));
 }
 function requestHistoryGroup() {
   const node = document.activeElement;
@@ -123,6 +122,21 @@ function mark(col = c(), { history: trackHistory = true } = {}) {
   api["set-dirty"](true).catch((e) => status(e.message));
   renderTabs();
 }
+// Mock server settings live outside the collection but are saved with it.
+const savedForm = (col) => JSON.stringify([col, state.mockServer]);
+function rememberSaved() {
+  savedCollections = new Map(state.collections.map((col) => [col.id, savedForm(col)]));
+}
+// Discarding or undoing the last edit leaves nothing to save.
+function refreshDirty(col) {
+  if (
+    savedCollections.get(col.id) === savedForm(col) &&
+    !col.requests.some((r) => drafts.changed(col.id, r))
+  )
+    dirty.delete(col.id);
+  api["set-dirty"](dirty.size > 0).catch((e) => status(e.message));
+  renderTabs();
+}
 function open(kind, id = null, col = c()) {
   state.activeCollection = col.id;
   const t = { cid: col.id, kind, id };
@@ -139,6 +153,7 @@ function closeTab(t) {
       button("버리고 닫기", () => {
         drafts.discard(t.cid, t.id);
         $("dialog").close();
+        refreshDirty(col);
         finishCloseTab(t);
       }, { id: "discardRequest", class: "danger" })
     ), async () => {
@@ -194,19 +209,6 @@ function reopenClosedTab() {
     return;
   }
   status("다시 열 탭이 없습니다.");
-}
-function modal(title, content, confirm, label = "Save") {
-  const d = $("dialog");
-  if (d.open) d.close();
-  $("dialogTitle").textContent = title;
-  $("dialogContent").replaceChildren(content);
-  $("dialogConfirm").textContent = label;
-  $("dialogConfirm").onclick = () =>
-    action(async () => {
-      if ((await confirm()) !== false) d.close();
-    });
-  d.showModal();
-  setTimeout(() => d.querySelector("input")?.focus(), 0);
 }
 function askName(title, initial, fn) {
   let value = initial;
@@ -1068,9 +1070,13 @@ function folderView(col, path) {
           for (const x of col.folders)
             if (x.path === path || x.path.startsWith(path + "/"))
               x.path = name + x.path.slice(path.length);
-          for (const r of col.requests)
-            if (r.group === path || r.group?.startsWith(path + "/"))
-              r.group = name + r.group.slice(path.length);
+          for (const saved of col.requests)
+            // An open request has a draft that would restore the old folder on save.
+            for (const r of [saved, drafts.peek(col.id, saved.id)])
+              if (r && (r.group === path || r.group?.startsWith(path + "/"))) {
+                r.group = name + r.group.slice(path.length);
+                requestHistory.discard(col.id, r.id);
+              }
           for (const t of state.tabs)
             if (t.cid === col.id && t.kind === "folder" && t.id === path)
               t.id = name;
@@ -1148,7 +1154,7 @@ function realtimeEventElement(event, kind) {
     body = String(event.data ?? "");
     if (!event.binary) {
       try {
-        body = JSON.stringify(JSON.parse(body), null, 2);
+        body = formatJson(body);
       } catch {}
     } else {
       body = "[binary · base64]\n" + body;
@@ -1763,7 +1769,11 @@ function requestView(col, r) {
               "Format JSON",
               () =>
                 action(() => {
-                  r.body = JSON.stringify(JSON.parse(r.body), null, 2);
+                  try {
+                    r.body = formatJson(r.body);
+                  } catch (e) {
+                    throw Error("JSON 문법 오류가 있어 정리하지 못했습니다. " + e.message);
+                  }
                   mark(col);
                   render();
                 }),
@@ -1818,11 +1828,12 @@ function requestView(col, r) {
         (rows) => {
           r.extract = Object.fromEntries(
             rows
-              .filter((x) => x.enabled !== false && x.key)
+              .filter((x) => x.key)
               .map((x) => [x.key, x.value]),
           );
           mark(col);
         },
+        { toggles: false },
       ),
     );
   }
@@ -2045,7 +2056,7 @@ function responseView(col, r) {
   let text =
     tab === "headers" ? JSON.stringify(res.headers, null, 2) : res.body;
   try {
-    if (tab === "body") text = JSON.stringify(JSON.parse(text), null, 2);
+    if (tab === "body") text = formatJson(text);
   } catch {}
   root.append(el("pre", { class: "response-body", text }));
   return root;
@@ -2156,7 +2167,7 @@ function environments(col) {
           linked={id:crypto.randomUUID(),name:file.name,values:file.values,file};
           col.environments.push(linked);
         }
-        state.selectedEnvironments[col.id]=linked.id; mark(col); render(); void syncRunningMockEnvironment(col);
+        selectEnvironment(col, linked.id); mark(col); render(); void syncRunningMockEnvironment(col);
       }),{id:"connectEnvFile"}),
       el(
         "div",
@@ -2175,7 +2186,7 @@ function environments(col) {
           askName("Create Environment", "", (name) => {
             const e = { id: crypto.randomUUID(), name, values: {} };
             col.environments.push(e);
-            state.selectedEnvironments[col.id] = e.id;
+            selectEnvironment(col, e.id);
             mark(col);
             render();
             void syncRunningMockEnvironment(col);
@@ -2192,7 +2203,7 @@ function environments(col) {
         button(
           e.name,
           () => {
-            state.selectedEnvironments[col.id] = e.id;
+            selectEnvironment(col, e.id);
             render();
             void syncRunningMockEnvironment(col);
           },
@@ -2222,7 +2233,7 @@ function environments(col) {
           copy.name += " copy";
           delete copy.file;
           col.environments.push(copy);
-          state.selectedEnvironments[col.id] = copy.id;
+          selectEnvironment(col, copy.id);
           mark(col);
           render();
           void syncRunningMockEnvironment(col);
@@ -2285,12 +2296,12 @@ function environments(col) {
         (rows) => {
           current.values = Object.fromEntries(
             rows
-              .filter((r) => r.enabled !== false && r.key)
+              .filter((r) => r.key)
               .map((r) => [r.key, r.value]),
           );
           mark(col);
         },
-        { secrets: !revealed },
+        { secrets: !revealed, toggles: false },
       ),
     );
     if(current.file) area.querySelectorAll("input,button,select").forEach(node=>node.disabled=true);
@@ -2425,8 +2436,7 @@ async function saveCollectionTransaction(col,next) {
   for(const key of Object.keys(col)) delete col[key];
   Object.assign(col,next);state.tabs=snapshot.tabs;
   requestHistory.discardCollection(col.id);
-  dirty.clear();
-  await api["set-dirty"](state.collections.some(c=>c.requests.some(r=>drafts.changed(c.id,r))));
+  await markSaved();
 }
 async function applySync(col, result, selected) {
   const next=structuredClone(col);
@@ -2464,10 +2474,12 @@ async function applySync(col, result, selected) {
     });
   };
   const target = env(col);
-  if (!String(target.values.baseUrl || "").trim() && result.baseUrl) {
+  const currentBaseUrl = String(target.values.baseUrl || "").trim();
+  // A new collection starts with a placeholder address nobody typed.
+  if ((!currentBaseUrl || currentBaseUrl === DEFAULT_BASE_URL) && result.baseUrl && result.baseUrl !== currentBaseUrl) {
     let proposed = result.baseUrl;
     modal("baseUrl 등록", el("div", {},
-      el("p", {text:target.name + " 환경에 baseUrl이 없습니다. 명세의 서버 주소를 등록할까요?"}),
+      el("p", {text:target.name + (currentBaseUrl ? " 환경의 baseUrl이 기본값(" + currentBaseUrl + ")입니다. 명세의 서버 주소로 바꿀까요?" : " 환경에 baseUrl이 없습니다. 명세의 서버 주소를 등록할까요?")}),
       field("baseUrl", input(proposed, value => proposed = value, {id:"suggestedBaseUrl"})),
       el("p", {class:"hint",text:"취소하면 명세 변경만 유지하고 환경변수는 등록하지 않습니다."})
     ), () => {
@@ -2964,17 +2976,10 @@ function gitView(col) {
       "div",
       { class: "actions" },
       button("Save collection to repository", () => {
-        modal(
-          "Save Shared Collection",
-          el("p", {
-            text: "Environment values are excluded. Replace any credentials written directly in URLs, headers or bodies with {{variables}} before sharing.",
-          }),
-          async () => {
-            gitInfo.set(col.id, await api["git-save"](col));
-            render();
-          },
-          "Save",
-        );
+        shareDialog(col, "저장소에 컬렉션 저장", async (options) => {
+          gitInfo.set(col.id, await api["git-save"](col, options));
+          render();
+        });
       }),
       button("Refresh", () =>
         action(async () => {
@@ -3070,6 +3075,7 @@ function applyRequestHistory(direction) {
   for (const name of Object.keys(draft)) delete draft[name];
   Object.assign(draft, next);
   mark(col, { history: false });
+  refreshDirty(col);
   render();
   restoreRequestFocus(token);
   status(direction === "redo" ? "변경을 다시 적용했습니다." : "변경을 되돌렸습니다.");
@@ -3084,17 +3090,22 @@ async function persist(only = null) {
   for (const col of state.collections) {
     const saved = snapshot.collections.find(c => c.id === col.id);
     for (const request of col.requests) {
-      if (only && (only.cid !== col.id || only.id !== request.id)) continue;
+      if (only && (only.cid !== col.id || (only.id && only.id !== request.id))) continue;
       const next = saved.requests.find(r => r.id === request.id);
       for (const name of Object.keys(request)) delete request[name];
       Object.assign(request, next);
     }
   }
+  await markSaved();
+  renderTabs();
+}
+// Everything except open request drafts has just reached the disk.
+async function markSaved() {
+  rememberSaved();
   dirty.clear();
   for (const col of state.collections)
     if (col.requests.some(r => drafts.changed(col.id, r))) dirty.add(col.id);
   await api["set-dirty"](dirty.size > 0);
-  renderTabs();
 }
 async function saveRequest(tab = active()) {
   if (!tab || tab.kind !== "request") {
@@ -3121,16 +3132,33 @@ async function save() {
     status("워크스페이스를 저장했습니다.");
   });
 }
-async function exportCollection(col) {
+// Shared files are written from saved requests, so open edits are saved first
+// instead of being left out without a word.
+function shareDialog(col, title, share, label = "Save") {
+  const unsaved = col.requests.filter((r) => drafts.changed(col.id, r)).length;
+  const current = drafts.snapshot(state, { cid: col.id }).collections.find((x) => x.id === col.id);
+  const notice = shareNotice(current);
   modal(
-    "Export Collection",
-    el("p", {
-      text: "Environment values and runtime tokens are excluded. Values written directly in requests are included; use {{variables}} for credentials.",
-    }),
+    title,
+    el("div", {},
+      unsaved
+        ? el("p", { text: `저장하지 않은 요청 변경 ${unsaved}개를 먼저 저장한 뒤 공유합니다.` })
+        : null,
+      notice.element,
+    ),
     async () => {
-      if (await api["save-collection"](col)) {
-        status("Collection exported.");
-      }
+      if (unsaved) await persist({ cid: col.id });
+      await share(notice.options());
+    },
+    label,
+  );
+}
+function exportCollection(col) {
+  shareDialog(
+    col,
+    "Export Collection",
+    async (options) => {
+      if (await api["save-collection"](col, options)) status("컬렉션을 내보냈습니다.");
     },
     "Export",
   );
@@ -3268,7 +3296,7 @@ $("search").oninput = renderTree;
 $("searchButton").onclick = () => $("search").focus();
 $("environmentSelect").onchange = (e) => {
   const collection=c();
-  state.selectedEnvironments[collection.id] = e.target.value;
+  selectEnvironment(collection, e.target.value);
   render();
   void syncRunningMockEnvironment(collection);
 };
@@ -3327,9 +3355,16 @@ function handleAppShortcut(shortcut) {
     );
 }
 api.onShortcut(handleAppShortcut);
+api.onSaveBeforeClose?.(() =>
+  action(async () => {
+    await persist();
+    await api["close-after-save"]();
+  }),
+);
 document.addEventListener("keydown", (e) => {
   if ($("dialog").open) return;
   if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "z" && active()?.kind === "request") {
+    if (!undoesRequestEdit(document.activeElement)) return;
     e.preventDefault();
     applyRequestHistory(e.shiftKey ? "redo" : "undo");
     return;
@@ -3544,29 +3579,52 @@ window.addEventListener("free-rider:mock-from-network",event=>{
   void action(()=>captureNetworkResponse(event.detail?.entryId));
 });
 
-window.appReady = (async () => {
-    const saved = await action(() => api["workspace-load"]());
-    if (saved && Array.isArray(saved.collections)) {
-      state = saved;
-      const legacyInterceptors = state.globalScripts;
-      state.collections.forEach((col) => {
-        if (!col.interceptors && legacyInterceptors)
-          col.interceptors = structuredClone(legacyInterceptors);
-        normalize(col);
-      });
-      delete state.globalScripts;
-      state.selectedEnvironments ||= {};
-      state.tabs ||= [];
-      state.layout ||= "vertical";
-      collapsed = new Set(state.collapsed || []);
-    }
-    if (state.collections.length) {
-      state.activeCollection ||= state.collections[0].id;
-      if (!state.activeTab) open("overview");
-      else render();
-    } else {
-      state.activeCollection = null;
-      state.activeTab = null;
-      render();
-    }
-  })();
+function showLoadError(error) {
+  modal(
+    "저장된 작업 공간을 열지 못했습니다",
+    el("div", {},
+      el("p", { text: "지금 보이는 것은 빈 기본 화면이고, 저장된 컬렉션은 파일에 그대로 있습니다. 키체인 접근을 거부했다면 허용한 뒤 다시 시도하세요." }),
+      el("p", { class: "hint", text: "이 상태에서 새로 저장하면 원본 파일을 workspace.enc.unreadable-… 이름으로 먼저 복사해 둡니다." }),
+      el("p", { class: "hint", text: error.message.replace(/^Error invoking remote method '[^']+':\s*(?:\w*Error:\s*)?/, "") }),
+    ),
+    async () => {
+      $("dialog").close();
+      await loadWorkspace();
+      return false; // loadWorkspace may have opened this dialog again.
+    },
+    "다시 시도",
+  );
+}
+async function loadWorkspace() {
+  let loadError = null;
+  const saved = await api["workspace-load"]().catch((e) => {
+    loadError = e;
+    return null;
+  });
+  if (saved && Array.isArray(saved.collections)) {
+    state = saved;
+    const legacyInterceptors = state.globalScripts;
+    state.collections.forEach((col) => {
+      if (!col.interceptors && legacyInterceptors)
+        col.interceptors = structuredClone(legacyInterceptors);
+      normalize(col);
+    });
+    delete state.globalScripts;
+    state.selectedEnvironments ||= {};
+    state.tabs ||= [];
+    state.layout ||= "vertical";
+    collapsed = new Set(state.collapsed || []);
+  }
+  if (state.collections.length) {
+    state.activeCollection ||= state.collections[0].id;
+    if (!state.activeTab) open("overview");
+    else render();
+  } else {
+    state.activeCollection = null;
+    state.activeTab = null;
+    render();
+  }
+  rememberSaved();
+  if (loadError) showLoadError(loadError);
+}
+window.appReady = loadWorkspace();

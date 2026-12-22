@@ -1,4 +1,5 @@
 const { rows } = require("./context.cjs");
+const { parseJsonExact } = require("./json-text.mjs");
 const MULTIPART_MARKER = "__freeRiderMultipart";
 const FORM_URLENCODED = "application/x-www-form-urlencoded";
 
@@ -122,6 +123,22 @@ function encodeForm(form, variables) {
     ]),
   ).toString();
 }
+// The Auth tab wins over a manual header of any letter case. Sending both makes
+// fetch join them into one invalid "Bearer a, Bearer b" value.
+function applyAuth(headers, auth, variables) {
+  if (!["bearer", "basic"].includes(auth?.type)) return;
+  for (const key of Object.keys(headers))
+    if (key.toLowerCase() === "authorization") delete headers[key];
+  headers.Authorization =
+    auth.type === "bearer"
+      ? "Bearer " + interpolate(auth.token || "{{token}}", variables)
+      : "Basic " +
+        Buffer.from(
+          interpolate(auth.username || "", variables) +
+            ":" +
+            interpolate(auth.password || "", variables),
+        ).toString("base64");
+}
 function prepare(request, variables) {
   const target = resolveRequestTarget(request, variables);
   const scopedVariables = target.variables;
@@ -148,18 +165,7 @@ function prepare(request, variables) {
       );
     headers.Authorization = `Bearer ${scopedVariables.token}`;
   }
-  const auth = request.authConfig;
-  if (auth?.type === "bearer")
-    headers.Authorization =
-      "Bearer " + interpolate(auth.token || "{{token}}", scopedVariables);
-  if (auth?.type === "basic")
-    headers.Authorization =
-      "Basic " +
-      Buffer.from(
-        interpolate(auth.username || "", scopedVariables) +
-          ":" +
-          interpolate(auth.password || "", scopedVariables),
-      ).toString("base64");
+  applyAuth(headers, request.authConfig, scopedVariables);
   const method = String(request.method).toUpperCase();
   if (!/^[!#$%&'*+.^_`|~0-9A-Z-]+$/.test(method))
     throw Error("올바른 HTTP 메서드를 입력하세요.");
@@ -185,15 +191,22 @@ function prepare(request, variables) {
           : interpolate(request.body || "", scopedVariables),
   };
 }
+// "$.items[0].id" (what Track copies) → ["items", "0", "id"]
+function jsonPathKeys(path) {
+  return [...path.replace(/^\$/, "").matchAll(/\["((?:[^"\\]|\\.)*)"\]|\[(\d+)\]|[^.[\]]+/g)].map(
+    ([part, quoted, index]) =>
+      quoted !== undefined ? JSON.parse(`"${quoted}"`) : (index ?? part),
+  );
+}
 function extract(body, mapping) {
   const result = {};
-  const json = JSON.parse(body);
+  const json = parseJsonExact(body);
+  const read = (keys) => keys.reduce((v, k) => v?.[k], json);
   for (const [key, path] of Object.entries(mapping || {})) {
     if (["__proto__", "constructor", "prototype"].includes(key))
       throw Error("잘못된 변수 이름입니다.");
-    const value = String(path)
-      .split(".")
-      .reduce((v, k) => v?.[k], json);
+    // Keep the original dotted form first so existing mappings never change.
+    const value = read(String(path).split(".")) ?? read(jsonPathKeys(String(path)));
     if (value === undefined || typeof value === "object")
       throw Error(`응답에서 ${path} 값을 찾을 수 없습니다.`);
     result[key] = String(value);
@@ -205,6 +218,7 @@ module.exports = {
   resolveRequestVariables,
   resolveRequestTarget,
   prepare,
+  applyAuth,
   prepareMultipart,
   encodeForm,
   extract,
