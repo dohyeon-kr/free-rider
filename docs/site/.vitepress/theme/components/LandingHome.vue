@@ -38,7 +38,7 @@ const guides = computed(() => [
   { id: 'requests', title: 'Requests', href: guide('requests') },
   { id: 'variables', title: 'Variables and scripts', href: guide('variables-and-scripts') },
   { id: 'mock', title: 'Mock Server', href: guide('mock-server') },
-  { id: 'tests', title: 'Response tests', href: withBase(`${locale.value === 'en' ? '/en' : ''}/reference/tests`) },
+  { id: 'tests', title: 'Ride tests', href: withBase(`${locale.value === 'en' ? '/en' : ''}/reference/tests`) },
 ])
 let timer
 function start(id) {
@@ -62,7 +62,7 @@ onBeforeUnmount(() => clearTimeout(timer))
         </div>
         <p class="facts">
           <a v-if="release.version" :href="LINKS.releases">v{{ release.version }}</a>
-          <span>No account</span><span>AGPL-3.0</span><span>macOS 13 or later</span>
+          <span>No account</span><span>AGPL-3.0</span><span>macOS 13 or later</span><span>English and Korean</span>
         </p>
       </div>
     </section>

@@ -29,9 +29,9 @@ Use the search field above **Endpoint Rules / Scenario Rules** to filter by HTTP
 - **+ Custom path**: manually register a mock path even without OpenAPI.
 - Unsupported or impossible schema constraints cause errors, not invalid successful responses.
 
-## Network history and security
+## Track history and security
 
-Mock and Proxy calls from external clients are logged with origin labels. Authentication and cookie headers as well as sensitive-looking JSON fields are redacted.
+Mock and Proxy calls from external clients are listed in **Track** with origin labels. Authentication and cookie headers as well as sensitive-looking JSON fields are redacted.
 
 - The server starts disabled and never auto-starts; it listens only on 127.0.0.1.
 - Default port: 4010. Stop before changing the port or active collection.
@@ -43,9 +43,7 @@ Mock and Proxy calls from external clients are logged with origin labels. Authen
 - Compressed responses may be decoded before forwarding; not intended for large binary/streaming responses.
 - Mock rules are shareable via Git. Do not embed real secrets or personal data in custom response bodies.
 
-Course/MCP scenario integration remains planned.
-
-## Promote a Network response to a Mock rule
+## Promote a Track response to a Mock rule
 
 1. Send an API request or generate traffic through the local Mock Proxy.
 2. In **Track**, select a JSON response and choose **Make mock rule from response**.
@@ -54,7 +52,7 @@ Course/MCP scenario integration remains planned.
 5. Use **Validate schema** before adding. Replacing an existing rule requires an explicit overwrite checkbox.
 6. Click **Add mock rule**, then use the application's main **Save** button to persist workspace changes. Active rules in the same collection are refreshed immediately when possible.
 
-Truncated, non-JSON, invalid or bodyless responses are not captured. The original Network entry is never modified; URL query parameters are excluded from the new rule.
+Truncated, non-JSON, invalid or bodyless responses are not captured. The original Track entry is never modified; URL query parameters are excluded from the new rule.
 
 
 ## Conditional responses and failure simulation
@@ -74,7 +72,7 @@ Choose **+ Add condition** next to **Conditional responses** on an endpoint to c
 - JSON body conditions match **subsets of object fields**, recursively. Arrays must match exactly.
 - Multiple conditions are ANDed. More specific rules win within the same route. Static paths take precedence over parameterized routes, with stable saved order for ties.
 - Unmatched conditions fall back to the endpoint's default Mock/Proxy rule, or upstream Proxy if no default exists.
-- Existing rules without conditions keep their prior behavior. Network → Mock only creates or replaces an unconditional default rule.
+- Existing rules without conditions keep their prior behavior. A rule made from Track only creates or replaces an unconditional default rule.
 
 Configure **Delay (ms)** from 0 to 30,000 for each Mock response. **Failure simulation** supports:
 
@@ -84,7 +82,7 @@ Configure **Delay (ms)** from 0 to 30,000 for each Mock response. **Failure simu
 | HTTP 504 timeout | After the configured delay, return a simulated HTTP 504 JSON error. This is not a real socket timeout |
 | Disconnect | After the delay, destroy the connection without an HTTP response to test client network-error handling |
 
-Disconnects are recorded as failures in Network history. OpenAPI schema validation applies to normal JSON responses; synthetic timeout/disconnect modes do not return DTO responses.
+Disconnects are recorded as failures in Track history. OpenAPI schema validation applies to normal JSON responses; synthetic timeout/disconnect modes do not return DTO responses.
 
 
 ## Named Mock scenarios and Courses

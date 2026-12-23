@@ -24,7 +24,7 @@ If the variable does not exist, the request is not sent and an error is shown.
 - Method names in RFC token format are allowed.
 - `CONNECT`, `TRACE`, and `TRACK` are blocked.
 - Bodies are removed from `GET` and `HEAD` requests.
-- Total multipart file size must be 50MB or less.
+- Each multipart file can be up to 25MB, and 50MB in total.
 
 ## Response
 
@@ -46,16 +46,16 @@ accessToken -> data.auth.accessToken
 
 A missing value or an object value is treated as an error. `__proto__`, `constructor`, and `prototype` cannot be used as extracted variable names.
 
-## Script and request order
+## Interceptor and request order
 
 Execution order:
 
 1. Prepare the request by applying variable substitution and Auth
-2. Run pre-processing
-3. Revalidate the URL / method after pre-processing
+2. Run the collection Before Request Interceptor
+3. Revalidate the URL / method after Before Request
 4. Send the HTTP request
 5. Process extract mappings for 2xx responses
-6. Run post-processing
-7. Apply extracted values and script Vars changes to the execution result
+6. Run the collection After Response Interceptor
+7. Apply extracted values and Interceptor Vars changes to the execution result
 
-Pre-processing modifies only the current execution request, not the saved request source.
+The Before Request Interceptor changes only the current execution request, not the saved request source.

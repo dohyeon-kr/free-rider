@@ -4,12 +4,15 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import mcpServer from '../../../src/modules/mcp/server.cjs'
+
 import {
   MCP_HANDOFF_PROMPTS,
   getMcpHandoffPrompt,
   resolveMcpHandoffLocale
 } from '../.vitepress/theme/components/mcp-handoff-prompts.mjs'
 
+const { toolDefinitions } = mcpServer
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
 const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8')
@@ -22,9 +25,19 @@ test('localized prompts preserve the documented Free Rider MCP connection detail
     assert.match(prompt, /list_collections/)
   }
 
-  assert.match(MCP_HANDOFF_PROMPTS.ko, /set_collection_interceptors/)
-  assert.match(MCP_HANDOFF_PROMPTS.ko, /연결 테스트만을 위해 send_request나 set_collection_interceptors를 실행하지 않는다/)
-  assert.match(MCP_HANDOFF_PROMPTS.en, /Do not call send_request only to test the connection/)
+  assert.match(MCP_HANDOFF_PROMPTS.ko, /연결 테스트만을 위해 send_request, ride_course나 저장·삭제하는 도구를 실행하지 않는다/)
+  assert.match(MCP_HANDOFF_PROMPTS.en, /Do not call send_request, ride_course, or any tool that saves or deletes only to test the connection/)
+})
+
+test('the prompts and both MCP guides name every tool the app serves', () => {
+  const tools = toolDefinitions().map(({ name }) => name).sort()
+  for (const prompt of Object.values(MCP_HANDOFF_PROMPTS))
+    assert.deepEqual([...prompt.matchAll(/^- (\w+)$/gm)].map(([, name]) => name).sort(), tools)
+  for (const guide of ['guide/mcp.md', 'en/guide/mcp.md']) {
+    const rows = read(guide).split('\n').filter((line) => line.startsWith('| `'))
+    const named = rows.flatMap((line) => [...line.split('|')[1].matchAll(/`(\w+)`/g)].map(([, name]) => name))
+    assert.deepEqual(named.sort(), tools, guide)
+  }
 })
 
 test('locale resolution selects English only for English locales', () => {

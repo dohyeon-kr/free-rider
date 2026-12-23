@@ -24,7 +24,7 @@
 - RFC token 형식의 메서드 이름을 허용합니다.
 - `CONNECT`, `TRACE`, `TRACK`은 차단합니다.
 - `GET`, `HEAD`의 Body는 제거합니다.
-- multipart file 총합은 50MB 이하입니다.
+- multipart file은 하나에 25MB, 총합 50MB까지입니다.
 
 ## 응답
 

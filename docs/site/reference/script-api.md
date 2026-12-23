@@ -1,6 +1,6 @@
 # Script API Reference
 
-전역 전처리와 후처리는 별도 Worker의 QuickJS 런타임에서 실행됩니다. 코드는 함수 본문처럼 작성하며 Free Rider가 `req`, `res`, `ctx`를 제공합니다.
+컬렉션의 Before Request / After Response Interceptor는 별도 Worker의 QuickJS 런타임에서 실행됩니다. 코드는 함수 본문처럼 작성하며 Free Rider가 `req`, `res`, `ctx`를 제공합니다.
 
 ## 빠른 참조
 
@@ -16,11 +16,11 @@ ctx.log("실행 로그")
 ```
 <!-- free-rider-app-reference:end -->
 
-앱의 전역 전후처리 화면은 이 블록을 HTTP GET으로 불러와 표시합니다. 네트워크가 불가능하면 앱에 포함된 기본 요약을 계속 표시합니다.
+앱의 Interceptors 화면은 이 블록을 HTTP GET으로 불러와 표시합니다. 네트워크가 불가능하면 앱에 포함된 기본 요약을 계속 표시합니다.
 
 ## `req`
 
-전처리와 후처리에서 현재 요청을 나타냅니다. 전처리에서 변경한 값은 실제 네트워크 요청에 반영됩니다.
+Before Request와 After Response에서 현재 요청을 나타냅니다. Before Request에서 변경한 값은 실제 네트워크 요청에 반영됩니다.
 
 ### `req.method: string`
 
@@ -30,7 +30,7 @@ HTTP 메서드입니다. 직접 대입할 수 있습니다.
 req.method = 'POST'
 ```
 
-전처리 종료 후 대문자로 정규화하고 유효한 HTTP token인지 다시 검증합니다. `CONNECT`, `TRACE`, `TRACK`은 허용하지 않습니다.
+Before Request 종료 후 대문자로 정규화하고 유효한 HTTP token인지 다시 검증합니다. `CONNECT`, `TRACE`, `TRACK`은 허용하지 않습니다.
 
 ### `req.url: string`
 
@@ -40,13 +40,13 @@ req.method = 'POST'
 req.url = req.url.replace('/v1/', '/v2/')
 ```
 
-전처리 종료 후 인증정보가 없는 HTTP/HTTPS URL인지 다시 검증합니다.
+Before Request 종료 후 인증정보가 없는 HTTP/HTTPS URL인지 다시 검증합니다.
 
 ### `req.body`
 
 요청 Body입니다. 일반 요청에서는 문자열 또는 `undefined`이며 multipart 요청은 내부 FormData 설정 객체입니다.
 
-`GET`, `HEAD`로 메서드를 바꾸면 전처리 종료 후 Body를 제거합니다.
+`GET`, `HEAD`로 메서드를 바꾸면 Before Request 종료 후 Body를 제거합니다.
 
 ### `req.headers.get(name)`
 
@@ -74,7 +74,7 @@ req.headers.delete('X-Debug')
 
 ## `res`
 
-`res`는 **후처리에서만** 제공되는 읽기 전용 응답 객체입니다.
+`res`는 **After Response에서만** 제공되는 읽기 전용 응답 객체입니다.
 
 ### `res.status: number`
 
@@ -179,4 +179,4 @@ ctx.log('HTTP', res.status, { url: req.url })
 | QuickJS interrupt deadline | 약 1.5초 |
 | Worker hard timeout | 3초 |
 
-전처리 오류는 요청 전송을 중단합니다. 후처리 오류는 응답 자체와 분리해 `scriptError`로 표시합니다.
+Before Request 오류는 요청 전송을 중단합니다. After Response 오류는 응답 자체와 분리해 `scriptError`로 표시합니다.

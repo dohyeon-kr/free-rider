@@ -84,5 +84,5 @@ See [Development and Docs Build](/en/development) for tests and macOS builds.
 ## Next steps
 
 - [Requests and Saving](/en/guide/requests) — request editing, multipart, Auth, tabs, and responses
-- [Environments and Vars](/en/guide/variables-and-scripts) — variable precedence and pre/post-processing
+- [Environments and Vars](/en/guide/variables-and-scripts) — variable precedence and collection Interceptors
 - [OpenAPI Sync](/en/guide/openapi-sync) — review and selectively apply specification changes

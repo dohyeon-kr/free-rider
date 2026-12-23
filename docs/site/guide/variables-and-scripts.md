@@ -26,7 +26,7 @@ Free Rider는 바뀌는 실행 환경과 실행 중 상태를 분리합니다.
 3. 요청별 Vars
 4. 실행 중 Vars
 
-실행 중 Vars는 같은 컬렉션과 Environment에서 다음 요청으로 이어지며 앱 종료 또는 런타임 값 초기화 시 사라집니다.
+실행 중 Vars는 같은 컬렉션과 Environment에서 다음 요청으로 이어지며 앱을 종료하거나 `꺼낸 토큰 지우기`를 누르면 사라집니다.
 
 ## `.env` 파일 연결
 
@@ -38,7 +38,7 @@ Free Rider는 바뀌는 실행 환경과 실행 중 상태를 분리합니다.
 
 ## 컬렉션 Interceptors
 
-컬렉션 Overview의 `Interceptors`에서 활성화합니다. 설정은 해당 컬렉션에만 적용되며 컬렉션 Runner를 시작할 때 현재 Interceptor 설정을 고정합니다.
+컬렉션 Overview의 `Interceptors`에서 활성화합니다. 설정은 해당 컬렉션에만 적용되며 Ride는 시작할 때의 Interceptor 설정을 끝까지 씁니다.
 
 ### Before Request 예시
 
