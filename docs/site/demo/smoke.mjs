@@ -80,11 +80,16 @@ async function checkScroll(context, width, height, path) {
   await away(); await back();
   near(await settle(), 500, 'back to further down');
 
-  await visitor.goto('about:blank');
-  await visitor.goto(`${base}${path}#download`);
-  await settle();
-  const top = await visitor.locator('#download').evaluate(section => section.getBoundingClientRect().top - parseFloat(getComputedStyle(section).scrollMarginTop));
-  near(Math.round(top), 0, 'opened at #download');
+  // App screens load next to the Ride section. None load near the download section.
+  for (const [id, screens] of [['ride-title', true], ['download', false]]) {
+    await visitor.goto('about:blank');
+    await visitor.goto(`${base}${path}#${id}`);
+    await visitor.locator('.landing').waitFor();
+    await (screens ? settle() : visitor.waitForTimeout(1600));
+    const top = await visitor.locator(`#${id}`).evaluate(section => Math.round(section.getBoundingClientRect().top));
+    // VitePress leaves up to 134px above the target for its navigation bar.
+    assert.ok(top >= 0 && top <= 136, `${width}px /${path} opened at #${id}: ${top}px from the top`);
+  }
   await visitor.close();
 }
 
