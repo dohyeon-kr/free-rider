@@ -1,3 +1,6 @@
+import { modal } from "./dialog.js";
+import { parseJsonExact } from "../modules/runner/json-text.mjs";
+
 const api = window.client;
 const network = {
   entries: [],
@@ -398,7 +401,7 @@ function bodyInspector(body, query = "") {
   if (body && typeof body === "object") return h("div", { class: "network-json-tree" }, jsonTree(body, "$", null, query));
   const text = String(body || "");
   try {
-    const parsed = JSON.parse(text);
+    const parsed = parseJsonExact(text);
     return h("div", { class: "network-json-tree" }, jsonTree(parsed, "$", null, query));
   } catch {
     return highlightedText(text, query);
@@ -423,8 +426,8 @@ function detailHeaders(entry) {
 function detailRequest(entry) {
   return h("div", { class: "network-detail-section" },
     h("div", { class: "network-inline-actions" },
-      button("Copy URL", () => copy(entry.request?.url || "", "URL을 복사했습니다.")),
-      button("Copy cURL", () => copy(curlFor(entry), "cURL을 복사했습니다.")),
+      button("URL 복사", () => copy(entry.request?.url || "", "URL을 복사했습니다.")),
+      button("cURL 복사", () => copy(curlFor(entry), "cURL을 복사했습니다.")),
     ),
     h("h3", { text: "Request Body" }),
     entry.request?.body ? bodyInspector(entry.request.body) : h("p", { class: "network-empty", text: "요청 본문이 없습니다." }),
@@ -438,16 +441,17 @@ function detailResponse(entry) {
     placeholder: "응답 검색",
     value: network.responseQuery,
     onInput: (event) => {
+      // Replace only the result. Rebuilding the input itself breaks Korean typing.
       network.responseQuery = event.target.value;
-      renderPanel();
-      const next = document.querySelector(".network-response-search");
-      next?.focus();
-      next?.setSelectionRange(network.responseQuery.length, network.responseQuery.length);
+      const next = bodyInspector(body, network.responseQuery.trim());
+      result.replaceWith(next);
+      result = next;
     },
   });
   const body = entry.response?.body || "";
+  let result = bodyInspector(body, network.responseQuery.trim());
   let parsed = null;
-  try { parsed = typeof body === "string" ? JSON.parse(body) : body; } catch {}
+  try { parsed = typeof body === "string" ? parseJsonExact(body) : body; } catch {}
   return h("div", { class: "network-detail-section" },
     h("div", { class: "network-response-tools" },
       input,
@@ -464,10 +468,10 @@ function detailResponse(entry) {
         network.collapsedJson.clear();
         renderPanel();
       }) : null,
-      button("Copy", () => copy(body, "응답 본문을 복사했습니다.")),
+      button("복사", () => copy(body, "응답 본문을 복사했습니다.")),
     ),
     entry.response?.bodyTruncated ? h("p", { class: "network-warning", text: "히스토리에는 응답 본문 앞 512KB만 보관됩니다." }) : null,
-    bodyInspector(body, network.responseQuery.trim()),
+    result,
   );
 }
 
@@ -539,9 +543,9 @@ function renderDetail(entry) {
           renderPanel();
         }, { disabled: !entry.replayable }),
         button("코스에 추가", () => addEntryToCourse(entry), { title: "저장된 엔드포인트를 선택한 코스에 삽입" }),
-        button("Mock this response", () => beginMockCapture(entry), { disabled: !entry.response?.status || entry.response?.bodyTruncated,
+        button("이 응답을 Mock 규칙으로", () => beginMockCapture(entry), { disabled: !entry.response?.status || entry.response?.bodyTruncated,
           title: "JSON 응답을 Mock 규칙으로 변환" }),
-        button("Copy cURL", () => copy(curlFor(entry), "cURL을 복사했습니다.")),
+        button("cURL 복사", () => copy(curlFor(entry), "cURL을 복사했습니다.")),
       ),
     ),
     h("div", { class: "network-detail-tabs" }, tabs.map(([id, label]) =>
@@ -562,12 +566,14 @@ function renderJar() {
       h("div", { class: "network-jar-head" },
         h("div", {}, h("strong", { text: "Cookie Jar" }), h("span", { text: `${network.jar.length} cookies` })),
         h("div", { class: "network-inline-actions" },
-          button("모두 삭제", async () => {
-            await api["cookie-clear"]();
-            network.jar = [];
-            network.message = "Cookie Jar를 비웠습니다.";
-            renderPanel();
-          }),
+          button("모두 삭제", () => modal("쿠키 모두 삭제",
+            h("p", { text: `저장된 쿠키 ${network.jar.length}개를 삭제할까요? 쿠키로 유지되던 로그인이 모두 풀립니다.` }),
+            async () => {
+              await api["cookie-clear"]();
+              network.jar = [];
+              network.message = "Cookie Jar를 비웠습니다.";
+              renderPanel();
+            }, "모두 삭제"), { disabled: !network.jar.length }),
           button("닫기", () => { network.jar = null; renderPanel(); }),
         ),
       ),
@@ -580,11 +586,11 @@ function showNetworkMenu(event,entry) {
   dismissNetworkMenu();
   const menu=h("div",{class:"network-context-menu",role:"menu"},
     button("코스에 추가",()=>{dismissNetworkMenu();addEntryToCourse(entry);}),
-    button("Mock this response",()=>{
+    button("이 응답을 Mock 규칙으로",()=>{
       dismissNetworkMenu();
       beginMockCapture(entry);
     },{disabled:!entry.response?.status||entry.response?.bodyTruncated}),
-    button("Copy cURL",()=>{dismissNetworkMenu();copy(curlFor(entry),"cURL을 복사했습니다.");})
+    button("cURL 복사",()=>{dismissNetworkMenu();copy(curlFor(entry),"cURL을 복사했습니다.");})
   );
   menu.style.left=Math.max(8,Math.min(event.clientX,window.innerWidth-230))+"px";
   menu.style.top=Math.max(8,Math.min(event.clientY,window.innerHeight-115))+"px";
@@ -598,9 +604,11 @@ function renderPanel() {
   if (!root) return;
   root.hidden = !network.open;
   if (!network.open) return;
+  const search = root.querySelector(".network-toolbar input[type=search]");
+  const searching = document.activeElement === search ? search.selectionEnd : null;
   const entries = filteredEntries();
   if (network.selected && !network.entries.some((entry) => entry.id === network.selected)) network.selected = null;
-  root.replaceChildren(
+  root.replaceChildren(...[
     h("div", { class: "network-toolbar" },
       h("strong", { text: "● Track" }),
       h("input", {
@@ -609,20 +617,17 @@ function renderPanel() {
         value: network.filter,
         onInput: (event) => {
           network.filter = event.target.value;
-          renderPanel();
-          const next = document.querySelector("#networkDrawer .network-toolbar input[type=search]");
-          next?.focus();
-          next?.setSelectionRange(network.filter.length, network.filter.length);
+          renderList();
         },
       }),
       h("select", { onChange: (event) => { network.method = event.target.value; renderPanel(); } },
         ["ALL", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"].map((value) =>
-          h("option", { value, text: value === "ALL" ? "All methods" : value, selected: network.method === value ? "selected" : null }),
+          h("option", { value, text: value === "ALL" ? "모든 메서드" : value, selected: network.method === value ? "selected" : null }),
         ),
       ),
       h("select", { onChange: (event) => { network.status = event.target.value; renderPanel(); } },
         ["ALL", "2xx", "3xx", "4xx", "5xx", "ERR"].map((value) =>
-          h("option", { value, text: value === "ALL" ? "All status" : value, selected: network.status === value ? "selected" : null }),
+          h("option", { value, text: value === "ALL" ? "모든 상태" : value, selected: network.status === value ? "selected" : null }),
         ),
       ),
       h("span", { class: "network-count", text: `${entries.length}/${network.entries.length}` }),
@@ -637,58 +642,74 @@ function renderPanel() {
         }
         renderPanel();
       }),
-      button("Clear", async () => {
-        await api["network-clear"]();
-        network.entries = [];
-        network.selected = null;
-        network.message = "네트워크 히스토리를 지웠습니다.";
-        renderPanel();
-      }),
-      button("×", () => { network.open = false; renderPanel(); }, { class: "network-close", title: "Close Track" }),
+      button("기록 지우기", () => modal("Track 기록 지우기",
+        h("p", { text: `요청 기록 ${network.entries.length}개를 모두 지울까요? 되돌릴 수 없습니다. 컬렉션에 저장한 요청은 그대로입니다.` }),
+        async () => {
+          await api["network-clear"]();
+          network.entries = [];
+          network.selected = null;
+          network.message = "Track 기록을 지웠습니다.";
+          renderPanel();
+        }, "모두 지우기"), { disabled: !network.entries.length }),
+      button("×", () => { network.open = false; renderPanel(); }, { class: "network-close", title: "Track 닫기", "aria-label": "Track 닫기" }),
     ),
     network.message ? h("div", { class: "network-message", text: network.message }) : null,
     h("div", { class: "network-columns" },
-      h("div", { class: "network-list" },
-        h("div", { class: "network-row network-list-head" },
-          h("span", { text: "Method" }),
-          h("span", { text: "Status" }),
-          h("span", { text: "Name" }),
-          h("span", { text: "Size" }),
-          h("span", { text: "Time" }),
-        ),
-        entries.length ? entries.map((entry) => {
-          const status = entry.response?.status || 0;
-          return h("button", {
-            class: `network-row network-entry ${network.selected === entry.id ? "selected" : ""}`,
-            title: entry.request?.url || "",
-            onContextMenu: (event) => {
-              event.preventDefault();
-              network.selected = entry.id;
-              network.tab = "response";
-              renderPanel();
-              showNetworkMenu(event,entry);
-            },
-            onClick: () => {
-              network.selected = entry.id;
-              network.tab = "response";
-              network.responseQuery = "";
-              renderPanel();
-            },
-          },
-            h("span", { class: `network-method ${String(entry.request?.method || "GET").toLowerCase()}`, text: entry.request?.method || "GET" }),
-            h("span", { class: statusClass(status), text: status || "ERR" }),
-            h("span", { class: "network-name" },
-              h("strong", { text: requestName(entry) }),
-              h("small", { text: `${entry.source === "mock-proxy" ? (entry.mode === "mock" ? "Mock" : "Proxy") + " · " : ""}${entry.collectionTitle || "Local"} · ${new Date(entry.at).toLocaleTimeString()}` }),
-            ),
-            h("span", { text: formatBytes(entry.response?.bytes) }),
-            h("span", { text: `${entry.response?.elapsed || 0} ms` }),
-          );
-        }) : h("div", { class: "network-empty-list", text: network.entries.length ? "필터와 일치하는 요청이 없습니다." : "요청을 보내거나 Mock Proxy를 연결하면 Track 기록이 쌓입니다." }),
-      ),
+      listView(entries),
       renderDetail(selectedEntry()),
     ),
     renderJar(),
+  ].filter(Boolean));
+  if (searching !== null) {
+    const next = root.querySelector(".network-toolbar input[type=search]");
+    next.focus();
+    next.setSelectionRange(searching, searching);
+  }
+}
+function renderList() {
+  const entries = filteredEntries();
+  document.querySelector("#networkDrawer .network-list")?.replaceWith(listView(entries));
+  const count = document.querySelector("#networkDrawer .network-count");
+  if (count) count.textContent = `${entries.length}/${network.entries.length}`;
+}
+function listView(entries) {
+  return h("div", { class: "network-list" },
+    h("div", { class: "network-row network-list-head" },
+      h("span", { text: "Method" }),
+      h("span", { text: "Status" }),
+      h("span", { text: "Name" }),
+      h("span", { text: "Size" }),
+      h("span", { text: "Time" }),
+    ),
+    entries.length ? entries.map((entry) => {
+      const status = entry.response?.status || 0;
+      return h("button", {
+        class: `network-row network-entry ${network.selected === entry.id ? "selected" : ""}`,
+        title: entry.request?.url || "",
+        onContextMenu: (event) => {
+          event.preventDefault();
+          network.selected = entry.id;
+          network.tab = "response";
+          renderPanel();
+          showNetworkMenu(event,entry);
+        },
+        onClick: () => {
+          network.selected = entry.id;
+          network.tab = "response";
+          network.responseQuery = "";
+          renderPanel();
+        },
+      },
+        h("span", { class: `network-method ${String(entry.request?.method || "GET").toLowerCase()}`, text: entry.request?.method || "GET" }),
+        h("span", { class: statusClass(status), text: status || "ERR" }),
+        h("span", { class: "network-name" },
+          h("strong", { text: requestName(entry) }),
+          h("small", { text: `${entry.source === "mock-proxy" ? (entry.mode === "mock" ? "Mock" : "Proxy") + " · " : ""}${entry.collectionTitle || "Local"} · ${new Date(entry.at).toLocaleTimeString()}` }),
+        ),
+        h("span", { text: formatBytes(entry.response?.bytes) }),
+        h("span", { text: `${entry.response?.elapsed || 0} ms` }),
+      );
+    }) : h("div", { class: "network-empty-list", text: network.entries.length ? "필터와 일치하는 요청이 없습니다." : "요청을 보내거나 Mock Proxy를 연결하면 Track 기록이 쌓입니다." }),
   );
 }
 

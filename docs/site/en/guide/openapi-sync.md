@@ -13,12 +13,12 @@ Bundle specifications that contain external `$ref` references before importing t
 ## Sync flow
 
 1. **Connect** — connect an OpenAPI file or URL.
-2. **Sync** — build a change review list. Requests are not modified at this stage.
+2. **명세 동기화** (Sync specification) — build a change review list. Requests are not modified at this stage.
 3. **Compare** — expand an endpoint and compare the previous specification / current request / new specification.
 4. **Check compatibility** — changes that can break existing callers or response handling are marked `BREAKING`.
 5. **Resolve conflicts** — choose whether to keep the current value or apply the specification value.
-6. **Apply selected changes** — apply only checked endpoints. Deletion candidates are unchecked by default.
-7. **Save and restore** — changes are committed after a successful save, and the previous applied state can be restored.
+6. **선택 반영** (Apply selected) — apply only checked endpoints. Deletion candidates are unchecked by default.
+7. **Save and restore** — changes are committed after a successful save, and **직전 명세 반영 복원** (Restore previous sync) undoes the last apply.
 
 Changes cannot be applied while unresolved conflicts remain.
 
@@ -43,17 +43,17 @@ Unselected changes remain in future sync reviews, so you do not need to process 
 
 ## Reload the specification file
 
-If a connected file was modified in an external editor, use `Reload` to read and review the latest content.
+If a connected file was modified in an external editor, use **연결한 명세 파일 다시 읽기** (Reload linked file) to read and review the latest content.
 
 ## Server address and Environment
 
-If the selected Environment has an empty `baseUrl`, Free Rider can suggest registering the specification's server URL.
+If the selected Environment has an empty `baseUrl`, or still has the default value of a new collection, Free Rider can suggest registering the specification's server URL.
 
 When a specification imported from a URL uses a relative server URL, it is resolved **relative to the specification URL**.
 
 ## Import a specification protected by Basic Auth
 
-In **Start with OpenAPI** for a new collection, or **OpenAPI / API Specifications** for an existing collection, enter the URL, select **Specification authentication → Basic Auth**, and enter Username and Password. Use **Start from URL** or **Synchronize** to load a JSON/YAML specification. The eye button reveals or hides the password.
+In **OpenAPI로 시작하기** (Start from OpenAPI) for a new collection, or the **OpenAPI 명세** (OpenAPI specification) view of an existing collection, enter the **명세 URL** (Specification URL), select **Basic Auth** under **명세를 받을 때 쓸 인증** (Auth for downloading the specification), and enter Username and Password. Use **URL로 시작** (Start from URL) or **명세 동기화** (Sync specification) to load a JSON/YAML specification. The eye button reveals or hides the password.
 
 This authentication is **only for downloading the specification**, separate from generated API request authentication. Credentials are reused for the same collection and URL during the current app session only. Changing the URL or closing the app clears them. They are not included in saved workspaces, collection exports, or Git sharing. Enter them again after restarting.
 
@@ -69,4 +69,4 @@ Set these variables in the environment that launches Free Rider, then restart th
 | `SWAGGER_API_USERNAME` | Swagger reader username |
 | `SWAGGER_API_PASSWORD` | Swagger reader password |
 
-Connect to `/v2/docs-json` or `/v2/docs-yaml` on that origin and select **Swagger (environment)**. MCP automatically uses the same configuration for these document URLs. Other origins and paths, incomplete configuration, and **No Auth** use anonymous requests. Redirects are rejected. The upstream server returns 401 for invalid credentials and 404 when the documents are disabled.
+Connect to `/v2/docs-json` or `/v2/docs-yaml` on that origin and select **Swagger (환경변수 사용)** (Swagger from environment variables). MCP automatically uses the same configuration for these document URLs. Other origins and paths, incomplete configuration, and **인증 없음** (No auth) use anonymous requests. Redirects are rejected. The upstream server returns 401 for invalid credentials and 404 when the documents are disabled.

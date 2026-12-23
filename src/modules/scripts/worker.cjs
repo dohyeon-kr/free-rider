@@ -3,7 +3,7 @@ const {getQuickJS}=require("quickjs-emscripten");
 (async()=>{
  const QuickJS=await getQuickJS(), runtime=QuickJS.newRuntime();
  runtime.setMemoryLimit(32*1024*1024);runtime.setMaxStackSize(512*1024);
- const deadline=Date.now()+1500;runtime.setInterruptHandler(()=>Date.now()>deadline);
+ const deadline=Date.now()+1500;let timedOut=false;runtime.setInterruptHandler(()=>timedOut=Date.now()>deadline);
  const vm=runtime.newContext();
  try {
   const input=JSON.stringify(workerData.input), source=workerData.source;
@@ -26,5 +26,7 @@ globalThis.done=false;
   if(!read("done"))throw Error("스크립트의 비동기 작업이 완료되지 않았습니다.");
   if(read("failure"))throw Error(read("failure"));
   parentPort.postMessage({value:JSON.parse(read("output"))});
+ } catch(error) {
+  throw timedOut?Error("실행 시간 제한(1.5초)을 넘어 중단했습니다. 끝나지 않는 반복문이 있는지 확인하세요."):error;
  } finally {vm.dispose();runtime.dispose();}
 })().catch(error=>parentPort.postMessage({error:error.message}));

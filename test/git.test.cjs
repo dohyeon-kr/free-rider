@@ -58,18 +58,18 @@ test("Git requires a fresh diff review before commit", async t => {
   await w.open(dir);
   await w.save({ version: 1, requests: [] });
 
-  await assert.rejects(() => w.commit("unreviewed"), /View Diff/);
+  await assert.rejects(() => w.commit("unreviewed"), /변경 내용을 다시 확인/);
   await w.diff();
 
   await fs.writeFile(
     path.join(dir, "open-api.collection.json"),
     JSON.stringify({ version: 2, requests: [] }, null, 2) + "\n",
   );
-  await assert.rejects(() => w.commit("changed after review"), /View Diff/);
+  await assert.rejects(() => w.commit("changed after review"), /변경 내용을 다시 확인/);
 
   await w.diff();
   git("switch", "-qc", "review-branch");
-  await assert.rejects(() => w.commit("wrong branch"), /View Diff/);
+  await assert.rejects(() => w.commit("wrong branch"), /변경 내용을 다시 확인/);
 
   await w.diff();
   await w.commit("reviewed collection");
@@ -85,7 +85,7 @@ test("saving again invalidates an earlier diff review", async t => {
   await w.save(collection);
   await w.diff();
   await w.save(collection);
-  await assert.rejects(() => w.commit("stale review"), /View Diff/);
+  await assert.rejects(() => w.commit("stale review"), /변경 내용을 다시 확인/);
 });
 
 test("Git saves the collection atomically and refuses a symlink target", async t => {
@@ -114,4 +114,54 @@ test("Git saves the collection atomically and refuses a symlink target", async t
     (await fs.readdir(dir)).some(name => name.includes("open-api.collection.json") && name.endsWith(".tmp")),
     false,
   );
+});
+
+test("Git failures explain the cause without the raw command", async t => {
+  const plain = await fs.mkdtemp(path.join(os.tmpdir(), "fr-git-plain-"));
+  t.after(() => fs.rm(plain, { recursive: true, force: true }));
+  await assert.rejects(new GitWorkspace().open(plain), error =>
+    /Git 저장소가 아닙니다/.test(error.message) && !/Command failed|rev-parse/.test(error.message));
+  await assert.rejects(new GitWorkspace().open(path.join(plain, "gone")), /찾을 수 없습니다/);
+
+  const { dir, git } = await repository(t, "fr-git-identity-");
+  git("config", "user.name", "");
+  git("config", "user.email", "");
+  const w = new GitWorkspace();
+  await w.open(dir);
+  await w.save({ id: "identity" });
+  await w.diff();
+  await assert.rejects(w.commit("no identity"), /이름과 이메일이 없습니다/);
+});
+
+test("Git shows what a commit hook printed", async t => {
+  const { dir } = await repository(t, "fr-git-hook-");
+  await fs.mkdir(path.join(dir, ".git/hooks"), { recursive: true });
+  await fs.writeFile(path.join(dir, ".git/hooks/pre-commit"), "#!/bin/sh\necho 'lint: fix the title' >&2\nexit 1\n", { mode: 0o755 });
+  const w = new GitWorkspace();
+  await w.open(dir);
+  await w.save({ id: "hook" });
+  await w.diff();
+  await assert.rejects(w.commit("blocked"), /lint: fix the title/);
+});
+
+test("Git shows a diff larger than one megabyte", async t => {
+  const { dir } = await repository(t, "fr-git-large-");
+  const w = new GitWorkspace();
+  await w.open(dir);
+  const rows = name => Array.from({ length: 40000 }, (_, i) => ({ id: i, name: name + i }));
+  await w.save({ rows: rows("a") });
+  await w.diff();
+  await w.commit("large");
+  await w.save({ rows: rows("b") });
+  assert.ok((await w.diff()).length > 1024 * 1024);
+});
+
+test("Git answers in English so its failures can be explained", async t => {
+  const { dir } = await repository(t);
+  const saved = process.env.LANGUAGE;
+  process.env.LANGUAGE = "ko";
+  t.after(() => { if (saved === undefined) delete process.env.LANGUAGE; else process.env.LANGUAGE = saved; });
+  const w = new GitWorkspace();
+  await w.open(dir);
+  assert.equal((await w.command(["-c", "alias.lang=!printenv LANGUAGE", "lang"])).trim(), "en");
 });

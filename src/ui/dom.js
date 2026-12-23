@@ -1,7 +1,11 @@
+import { t } from "./english.mjs";
+
 export const $ = (id) => document.getElementById(id);
+const LABEL_ATTRIBUTES = new Set(["text", "title", "placeholder", "aria-label"]);
 export function el(tag, attrs = {}, ...children) {
   const n = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
+  for (const [k, value] of Object.entries(attrs)) {
+    const v = LABEL_ATTRIBUTES.has(k) ? t(value) : value;
     if (k.startsWith("on")) n.addEventListener(k.slice(2).toLowerCase(), v);
     else if (k === "class") n.className = v;
     else if (k === "text") n.textContent = v;
@@ -10,7 +14,7 @@ export function el(tag, attrs = {}, ...children) {
     else n.setAttribute(k, v);
   }
   for (const child of children.flat()) {
-    if (child != null) n.append(child);
+    if (child != null) n.append(t(child));
   }
   return n;
 }
@@ -33,8 +37,8 @@ export function secretInput(value, onChange, attrs = {}) {
     const revealing = control.type === "password";
     control.type = revealing ? "text" : "password";
     toggle.setAttribute("aria-pressed", String(revealing));
-    toggle.title = revealing ? "값 가리기" : "값 보기";
-    toggle.setAttribute("aria-label", revealing ? "값 가리기" : "값 보기");
+    toggle.title = t(revealing ? "값 가리기" : "값 보기");
+    toggle.setAttribute("aria-label", toggle.title);
   }, {
     class: "secret-toggle",
     title: "값 보기",
@@ -60,21 +64,23 @@ export function textarea(value, onChange, attrs = {}) {
     ...attrs,
   });
 }
-export function table(rows, columns, onChange, { secrets = false } = {}) {
-  const wrap = el("div", { class: "kv-wrap" }),
+export function table(rows, columns, onChange, { secrets = false, toggles = true } = {}) {
+  // Turn toggles off when the stored format cannot remember a disabled row;
+  // otherwise unchecking a row silently deletes it.
+  const wrap = el("div", { class: toggles ? "kv-wrap" : "kv-wrap no-toggle" }),
     body = el("tbody");
   function draw() {
     body.replaceChildren();
     rows.forEach((row, i) => {
       const tr = el("tr");
-      tr.append(
+      if (toggles) tr.append(
         el(
           "td",
           { class: "checkcell" },
           el("input", {
             type: "checkbox",
             checked: row.enabled !== false,
-            "aria-label": "Enable row",
+            "aria-label": "이 줄 사용",
             onChange: (e) => {
               row.enabled = e.target.checked;
               onChange(rows);
@@ -120,7 +126,7 @@ export function table(rows, columns, onChange, { secrets = false } = {}) {
               onChange(rows);
               draw();
             },
-            { title: "Delete row", "aria-label": "Delete row" },
+            { title: "줄 삭제", "aria-label": "줄 삭제" },
           ),
         ),
       );
@@ -137,7 +143,7 @@ export function table(rows, columns, onChange, { secrets = false } = {}) {
         el(
           "tr",
           {},
-          el("th", {}),
+          toggles ? el("th", {}) : null,
           columns.map((c) => el("th", { text: c.label })),
           el("th", {}),
         ),
@@ -145,7 +151,7 @@ export function table(rows, columns, onChange, { secrets = false } = {}) {
       body,
     ),
     button(
-      "+ Add row",
+      "+ 줄 추가",
       () => {
         rows.push(
           Object.fromEntries([

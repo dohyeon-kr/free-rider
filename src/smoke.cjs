@@ -106,6 +106,18 @@ function fixture() {
     layout: "vertical",
   };
 }
+// Git can still be writing here, so removal may fail with ENOTEMPTY. Every check
+// has passed by then; a leftover temp folder must not fail the build. fs.rm's own
+// maxRetries repeats at each folder level, so count the attempts here instead.
+async function removeTemp(dir) {
+  for (let attempt=1; ; attempt++) {
+    try { return await fs.rm(dir,{recursive:true,force:true}); }
+    catch (error) {
+      if (attempt===5) return console.warn("[smoke] could not remove", dir, error.message);
+      await new Promise(resolve=>setTimeout(resolve,500));
+    }
+  }
+}
 async function run(win) {
   await fs.mkdir("test-results", { recursive: true });
   const js = async (code) => {
@@ -122,16 +134,16 @@ async function run(win) {
   if (!(await js(`document.querySelector('#collectionActions').matches(':popover-open') && !!document.querySelector('#importCollectionFile')`)))
     throw Error("Collection actions menu did not open");
   await js(`document.querySelector('#exportActiveCollection').click()`);
-  if (!(await js(`document.querySelector('#dialog').open && document.querySelector('#dialogTitle').textContent === 'Export Collection' && !document.querySelector('#collectionActions').matches(':popover-open')`)))
+  if (!(await js(`document.querySelector('#dialog').open && document.querySelector('#dialogTitle').textContent === '컬렉션 내보내기' && !document.querySelector('#collectionActions').matches(':popover-open')`)))
     throw Error("Collection export menu action failed");
   await js(`document.querySelector('#dialogCancel').click()`);
   await js(`document.querySelector('#tree .tree-row .more').click()`);
   await poll(() => js(`document.querySelector('#dialog').open`));
-  if (!(await js(`!!document.querySelector('#dialogContent [data-collection-actions]') && [...document.querySelectorAll('#dialogContent button')].some(b=>b.textContent==='Delete Collection')`)))
+  if (!(await js(`!!document.querySelector('#dialogContent [data-collection-actions]') && [...document.querySelectorAll('#dialogContent button')].some(b=>b.textContent==='컬렉션 삭제')`)))
     throw Error("Collection delete action missing");
   await js(`document.querySelector('#dialogCancel').click()`);
-  await js(`document.querySelector('#collectionHome').click(); [...document.querySelectorAll('.overview-item button')].find(b=>b.textContent==='Configure interceptors').click(); const view=document.querySelector('[data-view=scripts]');view.querySelector('input[type=checkbox]').click();const before=view.querySelector('[aria-label="Before Request Interceptor"]');before.value='req.headers.set("X-Global", "active");ctx.log("collection-before");';before.dispatchEvent(new Event('input',{bubbles:true}));const after=view.querySelector('[aria-label="After Response Interceptor"]');after.value='ctx.log("collection-after");';after.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#collectionHome').click()`);
-  await js(`document.querySelector('#collectionHome').click(); [...document.querySelectorAll('.overview-item button')].find(b=>b.textContent==='Configure interceptors').click()`);
+  await js(`document.querySelector('#collectionHome').click(); [...document.querySelectorAll('.overview-item button')].find(b=>b.textContent==='Interceptors 설정').click(); const view=document.querySelector('[data-view=scripts]');view.querySelector('input[type=checkbox]').click();const before=view.querySelector('[aria-label="Before Request Interceptor"]');before.value='req.headers.set("X-Global", "active");ctx.log("collection-before");';before.dispatchEvent(new Event('input',{bubbles:true}));const after=view.querySelector('[aria-label="After Response Interceptor"]');after.value='ctx.log("collection-after");';after.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#collectionHome').click()`);
+  await js(`document.querySelector('#collectionHome').click(); [...document.querySelectorAll('.overview-item button')].find(b=>b.textContent==='Interceptors 설정').click()`);
   await screenshot("scripts");
   await js(`document.querySelector('#collectionHome').click()`);
   await screenshot("collection");
@@ -256,16 +268,21 @@ async function run(win) {
   });
   await poll(() => js(`document.querySelector('#requestUrl').value === 'http://localhost:3456/edited'`));
 
+  win.webContents.reload();
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  if ((await js(`document.querySelector('#requestUrl')?.value`)) !== 'http://localhost:3456/edited')
+    throw Error("Reloading dropped unsaved edits");
+
   await js(`document.querySelector("#collectionHome").click()`);
   await screenshot("collection");
   await js(`[...document.querySelectorAll('#tree .tree-label')].find(e=>e.textContent.includes('Unsaved request')).click(); const invalid = document.querySelector('#requestUrl'); invalid.value='/relative'; invalid.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('#sendRequest').click()`);
-  await poll(() => js(`!!document.querySelector('.execution-log.error')`));
-  if (!(await js(`document.querySelector('.execution-log.error').textContent.includes('절대 주소')`)))
+  await poll(() => js(`!!document.querySelector('.response-failure')`));
+  if (!(await js(`document.querySelector('.response-failure').textContent.includes('절대 주소')`)))
+    throw Error("Response did not explain invalid URL");
+  await js(`document.querySelector('.response-pane [data-tab="console"]').click()`);
+  if (!(await js(`document.querySelector('.execution-log.error')?.textContent.includes('절대 주소')`)))
     throw Error("Console did not explain invalid URL");
-  await js(`document.querySelector('.response-pane [data-tab="body"]').click()`);
-  if (!(await js(`document.querySelector('.response-pane').textContent.includes('수신한 응답이 없습니다')`)))
-    throw Error("Execution error leaked into response body");
-  await js(`document.querySelector('#collectionHome').click(); [...document.querySelectorAll('.overview-item button')].find(b=>b.textContent==='Import or synchronize').click(); const source=document.querySelector('[placeholder="https://api.example.com/openapi.json"]'); source.value=${JSON.stringify(baseUrl + "/spec")}; source.dispatchEvent(new Event('input',{bubbles:true})); [...document.querySelectorAll('button')].find(b=>b.textContent.includes('Synchronize')).click()`);
+  await js(`document.querySelector('#collectionHome').click(); [...document.querySelectorAll('.overview-item button')].find(b=>b.textContent==='명세 가져오기·동기화').click(); const source=document.querySelector('[placeholder="https://api.example.com/openapi.json"]'); source.value=${JSON.stringify(baseUrl + "/spec")}; source.dispatchEvent(new Event('input',{bubbles:true})); [...document.querySelectorAll('button')].find(b=>b.textContent.includes('명세 동기화')).click()`);
   await poll(() => js(`!!document.querySelector('#applySyncSelection')`));
   if (await js(`document.querySelector('#tree').textContent.includes('Review fixture')`)) throw Error("Preview modified collection");
   await js(`document.querySelector('.sync-change summary').click(); document.querySelector('#applySyncSelection').click()`);
@@ -291,7 +308,7 @@ async function run(win) {
   await js(`const editor=document.querySelector('[aria-label="환경 파일 내용"]');editor.value='BASE_URL=https://changed.example.com';editor.dispatchEvent(new Event('input',{bubbles:true}));[...document.querySelectorAll('button')].find(b=>b.textContent==='파일 저장').click()`);
   await poll(async()=> (await fs.readFile(envPath,"utf8")).includes("changed.example.com"));
   await screenshot("env-file");
-  await js(`document.querySelector('#collectionHome').click(); [...document.querySelectorAll('.overview-item button')].find(b=>b.textContent==='Import or synchronize').click();[...document.querySelectorAll('button')].find(b=>b.textContent==='Import OpenAPI file').click()`);
+  await js(`document.querySelector('#collectionHome').click(); [...document.querySelectorAll('.overview-item button')].find(b=>b.textContent==='명세 가져오기·동기화').click();[...document.querySelectorAll('button')].find(b=>b.textContent==='OpenAPI 파일 가져오기').click()`);
   await poll(()=>js(`!!document.querySelector('#reloadSpecFile')`));
   await js(`document.querySelector('#applySyncSelection').click()`);
   await poll(()=>js(`document.querySelector('#tree').textContent.includes('File endpoint')`));
@@ -304,7 +321,7 @@ async function run(win) {
   await poll(()=>js(`document.querySelector('#status').textContent.includes('워크스페이스를 저장')`));
   await new Promise(resolve=>{win.webContents.once("did-finish-load",resolve);win.webContents.reload();});
   await js("window.appReady");
-  await js(`document.querySelector('#collectionHome').click(); [...document.querySelectorAll('.overview-item button')].find(b=>b.textContent==='Configure interceptors').click()`);
+  await js(`document.querySelector('#collectionHome').click(); [...document.querySelectorAll('.overview-item button')].find(b=>b.textContent==='Interceptors 설정').click()`);
   if(!(await js(`document.querySelector('[data-view=scripts] input[type=checkbox]').checked && document.querySelector('[aria-label="Before Request Interceptor"]').value.includes('X-Global')`)))
     throw Error("Collection interceptors were not restored from disk");
   await js(`document.querySelector('#runnerButton').click()`);
@@ -312,13 +329,13 @@ async function run(win) {
     throw Error("Ride scenarios were not restored from disk");
   if((await js(`document.querySelectorAll('[data-view=runner] .ride-step').length`))!==2)
     throw Error("Ride steps were not restored from disk");
-  await js(`document.querySelector('#gitButton').click();[...document.querySelectorAll('button')].find(b=>b.textContent==='Open repository folder').click()`);
+  await js(`document.querySelector('#gitButton').click();[...document.querySelectorAll('button')].find(b=>b.textContent==='저장소 폴더 열기').click()`);
   await poll(()=>js(`document.querySelector('[data-view=git]').textContent.includes('최근 컬렉션 커밋')`));
   await screenshot("git");
   await require("./git-create-smoke.cjs").run({ js, poll, win, gitPath });
   await require("./spec-auth-smoke.cjs").run({ js, poll, baseUrl, win });
   server.close();
-  await fs.rm(path.dirname(workspacePath),{recursive:true,force:true});
+  await removeTemp(path.dirname(workspacePath));
   return "Native tabs, Network panel, Ride login chain with Cookie Jar, multiple scenarios, inherited auth, environments and IPC passed";
   async function screenshot(name) {
     await js(

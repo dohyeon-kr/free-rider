@@ -32,8 +32,6 @@
 }
 
 #dialogContent .actions > button.danger[data-delete-collection] {
-  margin-top: 6px;
-  border-top: 1px solid #3b3b3b;
   color: #ff7777;
 }
 

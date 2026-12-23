@@ -35,6 +35,7 @@ for (const name of [
   "git-open",
   "git-create-parent",
   "git-create",
+  "git-reconnect",
   "git-status",
   "git-save",
   "git-diff",
@@ -42,6 +43,8 @@ for (const name of [
   "git-sync-commit",
   "workspace-load",
   "workspace-save",
+  "workspace-environment",
+  "close-after-save",
   "set-dirty",
   "copy",
   "mcp-state",
@@ -57,11 +60,32 @@ for (const name of [
   "update-check",
   "update-install",
 ])
-  api[name] = (...args) => ipcRenderer.invoke(name, ...args);
+  api[name] = (...args) =>
+    ipcRenderer.invoke(name, ...args).catch((error) => {
+      // Electron puts the channel name in front of the message people read.
+      throw Error(
+        error.message.replace(/^Error invoking remote method '[^']+':\s*(?:\w*Error:\s*)?/, ""),
+      );
+    });
+// Reloading the page (Cmd+R) would silently drop unsaved edits. main.cjs asks first.
+let unsaved = false;
+const setDirty = api["set-dirty"];
+api["set-dirty"] = (value) => {
+  unsaved = !!value;
+  return setDirty(value);
+};
+window.addEventListener("beforeunload", (event) => {
+  if (unsaved) event.preventDefault();
+});
 api.onShortcut = (callback) => {
   const listener = (_event, key) => callback(key);
   ipcRenderer.on("ui-shortcut", listener);
   return () => ipcRenderer.removeListener("ui-shortcut", listener);
+};
+api.onSaveBeforeClose = (callback) => {
+  const listener = () => callback();
+  ipcRenderer.on("save-before-close", listener);
+  return () => ipcRenderer.removeListener("save-before-close", listener);
 };
 api.onUpdateStatus = (callback) => {
   const listener = (_event, value) => callback(value);
