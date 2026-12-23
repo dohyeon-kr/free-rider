@@ -19,6 +19,7 @@
     "yaml": "2.9.0"
   },
   "devDependencies": {
+    "acorn": "8.19.2",
     "electron": "44.3.0",
     "electron-builder": "26.15.3"
   },

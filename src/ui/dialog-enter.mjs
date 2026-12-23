@@ -1,4 +1,6 @@
-const REVERSIBLE_CONFIRM_LABELS = new Set(["만들기", "저장", "이동", "URL로 시작", "Create", "Save", "Move", "Start from URL"]);
+import { tr } from "../i18n.mjs";
+
+const reversibleLabels = () => [tr("만들기"), tr("저장"), tr("이동"), tr("URL로 시작")];
 const NON_TEXT_INPUT_TYPES = new Set([
   "button",
   "checkbox",
@@ -18,7 +20,7 @@ export function shouldConfirmDialogOnEnter({
   if (key !== "Enter" || isComposing) return false;
   if (targetTagName.toUpperCase() !== "INPUT") return false;
   if (NON_TEXT_INPUT_TYPES.has(targetType.toLowerCase())) return false;
-  return REVERSIBLE_CONFIRM_LABELS.has(confirmLabel.trim());
+  return reversibleLabels().includes(confirmLabel.trim());
 }
 
 export function installDialogEnterConfirm(documentRef = document) {

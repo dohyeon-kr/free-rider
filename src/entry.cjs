@@ -11,9 +11,10 @@ const {
 } = require("./modules/announcements.cjs");
 const {
   loadScriptReference,
-  SCRIPT_REFERENCE_PAGE,
+  scriptReference,
 } = require("./modules/docs-reference.cjs");
 const { createRealtimeManager, withCookieJar } = require("./modules/realtime/index.cjs");
+const { tr } = require("./i18n.mjs");
 
 const capturedHandlers = new Map();
 const registerHandle = ipcMain.handle.bind(ipcMain);
@@ -174,29 +175,30 @@ registerHandle("announcement-list", async (event) => {
 
 registerHandle("announcement-open", async (event, url) => {
   validateRenderer(event);
-  if (!isAllowedAnnouncementUrl(url)) throw Error("허용되지 않은 공지 링크입니다.");
+  if (!isAllowedAnnouncementUrl(url)) throw Error(tr("허용되지 않은 공지 링크입니다."));
   await shell.openExternal(String(url));
   return true;
 });
 
 const DOC_REFERENCE_CACHE_MS = 5 * 60 * 1000;
-let docReferenceCache = { at: 0, value: null };
+let docReferenceCache = { at: 0, source: "", value: null };
 
 registerHandle("docs-reference-get", async (event) => {
   validateRenderer(event);
+  const { source } = scriptReference(); // Differs by language.
   if (
-    docReferenceCache.value &&
+    docReferenceCache.source === source &&
     Date.now() - docReferenceCache.at < DOC_REFERENCE_CACHE_MS
   )
     return docReferenceCache.value;
   const value = await loadScriptReference((url, options) => net.fetch(url, options));
-  docReferenceCache = { at: Date.now(), value };
+  docReferenceCache = { at: Date.now(), source, value };
   return value;
 });
 
 registerHandle("docs-reference-open", async (event) => {
   validateRenderer(event);
-  await shell.openExternal(SCRIPT_REFERENCE_PAGE);
+  await shell.openExternal(scriptReference().page);
   return true;
 });
 

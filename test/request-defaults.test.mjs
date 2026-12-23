@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { request, normalize, BODY_TYPES } from "../src/ui/model.js";
+import { request, normalize, bodyTypes } from "../src/ui/model.js";
 
 const require = createRequire(import.meta.url);
 const { newRequest, BODY_TYPES: MCP_BODY_TYPES } = require("../src/modules/mcp/server.cjs");
@@ -17,8 +17,8 @@ test("MCP-created requests match the app's new request shape", () => {
 });
 
 test("the app and MCP agree on the supported body types", () => {
-  assert.deepEqual(BODY_TYPES.map(([value]) => value), [...MCP_BODY_TYPES]);
-  assert.ok(BODY_TYPES.some(([value]) => value === "form-urlencoded"));
+  assert.deepEqual(bodyTypes().map(([value]) => value), [...MCP_BODY_TYPES]);
+  assert.ok(bodyTypes().some(([value]) => value === "form-urlencoded"));
 });
 
 test("normalizing saved collections keeps legacy requests free of new form fields", () => {

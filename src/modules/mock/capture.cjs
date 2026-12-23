@@ -1,3 +1,5 @@
+const { tr } = require("../../i18n.mjs");
+
 "use strict";
 
 // Convert a recorded HTTP response into an editable, secret-redacted Mock draft.
@@ -58,7 +60,7 @@ function captureCandidate(entry) {
     method,path,status,
     contentType:type||"application/json",
     body:JSON.stringify(redacted,null,2),
-    warning:"응답 데이터에 개인 정보가 남을 수 있습니다. 저장 전 JSON과 경로를 검토하세요.",
+    warning:tr("응답 데이터에 개인 정보가 남을 수 있습니다. 저장 전 JSON과 경로를 검토하세요."),
   };
 }
 module.exports={captureCandidate,contentType,redactTokens};

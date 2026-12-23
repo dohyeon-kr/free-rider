@@ -1,3 +1,5 @@
+const { tr } = require("../../i18n.mjs");
+
 "use strict";
 const http = require("node:http");
 const { randomUUID } = require("node:crypto");
@@ -77,7 +79,7 @@ function requireConfig(value) {
     const resolved=interpolate(template,variables).trim();
     if(/\{\{[^{}]+\}\}/.test(resolved))throw Error("Unresolved Upstream environment variable");
     let url;
-    try{url=new URL(resolved);}catch{throw Error("Upstream 환경변수는 절대 HTTP(S) URL이어야 합니다.");}
+    try{url=new URL(resolved);}catch{throw Error(tr("Upstream 환경변수는 절대 HTTP(S) URL이어야 합니다."));}
     if (!["http:","https:"].includes(url.protocol)||url.username||url.password||url.search||url.hash)
       throw Error("Upstream must be an HTTP(S) base URL with no credentials, query or fragment");
     if (["localhost","127.0.0.1","[::1]"].includes(url.hostname)&&[String(port),"48173"].includes(url.port))

@@ -1,3 +1,7 @@
+#networkButton {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
 #networkButton.active {
   border-color: var(--gold);
   color: #f0d486;
@@ -28,12 +32,17 @@
   border-bottom: 1px solid var(--line);
   background: #1c1c1c;
 }
+.network-toolbar button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
 .network-toolbar strong {
   color: #ef6f6f;
   min-width: 88px;
 }
 .network-toolbar input[type="search"] {
   width: min(260px, 25vw);
+  min-width: 60px;
   height: 30px;
   padding: 5px 8px;
 }
@@ -44,6 +53,7 @@
   padding-bottom: 4px;
 }
 .track-proxy-status {
+  flex-shrink: 0;
   color: #9ebfae;
   font-size: 12px;
   white-space: nowrap;

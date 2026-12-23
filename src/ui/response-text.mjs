@@ -1,4 +1,6 @@
 // Lay out long bodies in blocks so the browser can skip the ones off screen.
+import { tr } from "../i18n.mjs";
+
 export const LINES_PER_BLOCK = 400;
 const LONG_LINE = 20000;
 
@@ -27,5 +29,5 @@ export function binaryType(headers, body) {
     Object.entries(headers || {}).find(([key]) => key.toLowerCase() === "content-type")?.[1] || "",
   ).split(";")[0].trim();
   if (!body || !/[\u0000\ufffd]/.test(String(body).slice(0, 4096))) return "";
-  return BINARY_TYPE.test(type) || !type ? type || "알 수 없는 형식" : "";
+  return BINARY_TYPE.test(type) || !type ? type || tr("알 수 없는 형식") : "";
 }

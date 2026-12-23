@@ -1,6 +1,7 @@
 import { closeOrder, getTabTargetIndexes } from "./tab-actions.mjs";
 import { commitWorkspaceMutation } from "./workspace-state.mjs";
 import { modal, showError, status } from "./dialog.js";
+import { tr } from "../i18n.mjs";
 
 const api = window.client;
 const $ = (id) => document.getElementById(id);
@@ -12,7 +13,7 @@ function waitFor(predicate, timeout = 5000) {
     const started = Date.now();
     const tick = () => {
       if (predicate()) return resolve();
-      if (Date.now() - started > timeout) return reject(new Error("작업이 완료되지 않았습니다."));
+      if (Date.now() - started > timeout) return reject(new Error(tr("작업이 완료되지 않았습니다.")));
       setTimeout(tick, 40);
     };
     tick();
@@ -21,14 +22,14 @@ function waitFor(predicate, timeout = 5000) {
 
 async function saveWorkspace() {
   const button = $("saveWorkspace");
-  if (!button) throw new Error("저장 버튼을 찾을 수 없습니다.");
-  status("저장하는 중…"); // Not the message of an earlier save.
+  if (!button) throw new Error(tr("저장 버튼을 찾을 수 없습니다."));
+  status(tr("저장하는 중…")); // Not the message of an earlier save.
   button.click();
   await sleep(50);
   const failed = () => $("status")?.classList.contains("error");
   await waitFor(
     () => !document.querySelector(".workspace")?.inert &&
-      (failed() || $("status")?.textContent.includes("워크스페이스를 저장했습니다.")),
+      (failed() || $("status")?.textContent.includes(tr("워크스페이스를 저장했습니다."))),
   );
   if (failed()) throw new Error($("status").textContent);
 }
@@ -77,14 +78,14 @@ function showBatchCloseDialog(tabs, title) {
   const dialog = $("dialog");
   const content = document.createElement("div");
   const description = document.createElement("p");
-  description.textContent = `저장하지 않은 요청 탭이 ${dirtyCount}개 있습니다.`;
+  description.textContent = tr`저장하지 않은 요청 탭이 ${dirtyCount}개 있습니다.`;
   const hint = document.createElement("p");
   hint.className = "muted";
-  hint.textContent = "저장하고 닫거나, 변경 내용을 버리고 닫을 수 있습니다.";
+  hint.textContent = tr("저장하고 닫거나, 변경 내용을 버리고 닫을 수 있습니다.");
   const discard = document.createElement("button");
   discard.type = "button";
   discard.className = "danger";
-  discard.textContent = "변경 버리고 닫기";
+  discard.textContent = tr("변경 버리고 닫기");
   discard.onclick = async () => {
     dialog.close();
     await closeTabs(tabsAt(indexes), { discard: true });
@@ -95,7 +96,7 @@ function showBatchCloseDialog(tabs, title) {
     dialog.close(); // closeTabs stops when a dialog is open.
     await closeTabs(tabsAt(indexes));
     return false;
-  }, "모두 저장하고 닫기");
+  }, tr("모두 저장하고 닫기"));
 }
 
 function createTabMenu() {
@@ -136,7 +137,7 @@ function openTabMenu(event, tab) {
 
   tabMenu.replaceChildren(
     menuButton(
-      "왼쪽으로 이동",
+      tr("왼쪽으로 이동"),
       () =>
         tab.dispatchEvent(
           new CustomEvent("tabmove", { detail: { direction: -1 } }),
@@ -144,28 +145,28 @@ function openTabMenu(event, tab) {
       { disabled: selectedIndex <= 0 },
     ),
     menuButton(
-      "오른쪽으로 이동",
+      tr("오른쪽으로 이동"),
       () =>
         tab.dispatchEvent(
           new CustomEvent("tabmove", { detail: { direction: 1 } }),
         ),
       { disabled: selectedIndex < 0 || selectedIndex >= tabs.length - 1 },
     ),
-    menuButton("닫기", () => tab.querySelector(".close")?.click()),
-    menuButton("다른 탭 닫기", () => showBatchCloseDialog(others, "다른 탭 닫기"), {
+    menuButton(tr("닫기"), () => tab.querySelector(".close")?.click()),
+    menuButton(tr("다른 탭 닫기"), () => showBatchCloseDialog(others, tr("다른 탭 닫기")), {
       disabled: !others.length,
     }),
-    menuButton("왼쪽 탭 닫기", () => showBatchCloseDialog(left, "왼쪽 탭 닫기"), {
+    menuButton(tr("왼쪽 탭 닫기"), () => showBatchCloseDialog(left, tr("왼쪽 탭 닫기")), {
       disabled: !left.length,
     }),
-    menuButton("오른쪽 탭 닫기", () => showBatchCloseDialog(right, "오른쪽 탭 닫기"), {
+    menuButton(tr("오른쪽 탭 닫기"), () => showBatchCloseDialog(right, tr("오른쪽 탭 닫기")), {
       disabled: !right.length,
     }),
-    menuButton("저장된 탭 닫기", () => {
+    menuButton(tr("저장된 탭 닫기"), () => {
       const saved = allTabs().filter((item) => !requestHasUnsavedChanges(item));
       closeTabs(saved);
     }),
-    menuButton("모든 탭 닫기", () => showBatchCloseDialog(allTabs(), "모든 탭 닫기")),
+    menuButton(tr("모든 탭 닫기"), () => showBatchCloseDialog(allTabs(), tr("모든 탭 닫기"))),
   );
   tabMenu.hidden = false;
   const margin = 8;
@@ -201,11 +202,11 @@ async function deleteCurrentCollection(title) {
     // so the mutation below updates the same object the renderer is using.
     await saveWorkspace();
     await commitWorkspaceMutation((snapshot) => {
-      if (!snapshot || !Array.isArray(snapshot.collections)) throw new Error("워크스페이스를 불러오지 못했습니다.");
+      if (!snapshot || !Array.isArray(snapshot.collections)) throw new Error(tr("워크스페이스를 불러오지 못했습니다."));
 
       const cid = snapshot.activeCollection;
       const target = snapshot.collections.find((collection) => collection.id === cid);
-      if (!target) throw new Error("삭제할 컬렉션을 찾을 수 없습니다.");
+      if (!target) throw new Error(tr("삭제할 컬렉션을 찾을 수 없습니다."));
 
       snapshot.collections = snapshot.collections.filter((collection) => collection.id !== cid);
       snapshot.tabs = (snapshot.tabs || []).filter((tab) => tab.cid !== cid);
@@ -214,7 +215,7 @@ async function deleteCurrentCollection(title) {
       if (snapshot.activeCollection === cid) snapshot.activeCollection = snapshot.collections[0]?.id || null;
       if (!snapshot.tabs.some((tab) => `${tab.cid}|${tab.kind}|${tab.id || ""}` === snapshot.activeTab)) snapshot.activeTab = null;
     }, saveWorkspace);
-    status(`${title} 컬렉션을 삭제했습니다.`);
+    status(tr`${title} 컬렉션을 삭제했습니다.`);
   } catch (error) {
     showError(error.message);
   }
@@ -229,21 +230,21 @@ function appendCollectionDelete() {
   button.type = "button";
   button.className = "danger";
   button.dataset.deleteCollection = "true";
-  button.textContent = "컬렉션 삭제";
+  button.textContent = tr("컬렉션 삭제");
   button.onclick = () => {
     const title = $("dialogTitle").textContent;
     const content = document.createElement("div");
     const warning = document.createElement("p");
-    warning.textContent = `${title} 컬렉션과 컬렉션에 포함된 요청을 삭제할까요?`;
+    warning.textContent = tr`${title} 컬렉션과 컬렉션에 포함된 요청을 삭제할까요?`;
     const hint = document.createElement("p");
     hint.className = "muted";
-    hint.textContent = "이 작업은 현재 로컬 워크스페이스에서 컬렉션 전체를 제거합니다.";
+    hint.textContent = tr("이 작업은 현재 로컬 워크스페이스에서 컬렉션 전체를 제거합니다.");
     content.append(warning, hint);
-    modal("컬렉션 삭제", content, async () => {
+    modal(tr("컬렉션 삭제"), content, async () => {
       $("dialog").close();
       await deleteCurrentCollection(title);
       return false;
-    }, "삭제");
+    }, tr("삭제"));
   };
   actions.append(button);
 }

@@ -1,3 +1,5 @@
+import { tr } from "../i18n.mjs";
+
 let liveState = null;
 
 export function trackWorkspaceState(state) {
@@ -6,7 +8,7 @@ export function trackWorkspaceState(state) {
 }
 
 export function getWorkspaceState() {
-  if (!liveState) throw new Error("워크스페이스 상태가 아직 준비되지 않았습니다.");
+  if (!liveState) throw new Error(tr("워크스페이스 상태가 아직 준비되지 않았습니다."));
   return liveState;
 }
 

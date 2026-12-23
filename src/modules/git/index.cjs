@@ -4,6 +4,7 @@ const { promisify } = require("node:util");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { gitError } = require("./errors.cjs");
+const { tr } = require("../../i18n.mjs");
 const exec = promisify(execFile);
 const run = (...args) => exec(...args).catch((error) => { throw gitError(error); });
 function gitEnvironment() {
@@ -22,7 +23,7 @@ function validateFolderName(name) {
     /[\\/<>:"|?*\u0000-\u001f\u007f]/.test(name) || /[. ]$/.test(name) ||
     /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(name) ||
     Buffer.byteLength(name, "utf8") > 255
-  ) throw Error("폴더명이 올바르지 않습니다. 경로 구분자, 예약 이름, 앞뒤 공백 없이 새 폴더명을 입력하세요.");
+  ) throw Error(tr("폴더명이 올바르지 않습니다. 경로 구분자, 예약 이름, 앞뒤 공백 없이 새 폴더명을 입력하세요."));
   return name;
 }
 function digest(value) {
@@ -43,14 +44,14 @@ class GitWorkspace {
       if (!(await fs.stat(root)).isDirectory()) throw Error("Not a directory");
       directory = path.join(root, name);
     } catch {
-      throw Error("상위 폴더를 다시 선택하세요.");
+      throw Error(tr("상위 폴더를 다시 선택하세요."));
     }
     // Exclusive mkdir rejects existing folders, files and even dangling symlinks.
     // Never use recursive mkdir or reinitialize an existing path here.
     try { await fs.mkdir(directory); }
     catch (error) {
-      if (error.code === "EEXIST") throw Error("같은 이름의 파일 또는 폴더가 이미 존재합니다.");
-      throw Error("폴더를 만들 수 없습니다. 상위 폴더의 접근 권한을 확인하세요.", { cause: error });
+      if (error.code === "EEXIST") throw Error(tr("같은 이름의 파일 또는 폴더가 이미 존재합니다."));
+      throw Error(tr("폴더를 만들 수 없습니다. 상위 폴더의 접근 권한을 확인하세요."), { cause: error });
     }
     try {
       await run("git", ["-C", directory, "init", "--initial-branch=main"], {
@@ -66,8 +67,8 @@ class GitWorkspace {
       // Do not recursively delete: another process may have added user files.
       let removed = false;
       try { await fs.rmdir(directory); removed = true; } catch {}
-      const detail = removed ? "" : " 생성된 폴더는 보존했습니다: " + directory;
-      throw Error("Git 저장소를 만들지 못했습니다. Git 설치와 폴더 권한을 확인하세요." + detail, { cause: error });
+      const detail = removed ? "" : tr` 생성된 폴더는 보존했습니다: ${directory}`;
+      throw Error(tr`Git 저장소를 만들지 못했습니다. Git 설치와 폴더 권한을 확인하세요.${detail}`, { cause: error });
     }
   }
   async open(directory) {
@@ -81,7 +82,7 @@ class GitWorkspace {
     return this.status();
   }
   async command(args) {
-    if (!this.#root) throw Error("Git 저장소 폴더를 먼저 선택하세요.");
+    if (!this.#root) throw Error(tr("Git 저장소 폴더를 먼저 선택하세요."));
     return (
       await run("git", ["-C", this.#root, ...args], {
         timeout: 15000,
@@ -104,8 +105,8 @@ class GitWorkspace {
     const target = path.join(this.#root, "open-api.collection.json");
     try {
       const stat = await fs.lstat(target);
-      if (stat.isSymbolicLink()) throw Error("컬렉션 파일이 심볼릭 링크입니다.");
-      if (!stat.isFile()) throw Error("컬렉션 경로가 파일이 아닙니다.");
+      if (stat.isSymbolicLink()) throw Error(tr("컬렉션 파일이 심볼릭 링크입니다."));
+      if (!stat.isFile()) throw Error(tr("컬렉션 경로가 파일이 아닙니다."));
       return digest(await fs.readFile(target));
     } catch (error) {
       if (error.code === "ENOENT") return null;
@@ -121,7 +122,7 @@ class GitWorkspace {
     };
   }
   async save(collection) {
-    if (!this.#root) throw Error("Git 저장소 폴더를 먼저 선택하세요.");
+    if (!this.#root) throw Error(tr("Git 저장소 폴더를 먼저 선택하세요."));
     const target = path.join(this.#root, "open-api.collection.json");
     const temporary = path.join(
       this.#root,
@@ -135,8 +136,8 @@ class GitWorkspace {
       );
       try {
         const stat = await fs.lstat(target);
-        if (stat.isSymbolicLink()) throw Error("컬렉션 파일이 심볼릭 링크입니다.");
-        if (!stat.isFile()) throw Error("컬렉션 경로가 파일이 아닙니다.");
+        if (stat.isSymbolicLink()) throw Error(tr("컬렉션 파일이 심볼릭 링크입니다."));
+        if (!stat.isFile()) throw Error(tr("컬렉션 경로가 파일이 아닙니다."));
       } catch (error) {
         if (error.code !== "ENOENT") throw error;
       }
@@ -166,7 +167,7 @@ class GitWorkspace {
     if (head && tracked) return this.command(["diff", "HEAD", "--", "open-api.collection.json"]);
     const target = path.join(this.#root, "open-api.collection.json");
     try {
-      if ((await fs.lstat(target)).isSymbolicLink()) throw Error("컬렉션 파일이 심볼릭 링크입니다.");
+      if ((await fs.lstat(target)).isSymbolicLink()) throw Error(tr("컬렉션 파일이 심볼릭 링크입니다."));
       const content = await fs.readFile(target, "utf8");
       return "--- /dev/null\n+++ open-api.collection.json\n" + content.split("\n").map(line=>"+"+line).join("\n");
     } catch (error) { if(error.code==="ENOENT") return ""; throw error; }
@@ -179,7 +180,7 @@ class GitWorkspace {
     const afterPosition = await this.#position();
     if (!samePosition(beforePosition, afterPosition) || beforeDigest !== afterDigest) {
       this.#reviewed = null;
-      throw Error("변경 내용을 읽는 동안 저장소가 달라졌습니다. 다시 확인하세요.");
+      throw Error(tr("변경 내용을 읽는 동안 저장소가 달라졌습니다. 다시 확인하세요."));
     }
     this.#reviewed = {
       root: this.#root,
@@ -190,13 +191,13 @@ class GitWorkspace {
     return text;
   }
   async commit(message) {
-    if (!message?.trim()) throw Error("커밋 메시지를 입력하세요.");
+    if (!message?.trim()) throw Error(tr("커밋 메시지를 입력하세요."));
     const beforePosition = await this.#position();
     const beforeDigest = await this.#collectionDigest();
     const text = await this.#diffText();
     const afterDigest = await this.#collectionDigest();
     const afterPosition = await this.#position();
-    if (!text.trim()) throw Error("커밋할 컬렉션 변경이 없습니다. 앱에서 고친 내용은 '컬렉션을 저장소에 저장'을 누른 뒤 커밋할 수 있습니다.");
+    if (!text.trim()) throw Error(tr("커밋할 컬렉션 변경이 없습니다. 앱에서 고친 내용은 '컬렉션을 저장소에 저장'을 누른 뒤 커밋할 수 있습니다."));
     const reviewed = this.#reviewed;
     const changedDuringCheck =
       !samePosition(beforePosition, afterPosition) || beforeDigest !== afterDigest;
@@ -206,13 +207,13 @@ class GitWorkspace {
       reviewed.head === afterPosition.head &&
       reviewed.collection === afterDigest;
     if (changedDuringCheck || !reviewIsCurrent)
-      throw Error("변경 내용을 확인한 뒤 저장소가 달라졌습니다. 변경 내용을 다시 확인하고 커밋하세요.");
+      throw Error(tr("변경 내용을 확인한 뒤 저장소가 달라졌습니다. 변경 내용을 다시 확인하고 커밋하세요."));
     // --only ensures existing staged changes in other files never enter this commit.
     await this.command(["add", "--", "open-api.collection.json"]);
     const stagedPosition = await this.#position();
     const stagedDigest = await this.#collectionDigest();
     if (!samePosition(afterPosition, stagedPosition) || stagedDigest !== afterDigest)
-      throw Error("변경 내용을 확인한 뒤 저장소가 달라졌습니다. 다시 확인하고 커밋하세요.");
+      throw Error(tr("변경 내용을 확인한 뒤 저장소가 달라졌습니다. 다시 확인하고 커밋하세요."));
     await this.command([
       "commit",
       "--only",

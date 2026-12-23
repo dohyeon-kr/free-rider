@@ -1,8 +1,10 @@
+import { changeLanguage, languageChoice } from "./page-language.js";
 import { createGitRepositoryDialog } from "./git-create.js";
 import { hasSyncChanges, offerSyncCommit } from "./git-sync-commit.mjs";
 import { methodPicker } from "./method-picker.js";
-import { preview, applyReview } from "../modules/sync/review.mjs";
+import { preview, applyReview, syncSummary, showSyncSummary } from "../modules/sync/review.mjs";
 import { reviewView } from "./sync-review.js";
+import { locale, tr } from "../i18n.mjs";
 const syncReviews = new Map();
 import { specAuthEditor } from "./spec-auth.js";
 import { mockServerView, focusMockEndpoint } from "./mock-server.js";
@@ -31,7 +33,6 @@ const requestHistory = new RequestHistory();
 import { isCurl, parseCurl } from "../modules/curl/index.mjs";
 import { $, el, button, input, select, textarea, field, table } from "./dom.js";
 import { action, modal, showError, status } from "./dialog.js";
-import { t, translatePage } from "./english.mjs";
 import { shareNotice } from "./share-notice.mjs";
 import { folderContents, movedPath, parentPath, removeFolder } from "./folders.mjs";
 import { binaryType, textBlocks } from "./response-text.mjs";
@@ -48,7 +49,8 @@ import {
   normalize,
   rowList,
   requestTypeLabel,
-  BODY_TYPES,
+  bodyTypes,
+  copyName,
   DEFAULT_BASE_URL,
 } from "./model.js";
 import {
@@ -59,7 +61,6 @@ import {
 import { moveItem, nextTabIndex, numberedTabIndex } from "./tab-actions.mjs";
 import { resolveShortcut } from "../shortcut-keys.mjs";
 const api = window.client;
-translatePage();
 let state = {
     collections: [collection("My API Collection")],
     activeCollection: null,
@@ -155,9 +156,9 @@ function closeTab(t) {
   const col = state.collections.find(c => c.id === t.cid);
   const request = col?.requests.find(r => r.id === t.id);
   if (t.kind === "request" && request && drafts.changed(t.cid, request)) {
-    modal("요청 변경 저장", el("div", {},
-      el("p", { text: request.name + "의 변경 내용을 저장할까요?" }),
-      button("버리고 닫기", () => {
+    modal(tr("요청 변경 저장"), el("div", {},
+      el("p", { text: tr`${request.name}의 변경 내용을 저장할까요?` }),
+      button(tr("버리고 닫기"), () => {
         drafts.discard(t.cid, t.id);
         $("dialog").close();
         refreshDirty(col);
@@ -167,7 +168,7 @@ function closeTab(t) {
       await persist(t);
       drafts.discard(t.cid, t.id);
       finishCloseTab(t);
-    }, "저장하고 닫기");
+    }, tr("저장하고 닫기"));
     return;
   }
   if (t.kind === "request") drafts.discard(t.cid, t.id);
@@ -215,10 +216,10 @@ function reopenClosedTab() {
     activateTab(tab);
     return;
   }
-  status("다시 열 탭이 없습니다.");
+  status(tr("다시 열 탭이 없습니다."));
 }
 function requireName(value) {
-  if (!value.trim()) throw Error("이름을 입력하세요.");
+  if (!value.trim()) throw Error(tr("이름을 입력하세요."));
   return value.trim();
 }
 function askName(title, initial, fn) {
@@ -226,11 +227,11 @@ function askName(title, initial, fn) {
   modal(
     title,
     field(
-      "이름",
+      tr("이름"),
       input(value, (v) => (value = v), { id: "dialogName", required: true }),
     ),
     () => fn(requireName(value)),
-    initial ? "저장" : "만들기",
+    initial ? tr("저장") : tr("만들기"),
   );
 }
 function newRequest(group = "") {
@@ -242,9 +243,9 @@ function newRequest(group = "") {
   let name = "";
   let type = "http";
   const options = [
-    ["http", "HTTP", "일반 REST / HTTP 요청"],
-    ["sse", "SSE", "Server-Sent Events 스트림"],
-    ["websocket", "WebSocket", "양방향 실시간 연결"],
+    ["http", "HTTP", tr("일반 REST / HTTP 요청")],
+    ["sse", "SSE", tr("Server-Sent Events 스트림")],
+    ["websocket", "WebSocket", tr("양방향 실시간 연결")],
   ];
   const typeDescription = el("span", {
     id: "dialogRequestTypeDescription",
@@ -265,20 +266,20 @@ function newRequest(group = "") {
     },
   );
   modal(
-    "새 요청",
+    tr("새 요청"),
     el(
       "div",
       { class: "new-request-form" },
       field(
-        "요청 타입",
+        tr("요청 타입"),
         el("div", { class: "request-type-select" }, typeSelect, typeDescription),
       ),
       field(
-        "이름",
+        tr("이름"),
         input(name, (value) => (name = value), {
           id: "dialogName",
           required: true,
-          placeholder: "예: 사용자 목록",
+          placeholder: tr("예: 사용자 목록"),
         }),
       ),
     ),
@@ -289,7 +290,7 @@ function newRequest(group = "") {
       mark(col);
       open("request", r.id, col);
     },
-    "만들기",
+    tr("만들기"),
   );
 }
 const menuItem = (label, fn) =>
@@ -302,10 +303,10 @@ function collectionMenu(col) {
   const actions = el(
     "div",
     { class: "actions", "data-collection-actions": col.id },
-    menuItem("새 요청", () => newRequest()),
-    menuItem("새 폴더", () => newFolder(col)),
-    menuItem("이름 변경", () =>
-      askName("컬렉션 이름 변경", col.title, (name) => {
+    menuItem(tr("새 요청"), () => newRequest()),
+    menuItem(tr("새 폴더"), () => newFolder(col)),
+    menuItem(tr("이름 변경"), () =>
+      askName(tr("컬렉션 이름 변경"), col.title, (name) => {
         col.title = name;
         mark(col);
         render();
@@ -315,15 +316,15 @@ function collectionMenu(col) {
     menuItem("OpenAPI", () => open("spec", null, col)),
     menuItem("Ride", () => open("runner", null, col)),
     menuItem("Mock Server", () => open("mock", null, col)),
-    menuItem("컬렉션 내보내기", () => exportCollection(col)),
+    menuItem(tr("컬렉션 내보내기"), () => exportCollection(col)),
   );
-  modal(col.title, actions, () => true, "닫기");
+  modal(col.title, actions, () => true, tr("닫기"));
 }
 function newFolder(col, parent = "") {
-  askName("새 폴더", "", (name) => {
+  askName(tr("새 폴더"), "", (name) => {
     const path = parent ? parent + "/" + name : name;
     if (col.folders.some((f) => f.path === path))
-      throw Error("같은 이름의 폴더가 있습니다.");
+      throw Error(tr("같은 이름의 폴더가 있습니다."));
     col.folders.push({
       path,
       vars: [],
@@ -340,33 +341,35 @@ function folderMenu(col, path) {
     el(
       "div",
       { class: "actions" },
-      menuItem("새 요청", () => {
+      menuItem(tr("새 요청"), () => {
         state.activeCollection = col.id;
         newRequest(path);
       }),
-      menuItem("새 폴더", () => newFolder(col, path)),
-      menuItem("폴더 설정", () => open("folder", path, col)),
-      button("폴더 삭제", () => deleteFolder(col, path), { class: "danger" }),
+      menuItem(tr("새 폴더"), () => newFolder(col, path)),
+      menuItem(tr("폴더 설정"), () => open("folder", path, col)),
+      button(tr("폴더 삭제"), () => deleteFolder(col, path), { class: "danger" }),
     ),
     () => true,
-    "닫기",
+    tr("닫기"),
   );
 }
 function deleteFolder(col, path) {
   const { requests, folders } = folderContents(col, path);
   const parent = parentPath(path);
-  const contents = [
-    requests.length && `요청 ${requests.length}개`,
-    folders.length && `하위 폴더 ${folders.length}개`,
-  ].filter(Boolean).join("와 ");
+  const contents = requests.length && folders.length
+    ? tr`요청 ${requests.length}개와 하위 폴더 ${folders.length}개`
+    : requests.length ? tr`요청 ${requests.length}개`
+    : folders.length ? tr`하위 폴더 ${folders.length}개` : "";
   modal(
-    "폴더 삭제",
+    tr("폴더 삭제"),
     el("div", {},
-      el("p", { text: `${path} 폴더를 삭제할까요?` }),
+      el("p", { text: tr`${path} 폴더를 삭제할까요?` }),
       contents
-        ? el("p", { text: `안에 있는 ${contents}는 지우지 않고 ${parent ? parent + " 폴더로" : "컬렉션 맨 위로"} 옮깁니다.` })
+        ? el("p", { text: parent
+          ? tr`안에 있는 ${contents}는 지우지 않고 ${parent} 폴더로 옮깁니다.`
+          : tr`안에 있는 ${contents}는 지우지 않고 컬렉션 맨 위로 옮깁니다.` })
         : null,
-      el("p", { class: "hint", text: "이 폴더에 설정한 변수, 헤더, 인증은 함께 사라집니다." }),
+      el("p", { class: "hint", text: tr("이 폴더에 설정한 변수, 헤더, 인증은 함께 사라집니다.") }),
     ),
     () => {
       removeFolder(col, path, requests.map((r) => drafts.peek(col.id, r.id)));
@@ -381,18 +384,18 @@ function deleteFolder(col, path) {
       mark(col);
       if (state.activeTab) render();
       else open("overview", null, col);
-      status(path + " 폴더를 삭제했습니다.");
+      status(tr`${path} 폴더를 삭제했습니다.`);
     },
-    "삭제",
+    tr("삭제"),
   );
 }
 function updateTreeCollapseControl(search = "") {
   const control = $("toggleTreeCollapse");
   if (!control) return;
   const fullyCollapsed = isTreeFullyCollapsed(state.collections, collapsed);
-  const label = fullyCollapsed ? "모두 펼치기" : "모두 접기";
+  const label = fullyCollapsed ? tr("모두 펼치기") : tr("모두 접기");
   control.disabled = !state.collections.length || Boolean(search);
-  control.title = t(search ? "검색을 지운 뒤 모두 접기/펼치기를 사용할 수 있습니다." : label);
+  control.title = search ? tr("검색을 지운 뒤 모두 접기/펼치기를 사용할 수 있습니다.") : label;
   control.setAttribute("aria-label", control.title);
 }
 
@@ -432,8 +435,8 @@ function renderTree() {
       }),
       button("⋯", () => collectionMenu(col), {
         class: "more",
-        title: "컬렉션 메뉴",
-        "aria-label": col.title + " 메뉴",
+        title: tr("컬렉션 메뉴"),
+        "aria-label": tr`${col.title} 메뉴`,
       }),
     );
     root.append(row);
@@ -476,8 +479,8 @@ function renderTree() {
           ),
           button("⋯", () => folderMenu(col, p), {
             class: "more",
-            title: "폴더 메뉴",
-            "aria-label": name + " 폴더 메뉴",
+            title: tr("폴더 메뉴"),
+            "aria-label": tr`${name} 폴더 메뉴`,
           }),
         );
         root.append(r);
@@ -523,7 +526,7 @@ function tabTitle(t) {
     return openRequest(t)?.name || "Request";
   if (t.kind === "overview") return "⬡ " + col.title;
   const title = {
-    environments: "▤ 환경변수",
+    environments: tr("▤ 환경변수"),
     spec: "♧ OpenAPI",
     runner: "▷ Ride",
     mock: "▧ Mock Server",
@@ -675,7 +678,7 @@ function renderTabs() {
         el("span", {
           class: "dirty-dot",
           text: "●",
-          title: "저장하지 않은 변경",
+          title: tr("저장하지 않은 변경"),
         }),
       );
     tab.append(
@@ -685,7 +688,7 @@ function renderTabs() {
           e.stopPropagation();
           closeTab(t);
         },
-        { class: "close", title: "탭 닫기", "aria-label": tabTitle(t) + " 탭 닫기" },
+        { class: "close", title: tr("탭 닫기"), "aria-label": tr`${tabTitle(t)} 탭 닫기` },
       ),
     );
     root.append(tab);
@@ -693,8 +696,8 @@ function renderTabs() {
   root.append(
     button("＋", () => c() ? newRequest() : $("newCollection").click(), {
       class: "new-request-tab",
-      title: c() ? "새 요청" : "새 컬렉션",
-      "aria-label": c() ? "새 요청 탭 추가" : "새 컬렉션 만들기",
+      title: c() ? tr("새 요청") : tr("새 컬렉션"),
+      "aria-label": c() ? tr("새 요청 탭 추가") : tr("새 컬렉션 만들기"),
     }),
   );
 }
@@ -777,7 +780,7 @@ function drawView() {
       const control = $(id);
       if (control) control.disabled = !col;
     }
-    $("activeTitle").textContent = col?.title || "컬렉션 없음";
+    $("activeTitle").textContent = col?.title || tr("컬렉션 없음");
     const es = $("environmentSelect");
     if (!col) {
       es.replaceChildren();
@@ -789,12 +792,12 @@ function drawView() {
         el(
           "div",
           { class: "view-inner" },
-          el("h2", { text: "컬렉션이 없습니다" }),
+          el("h2", { text: tr("컬렉션이 없습니다") }),
           el("p", {
             class: "muted",
-            text: "새 컬렉션을 만들거나 기존 컬렉션 파일을 가져오세요.",
+            text: tr("새 컬렉션을 만들거나 기존 컬렉션 파일을 가져오세요."),
           }),
-          button("새 컬렉션 만들기", () => $("newCollection").click(), {
+          button(tr("새 컬렉션 만들기"), () => $("newCollection").click(), {
             class: "primary",
           }),
         ),
@@ -813,9 +816,9 @@ function drawView() {
         el(
           "div",
           { class: "view-inner" },
-          el("h2", { text: "열린 탭이 없습니다" }),
-          el("p", { class: "muted", text: "왼쪽에서 요청을 고르거나 컬렉션 개요를 여세요." }),
-          button("컬렉션 개요 열기", () => open("overview")),
+          el("h2", { text: tr("열린 탭이 없습니다") }),
+          el("p", { class: "muted", text: tr("왼쪽에서 요청을 고르거나 컬렉션 개요를 여세요.") }),
+          button(tr("컬렉션 개요 열기"), () => open("overview")),
         ),
       );
       return;
@@ -855,11 +858,11 @@ function overview(col) {
   root.append(
     tabs(
       [
-        ["overview", "개요"],
+        ["overview", tr("개요")],
         ["headers", "Headers"],
         ["vars", "Vars"],
         ["auth", "Auth"],
-        ["presets", "기본 환경"],
+        ["presets", tr("기본 환경")],
       ],
       current,
       (id) => {
@@ -872,11 +875,11 @@ function overview(col) {
     root.append(
       el("h2", {
         text:
-          current === "headers" ? "컬렉션 헤더" : "컬렉션 변수",
+          current === "headers" ? tr("컬렉션 헤더") : tr("컬렉션 변수"),
       }),
       el("p", {
         class: "muted",
-        text: "이 컬렉션의 모든 요청에 적용됩니다. 요청에 같은 이름이 있으면 요청의 값을 씁니다.",
+        text: tr("이 컬렉션의 모든 요청에 적용됩니다. 요청에 같은 이름이 있으면 요청의 값을 씁니다."),
       }),
       kv(col, current, col),
     );
@@ -884,16 +887,16 @@ function overview(col) {
   }
   if (current === "auth") {
     root.append(
-      el("h2", { text: "컬렉션 인증" }),
+      el("h2", { text: tr("컬렉션 인증") }),
       authEditor(col, col, false),
     );
     return root;
   }
   if (current === "presets") {
     root.append(
-      el("h2", { text: "기본 환경" }),
+      el("h2", { text: tr("기본 환경") }),
       field(
-        "처음 열 때 쓸 환경",
+        tr("처음 열 때 쓸 환경"),
         select(
           col.defaultEnvironment || col.environments[0].id,
           col.environments.map((e) => [e.id, e.name]),
@@ -905,7 +908,7 @@ function overview(col) {
       ),
       el("p", {
         class: "muted",
-        text: "최근에 고른 환경이 없을 때 사용합니다.",
+        text: tr("최근에 고른 환경이 없을 때 사용합니다."),
       }),
     );
     return root;
@@ -914,53 +917,53 @@ function overview(col) {
   const items = [
     [
       "▱",
-      "저장 위치",
-      gitInfo.get(col.id)?.root || "이 컴퓨터의 워크스페이스",
-      "Git 저장소 연결",
+      tr("저장 위치"),
+      gitInfo.get(col.id)?.root || tr("이 컴퓨터의 워크스페이스"),
+      tr("Git 저장소 연결"),
       () => open("git"),
     ],
     [
       "◇",
-      "저장 상태",
-      dirty.has(col.id) ? "저장하지 않은 변경이 있습니다" : "모든 변경을 저장했습니다",
-      "워크스페이스 저장",
+      tr("저장 상태"),
+      dirty.has(col.id) ? tr("저장하지 않은 변경이 있습니다") : tr("모든 변경을 저장했습니다"),
+      tr("워크스페이스 저장"),
       save,
     ],
     [
       "◎",
-      "환경변수",
-      "환경 " + col.environments.length + "개",
-      "환경변수 설정",
+      tr("환경변수"),
+      tr`환경 ${col.environments.length}개`,
+      tr("환경변수 설정"),
       () => open("environments"),
     ],
     [
       "API",
-      "요청",
-      "요청 " + col.requests.length + "개",
-      "Ride로 순서대로 실행",
+      tr("요청"),
+      tr`요청 ${col.requests.length}개`,
+      tr("Ride로 순서대로 실행"),
       () => open("runner"),
     ],
     [
       "⑂",
-      "공유",
-      "요청과 변수 이름을 파일로 내보내 팀과 나눕니다",
-      "컬렉션 내보내기",
+      tr("공유"),
+      tr("요청과 변수 이름을 파일로 내보내 팀과 나눕니다"),
+      tr("컬렉션 내보내기"),
       () => exportCollection(col),
     ],
     [
       "⚡",
       "Interceptors",
       col.interceptors?.enabled
-        ? "이 컬렉션에서 켜져 있습니다"
-        : "꺼져 있습니다",
-      "Interceptors 설정",
+        ? tr("이 컬렉션에서 켜져 있습니다")
+        : tr("꺼져 있습니다"),
+      tr("Interceptors 설정"),
       () => open("scripts", null, col),
     ],
     [
       "♧",
       "OpenAPI",
-      col.source || "연결한 명세가 없습니다",
-      "명세 가져오기·동기화",
+      col.source || tr("연결한 명세가 없습니다"),
+      tr("명세 가져오기·동기화"),
       () => open("spec"),
     ],
   ];
@@ -982,45 +985,45 @@ function overview(col) {
   const docs = el(
     "div",
     { class: "documentation" },
-    el("h2", { text: "▧  문서" }),
+    el("h2", { text: tr("▧  문서") }),
     el("p", {
       text:
         col.description ||
-        "팀이 매일 쓰는 요청 옆에 API 설명을 함께 적어 두세요.",
+        tr("팀이 매일 쓰는 요청 옆에 API 설명을 함께 적어 두세요."),
     }),
-    el("h3", { text: "시작하기" }),
+    el("h3", { text: tr("시작하기") }),
     el(
       "ul",
       {},
       [
-        "OpenAPI 명세를 파일이나 URL로 가져오거나 요청을 직접 만듭니다.",
-        "환경변수에 baseUrl과 인증 값을 넣습니다.",
-        "URL, 헤더, 인증, 본문에서 {{변수}}로 씁니다.",
+        tr("OpenAPI 명세를 파일이나 URL로 가져오거나 요청을 직접 만듭니다."),
+        tr("환경변수에 baseUrl과 인증 값을 넣습니다."),
+        tr("URL, 헤더, 인증, 본문에서 {{변수}}로 씁니다."),
       ].map((text) => el("li", { text })),
     ),
-    el("h3", { text: "인증과 실행 순서" }),
+    el("h3", { text: tr("인증과 실행 순서") }),
     el(
       "ul",
       {},
       [
-        "컬렉션이나 폴더에 인증을 설정하면 요청이 그대로 따릅니다.",
-        "요청의 Vars 탭에서 응답 값을 변수로 꺼냅니다.",
-        "Ride에서 로그인 다음에 보호된 요청이 실행되도록 순서를 정합니다.",
+        tr("컬렉션이나 폴더에 인증을 설정하면 요청이 그대로 따릅니다."),
+        tr("요청의 Vars 탭에서 응답 값을 변수로 꺼냅니다."),
+        tr("Ride에서 로그인 다음에 보호된 요청이 실행되도록 순서를 정합니다."),
       ].map((text) => el("li", { text })),
     ),
-    el("h3", { text: "함께 쓰기" }),
+    el("h3", { text: tr("함께 쓰기") }),
     el("p", {
-      text: "OpenAPI를 다시 동기화해도 직접 고친 요청 값은 남습니다. 변경은 컬렉션을 내보내거나 Git 화면에서 커밋해 공유합니다.",
+      text: tr("OpenAPI를 다시 동기화해도 직접 고친 요청 값은 남습니다. 변경은 컬렉션을 내보내거나 Git 화면에서 커밋해 공유합니다."),
     }),
     button(
-      "문서 편집",
+      tr("문서 편집"),
       () => {
         let value = col.description || "";
         modal(
-          "컬렉션 문서",
+          tr("컬렉션 문서"),
           textarea(value, (v) => (value = v), {
             class: "collection-description",
-            "aria-label": "컬렉션 문서",
+            "aria-label": tr("컬렉션 문서"),
           }),
           () => {
             col.description = value;
@@ -1053,14 +1056,14 @@ function authEditor(target, col, inherit = true) {
   };
   const wrap = el("div");
   const options = [
-    ...(inherit ? [["inherit", "상위 설정 따르기"]] : []),
-    ["none", "인증 없음"],
+    ...(inherit ? [["inherit", tr("상위 설정 따르기")]] : []),
+    ["none", tr("인증 없음")],
     ["bearer", "Bearer Token"],
     ["basic", "Basic Auth"],
   ];
   wrap.append(
     field(
-      "인증 방식",
+      tr("인증 방식"),
       select(
         value.type,
         options,
@@ -1093,7 +1096,7 @@ function authEditor(target, col, inherit = true) {
     wrap.append(
       el("p", {
         class: "muted",
-        text: "가장 가까운 폴더나 컬렉션의 인증을 사용합니다.",
+        text: tr("가장 가까운 폴더나 컬렉션의 인증을 사용합니다."),
       }),
     );
   if (value.type === "bearer")
@@ -1115,7 +1118,7 @@ function folderView(col, path) {
   root.append(
     tabs(
       [
-        ["overview", "개요"],
+        ["overview", tr("개요")],
         ["headers", "Headers"],
         ["vars", "Vars"],
         ["auth", "Auth"],
@@ -1135,13 +1138,13 @@ function folderView(col, path) {
     root.append(
       el("p", {
         class: "muted",
-        text: "여기서 설정한 헤더, 변수, 인증은 이 폴더의 요청과 하위 폴더에 적용됩니다.",
+        text: tr("여기서 설정한 헤더, 변수, 인증은 이 폴더의 요청과 하위 폴더에 적용됩니다."),
       }),
-      button("새 요청", () => newRequest(path)),
-      button("이름 변경", () =>
-        askName("폴더 이름 변경", path, (name) => {
+      button(tr("새 요청"), () => newRequest(path)),
+      button(tr("이름 변경"), () =>
+        askName(tr("폴더 이름 변경"), path, (name) => {
           if (col.folders.some((x) => x !== f && x.path === name))
-            throw Error("같은 이름의 폴더가 있습니다.");
+            throw Error(tr("같은 이름의 폴더가 있습니다."));
           for (const x of col.folders)
             if (x.path === path || x.path.startsWith(path + "/"))
               x.path = name + x.path.slice(path.length);
@@ -1159,7 +1162,7 @@ function folderView(col, path) {
           open("folder", name, col);
         }),
       ),
-      button("삭제", () => deleteFolder(col, path), { class: "danger" }),
+      button(tr("삭제"), () => deleteFolder(col, path), { class: "danger" }),
     );
   return root;
 }
@@ -1189,12 +1192,12 @@ function realtimeState(col, r) {
 
 function realtimeStatusLabel(session) {
   return {
-    idle: "대기",
-    connecting: "연결 중",
-    open: "연결됨",
-    reconnecting: "재연결 중",
-    error: "오류",
-    closed: "종료",
+    idle: tr("대기"),
+    connecting: tr("연결 중"),
+    open: tr("연결됨"),
+    reconnecting: tr("재연결 중"),
+    error: tr("오류"),
+    closed: tr("종료"),
   }[session.status] || session.status;
 }
 
@@ -1213,14 +1216,14 @@ function realtimeEventElement(event, kind) {
       "div",
       { class: "realtime-request-event-meta" },
       el("time", {
-        text: new Date(event.at || Date.now()).toLocaleTimeString(),
+        text: new Date(event.at || Date.now()).toLocaleTimeString(locale()),
       }),
       el("span", { class: "realtime-direction", text: direction }),
       el("span", { class: "realtime-event-type", text: label }),
       event.bytes
         ? el("span", {
             class: "realtime-event-bytes",
-            text: Number(event.bytes).toLocaleString() + " B",
+            text: Number(event.bytes).toLocaleString(locale()) + " B",
           })
         : null,
     ),
@@ -1236,21 +1239,21 @@ function realtimeEventElement(event, kind) {
       body = "[binary · base64]\n" + body;
     }
   } else if (event.type === "error") {
-    body = event.message || "연결 오류";
+    body = event.message || tr("연결 오류");
   } else if (event.type === "open") {
     body = event.status
       ? "HTTP " + event.status
       : event.protocol
         ? "protocol " + event.protocol
-        : "연결됨";
+        : tr("연결됨");
   } else if (event.type === "reconnecting") {
-    body = (event.retry || 3000) + "ms 후 다시 연결";
+    body = tr`${event.retry || 3000}ms 후 다시 연결`;
   } else if (event.type === "closed") {
     // The error row above already says why.
     body = event.clean === false
-      ? "연결 종료"
-      : { "stream ended": "서버가 스트림을 끝냈습니다.", "client close": "연결을 끊었습니다." }[event.reason] ||
-        event.reason || "연결 종료";
+      ? tr("연결 종료")
+      : { "stream ended": tr("서버가 스트림을 끝냈습니다."), "client close": tr("연결을 끊었습니다.") }[event.reason] ||
+        event.reason || tr("연결 종료");
   }
   if (body) item.append(el("pre", { text: body }));
   return item;
@@ -1272,7 +1275,7 @@ function refreshRealtimeDom(key, event = null) {
   const countNode = root.querySelector("[data-role='realtime-count']");
   const list = root.querySelector("[data-role='realtime-log']");
   if (stateNode) {
-    stateNode.textContent = t(realtimeStatusLabel(session));
+    stateNode.textContent = realtimeStatusLabel(session);
     stateNode.className =
       "realtime-request-state " +
       (session.connected
@@ -1284,14 +1287,14 @@ function refreshRealtimeDom(key, event = null) {
             : "idle");
   }
   if (connectButton)
-    connectButton.textContent = t(session.id ? "연결 끊기" : "연결");
+    connectButton.textContent = session.id ? tr("연결 끊기") : tr("연결");
   if (sendButton) sendButton.disabled = !session.connected;
   if (countNode) {
     const count = session.events.filter((item) =>
       ["message", "sent"].includes(item.type),
     ).length;
     countNode.textContent =
-      count.toLocaleString() +
+      count.toLocaleString(locale()) +
       (session.kind === "sse" ? " events" : " messages");
   }
   if (event && list && !session.paused) {
@@ -1357,7 +1360,7 @@ async function toggleRealtimeConnection(col, r) {
     session.status = "connecting";
     realtimeById.set(result.id, session.key);
     refreshRealtimeDom(session.key);
-    status(r.name + " 연결을 시작했습니다.");
+    status(tr`${r.name} 연결을 시작했습니다.`);
   } catch (error) {
     const event = {
       type: "error",
@@ -1374,7 +1377,7 @@ async function toggleRealtimeConnection(col, r) {
 async function sendRealtimeMessage(col, r) {
   const session = realtimeState(col, r);
   if (!session.id || !session.connected)
-    throw Error("WebSocket 연결이 열려 있지 않습니다.");
+    throw Error(tr("WebSocket 연결이 열려 있지 않습니다."));
   await api["realtime-send"](session.id, session.message);
   session.message = "";
   const composer = realtimeRoot(session.key)?.querySelector(
@@ -1397,13 +1400,13 @@ function realtimeRequestView(col, r) {
     () => saveRequest({ cid: col.id, kind: "request", id: r.id }),
     {
       class: "request-save",
-      title: "요청 저장 · ⌘S",
-      "aria-label": "현재 요청 저장",
+      title: tr("요청 저장 · ⌘S"),
+      "aria-label": tr("현재 요청 저장"),
     },
   );
   saveButton.append(
     el("span", { "data-lucide": "save" }),
-    el("span", { text: "저장" }),
+    el("span", { text: tr("저장") }),
   );
   root.append(
     el(
@@ -1418,8 +1421,8 @@ function realtimeRequestView(col, r) {
         saveButton,
         button("⋯", () => requestMenu(col, r), {
           class: "request-menu",
-          title: "요청 메뉴",
-          "aria-label": "요청 메뉴",
+          title: tr("요청 메뉴"),
+          "aria-label": tr("요청 메뉴"),
         }),
       ),
     ),
@@ -1451,12 +1454,12 @@ function realtimeRequestView(col, r) {
         text: realtimeStatusLabel(session),
       }),
       button(
-        session.id ? "연결 끊기" : "연결",
+        session.id ? tr("연결 끊기") : tr("연결"),
         () => action(() => toggleRealtimeConnection(col, r)),
         {
           class: "realtime-connect-button",
           "data-role": "realtime-connect",
-          title: "연결 전환 · ⌘Enter",
+          title: tr("연결 전환 · ⌘Enter"),
         },
       ),
     ),
@@ -1496,7 +1499,7 @@ function realtimeRequestView(col, r) {
       kv(r, "headers", col),
       el("p", {
         class: "hint",
-        text: "컬렉션·폴더 헤더와 인증 설정을 상속한 뒤 SSE 연결에 적용합니다.",
+        text: tr("컬렉션·폴더 헤더와 인증 설정을 상속한 뒤 SSE 연결에 적용합니다."),
       }),
     );
   }
@@ -1506,7 +1509,7 @@ function realtimeRequestView(col, r) {
       kv(r, "vars", col),
       el("p", {
         class: "hint",
-        text: "환경변수와 함께 URL·쿼리·헤더·인증 값의 {{variables}}를 해석합니다.",
+        text: tr("환경변수와 함께 URL·쿼리·헤더·인증 값의 {{variables}}를 해석합니다."),
       }),
     );
   }
@@ -1534,7 +1537,7 @@ function realtimeRequestView(col, r) {
       ),
       el("p", {
         class: "hint",
-        text: "현재 WebSocket transport는 사용자 정의 handshake 헤더를 지원하지 않습니다. 인증이 필요하면 쿼리 파라미터나 subprotocol을 사용하세요.",
+        text: tr("현재 WebSocket transport는 사용자 정의 handshake 헤더를 지원하지 않습니다. 인증이 필요하면 쿼리 파라미터나 subprotocol을 사용하세요."),
       }),
     );
   }
@@ -1558,14 +1561,14 @@ function realtimeRequestView(col, r) {
             mark(col);
           },
         }),
-        " 자동 재연결",
+        " " + tr("자동 재연결"),
       ),
       el("p", {
         class: "hint",
         text:
           r.type === "sse"
-            ? "서버가 retry 값을 보내면 해당 재연결 간격을 우선합니다."
-            : "비정상 종료 시 저장된 연결 설정으로 다시 연결합니다.",
+            ? tr("서버가 retry 값을 보내면 해당 재연결 간격을 우선합니다.")
+            : tr("비정상 종료 시 저장된 연결 설정으로 다시 연결합니다."),
       }),
     );
   }
@@ -1578,8 +1581,8 @@ function realtimeRequestView(col, r) {
           mark(col);
         },
         {
-          "aria-label": "요청 문서",
-          placeholder: "이 실시간 요청의 용도와 이벤트 계약을 기록하세요…",
+          "aria-label": tr("요청 문서"),
+          placeholder: tr("이 실시간 요청의 용도와 이벤트 계약을 기록하세요…"),
         },
       ),
     );
@@ -1609,11 +1612,11 @@ function realtimeRequestView(col, r) {
         text:
           session.events
             .filter((event) => ["message", "sent"].includes(event.type))
-            .length.toLocaleString() +
+            .length.toLocaleString(locale()) +
           (r.type === "sse" ? " events" : " messages"),
       }),
       button(
-        session.paused ? "이어보기" : "일시정지",
+        session.paused ? tr("이어보기") : tr("일시정지"),
         () => {
           session.paused = !session.paused;
           render();
@@ -1621,7 +1624,7 @@ function realtimeRequestView(col, r) {
         { class: "text-button" },
       ),
       button(
-        "비우기",
+        tr("비우기"),
         () => {
           session.events = [];
           render();
@@ -1645,7 +1648,7 @@ function realtimeRequestView(col, r) {
           {
             rows: 4,
             "data-role": "realtime-message",
-            "aria-label": "WebSocket 메시지",
+            "aria-label": tr("WebSocket 메시지"),
             placeholder: '{ "type": "subscribe" }',
             onKeydown: (event) => {
               if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
@@ -1656,13 +1659,13 @@ function realtimeRequestView(col, r) {
           },
         ),
         button(
-          "보내기",
+          tr("보내기"),
           () => action(() => sendRealtimeMessage(col, r)),
           {
             class: "primary",
             disabled: !session.connected,
             "data-role": "realtime-send",
-            title: "메시지 보내기 · ⌘Enter",
+            title: tr("메시지 보내기 · ⌘Enter"),
           },
         ),
       ),
@@ -1677,7 +1680,7 @@ function realtimeRequestView(col, r) {
 
 async function quickMockRequest(col,requestDraft) {
   const target=col.requests.find(item=>item.id===requestDraft.id);
-  if(!target)throw Error("Mock 대상 요청을 찾을 수 없습니다.");
+  if(!target)throw Error(tr("Mock 대상 요청을 찾을 수 없습니다."));
   // Keep the API operation and Mock route in sync if the user has an
   // unsaved method or URL edit. Save the request, not unrelated tabs.
   if(drafts.changed(col.id,target)){
@@ -1691,12 +1694,13 @@ async function quickMockRequest(col,requestDraft) {
   if(running?.enabled && running.collectionId===col.id){
     try {
       await api["mock-update"](mockServerConfig(state,col));
-    }catch(error){note=" · 실행 서버 반영 실패: "+error.message;}
+    }catch(error){note=tr` · 실행 서버 반영 실패: ${error.message}`;}
   }
   focusMockEndpoint(col.id,method,path);
   open("mock",null,col);
-  status((created?"Mock 규칙을 만들었습니다.":"Mock 규칙을 열었습니다.")+
-    " 변경사항을 저장하세요."+note);
+  status((created
+    ? tr("Mock 규칙을 만들었습니다. 변경사항을 저장하세요.")
+    : tr("Mock 규칙을 열었습니다. 변경사항을 저장하세요."))+note);
 }
 
 function sendButton(col, r) {
@@ -1714,15 +1718,15 @@ function sendButton(col, r) {
       id: "sendRequest",
       disabled: busy && !mine,
       title: mine
-        ? "요청 취소"
+        ? tr("요청 취소")
         : busy
-          ? (sending ? "다른 요청이 끝난 뒤 보낼 수 있습니다." : "Ride가 끝난 뒤 보낼 수 있습니다.")
-          : "요청 보내기 · ⌘Enter",
+          ? (sending ? tr("다른 요청이 끝난 뒤 보낼 수 있습니다.") : tr("Ride가 끝난 뒤 보낼 수 있습니다."))
+          : tr("요청 보내기 · ⌘Enter"),
     },
   );
 }
 function requestView(col, r) {
-  if (!r) return el("p", { text: "삭제된 요청입니다." });
+  if (!r) return el("p", { text: tr("삭제된 요청입니다.") });
   r = drafts.get(col.id, r);
   requestHistory.ensure(col.id, r.id, r);
   if ((r.type || "http") !== "http") return realtimeRequestView(col, r);
@@ -1737,33 +1741,33 @@ function requestView(col, r) {
       el("strong", { text: r.name }),
       openApiBadge(r),
       r.removed
-        ? el("span", { class: "pill", text: "명세에서 삭제됨" })
+        ? el("span", { class: "pill", text: tr("명세에서 삭제됨") })
         : null,
       el(
         "div",
         { class: "request-heading-actions" },
         button("Mocking",()=>action(()=>quickMockRequest(col,r)),{
           class:"request-mock-button",
-          title:"이 엔드포인트의 Mock 규칙을 만들거나 편집",
-          "aria-label":"현재 엔드포인트 Mocking",
+          title:tr("이 엔드포인트의 Mock 규칙을 만들거나 편집"),
+          "aria-label":tr("현재 엔드포인트 Mocking"),
         }),
         (() => {
           const saveButton = button("", () =>
             saveRequest({ cid: col.id, kind: "request", id: r.id }), {
             class: "request-save",
-            title: "요청 저장 · ⌘S",
-            "aria-label": "현재 요청 저장",
+            title: tr("요청 저장 · ⌘S"),
+            "aria-label": tr("현재 요청 저장"),
           });
           saveButton.append(
             el("span", { "data-lucide": "save" }),
-            el("span", { text: "저장" }),
+            el("span", { text: tr("저장") }),
           );
           return saveButton;
         })(),
         button("⋯", () => requestMenu(col, r), {
           class: "request-menu",
-          title: "요청 메뉴",
-          "aria-label": "요청 메뉴",
+          title: tr("요청 메뉴"),
+          "aria-label": tr("요청 메뉴"),
         }),
       ),
     ),
@@ -1783,7 +1787,7 @@ function requestView(col, r) {
         mark(col);
       },
       {
-        id: "requestUrl", placeholder: "URL을 입력하거나 cURL을 붙여넣으세요",
+        id: "requestUrl", placeholder: tr("URL을 입력하거나 cURL을 붙여넣으세요"),
         onPaste: (event) => {
           const text = event.clipboardData?.getData("text/plain") || "";
           if (!isCurl(text)) return;
@@ -1795,7 +1799,7 @@ function requestView(col, r) {
             responses.delete(id);
             mark(col);
             render();
-            status("cURL을 가져왔습니다. 요청 설정을 확인하고 Send를 누르세요.");
+            status(tr("cURL을 가져왔습니다. 요청 설정을 확인하고 Send를 누르세요."));
           });
         },
       },
@@ -1834,7 +1838,7 @@ function requestView(col, r) {
       content.append(
         el("p", {
           class: "hint",
-          text: "컬렉션과 폴더의 헤더도 함께 보냅니다. 이름이 같으면 요청의 헤더를 씁니다.",
+          text: tr("컬렉션과 폴더의 헤더도 함께 보냅니다. 이름이 같으면 요청의 헤더를 씁니다."),
         }),
       );
     if (schema) content.append(schema);
@@ -1848,7 +1852,7 @@ function requestView(col, r) {
         select(
           r.bodyType || "json",
           // multipart-body.js appends and manages the Multipart option itself.
-          BODY_TYPES.filter(([value]) => value !== "multipart"),
+          bodyTypes().filter(([value]) => value !== "multipart"),
           (v) => {
             r.bodyType = v;
             mark(col);
@@ -1858,13 +1862,13 @@ function requestView(col, r) {
         r.bodyType === "form-urlencoded"
           ? null
           : button(
-              "JSON 정리",
+              tr("JSON 정리"),
               () =>
                 action(() => {
                   try {
                     r.body = formatJson(r.body);
                   } catch (e) {
-                    throw Error("JSON 문법 오류가 있어 정리하지 못했습니다. " + e.message);
+                    throw Error(tr`JSON 문법 오류가 있어 정리하지 못했습니다. ${e.message}`);
                   }
                   mark(col);
                   render();
@@ -1877,7 +1881,7 @@ function requestView(col, r) {
       content.append(
         el("p", {
           class: "hint form-urlencoded-hint",
-          text: "application/x-www-form-urlencoded · 값은 그대로 입력하세요. 보낼 때 URL 인코딩하고, Content-Type 헤더를 직접 넣지 않았다면 자동으로 붙여요.",
+          text: tr("application/x-www-form-urlencoded · 값은 그대로 입력하세요. 보낼 때 URL 인코딩하고, Content-Type 헤더를 직접 넣지 않았다면 자동으로 붙여요."),
         }),
         kv(r, "form", col),
       );
@@ -1897,12 +1901,12 @@ function requestView(col, r) {
   if (current === "auth") content.append(authEditor(r, col));
   if (current === "vars") {
     content.append(
-      el("h3", { text: "요청 변수" }),
+      el("h3", { text: tr("요청 변수") }),
       kv(r, "vars", col),
-      el("h3", { text: "응답에서 변수로 꺼내기" }),
+      el("h3", { text: tr("응답에서 변수로 꺼내기") }),
       el("p", {
         class: "hint",
-        text: "응답 JSON의 값을 변수에 담아 다음 요청에서 씁니다. 예: token ← data.accessToken",
+        text: tr("응답 JSON의 값을 변수에 담아 다음 요청에서 씁니다. 예: token ← data.accessToken"),
       }),
     );
     const rows = Object.entries(r.extract || {}).map(([key, value]) => ({
@@ -1914,8 +1918,8 @@ function requestView(col, r) {
       table(
         rows,
         [
-          { key: "key", label: "변수 이름" },
-          { key: "value", label: "응답 JSON 경로" },
+          { key: "key", label: tr("변수 이름") },
+          { key: "value", label: tr("응답 JSON 경로") },
         ],
         (rows) => {
           r.extract = Object.fromEntries(
@@ -1938,8 +1942,8 @@ function requestView(col, r) {
           mark(col);
         },
         {
-          "aria-label": "요청 문서",
-          placeholder: "이 요청의 용도와 주의할 점을 적어 두세요…",
+          "aria-label": tr("요청 문서"),
+          placeholder: tr("이 요청의 용도와 주의할 점을 적어 두세요…"),
         },
       ),
     );
@@ -1950,7 +1954,7 @@ function requestView(col, r) {
       class: "split-resizer",
       role: "separator",
       tabIndex: 0,
-      "aria-label": "요청과 응답 크기 조절",
+      "aria-label": tr("요청과 응답 크기 조절"),
     });
   split.append(divider, responsePane);
   divider.onpointerdown = (e) => {
@@ -1981,17 +1985,17 @@ function requestMenu(col, r) {
     el(
       "div",
       { class: "actions" },
-      button("이름 변경", () =>
-        askName("요청 이름 변경", r.name, (name) => {
+      button(tr("이름 변경"), () =>
+        askName(tr("요청 이름 변경"), r.name, (name) => {
           r.name = name;
           mark(col);
           render();
         }),
       ),
-      button("복제", () => {
+      button(tr("복제"), () => {
         const copy = structuredClone(r);
         copy.id = crypto.randomUUID();
-        copy.name = t(copy.name + " 복사본");
+        copy.name = copyName(copy.name, col.requests);
         copy.manual = true;
         delete copy.baseline;
         col.requests.push(copy);
@@ -1999,28 +2003,28 @@ function requestMenu(col, r) {
         $("dialog").close();
         open("request", copy.id, col);
       }),
-      button("폴더로 이동", () => {
+      button(tr("폴더로 이동"), () => {
         let value = r.group || "";
         modal(
-          "요청 이동",
+          tr("요청 이동"),
           field(
-            "폴더 경로 (비우면 컬렉션 맨 위)",
-            input(value, (v) => (value = v), { placeholder: "예: 회원/로그인" }),
+            tr("폴더 경로 (비우면 컬렉션 맨 위)"),
+            input(value, (v) => (value = v), { placeholder: tr("예: 회원/로그인") }),
           ),
           () => {
             r.group = value.trim();
             mark(col);
             render();
           },
-          "이동",
+          tr("이동"),
         );
       }),
       button(
-        "삭제",
+        tr("삭제"),
         () => {
           modal(
-            "요청 삭제",
-            el("p", { text: r.name + " 요청을 컬렉션에서 삭제할까요?" }),
+            tr("요청 삭제"),
+            el("p", { text: tr`${r.name} 요청을 컬렉션에서 삭제할까요?` }),
             () => {
               const realtime = realtimeSessions.get(realtimeKey(col, r));
               if (realtime?.id)
@@ -2036,23 +2040,23 @@ function requestMenu(col, r) {
               mark(col);
               open("overview", null, col);
             },
-            "삭제",
+            tr("삭제"),
           );
         },
         { class: "danger" },
       ),
     ),
     () => true,
-    "닫기",
+    tr("닫기"),
   );
 }
 function logExecution(id, level, message) {
   const entries = executionLogs.get(id) || [];
-  entries.push({at:new Date().toLocaleTimeString(), level, message});
+  entries.push({at:new Date().toLocaleTimeString(locale()), level, message});
   executionLogs.set(id, entries.slice(-100));
 }
 // Formatting and laying out a big body once per response, not once per click.
-const bodyViews = new WeakMap();
+let bodyViews = new WeakMap();
 function bodyView(res) {
   let view = bodyViews.get(res);
   if (view) return view;
@@ -2060,7 +2064,7 @@ function bodyView(res) {
   if (binary) {
     view = el("div", {
       class: "empty-response",
-      text: `글자로 볼 수 없는 응답입니다. ${binary} · ${(res.bytes || 0).toLocaleString()} B`,
+      text: tr`글자로 볼 수 없는 응답입니다. ${binary} · ${(res.bytes || 0).toLocaleString(locale())} B`,
     });
   } else {
     let text = res.body;
@@ -2081,13 +2085,13 @@ function bodyView(res) {
   return view;
 }
 function responseMetrics(res, waiting) {
-  if (waiting) return ["pending", "보내는 중…"];
+  if (waiting) return ["pending", tr("보내는 중…")];
   if (!res) return ["", ""];
-  if (res.cancelled) return ["pending", `취소됨 · ${res.elapsed} ms`];
-  if (!res.status) return ["error", `실패 · ${res.elapsed} ms`];
+  if (res.cancelled) return ["pending", tr`취소됨 · ${res.elapsed} ms`];
+  if (!res.status) return ["error", tr`실패 · ${res.elapsed} ms`];
   return [
     res.status >= 400 ? "error" : "",
-    `${res.status} · ${res.elapsed || 0} ms · ${(res.bytes || 0).toLocaleString()} B`,
+    `${res.status} · ${res.elapsed || 0} ms · ${(res.bytes || 0).toLocaleString(locale())} B`,
   ];
 }
 function responseView(col, r) {
@@ -2112,16 +2116,16 @@ function responseView(col, r) {
         render();
       },
       {
-        title: state.layout === "vertical" ? "응답을 오른쪽에 보기" : "응답을 아래에 보기",
-        "aria-label": state.layout === "vertical" ? "응답을 오른쪽에 보기" : "응답을 아래에 보기",
+        title: state.layout === "vertical" ? tr("응답을 오른쪽에 보기") : tr("응답을 아래에 보기"),
+        "aria-label": state.layout === "vertical" ? tr("응답을 오른쪽에 보기") : tr("응답을 아래에 보기"),
       },
     ),
-    button("복사", () =>
+    button(tr("복사"), () =>
       action(async () => {
         await api.copy(res.body);
-        status("응답 본문을 복사했습니다.");
+        status(tr("응답 본문을 복사했습니다."));
       }), {
-      title: "응답 본문 복사",
+      title: tr("응답 본문 복사"),
       disabled: !res?.body || !!binaryType(res.headers, res.body),
     }),
   );
@@ -2136,8 +2140,8 @@ function responseView(col, r) {
           ...(r.openapi || Object.keys(r.responses || {}).length
             ? [["schema", "Schema"]]
             : []),
-          ["history", "기록"],
-          ["console", "콘솔"],
+          ["history", tr("기록")],
+          ["console", tr("콘솔")],
         ],
         tab,
         showTab,
@@ -2147,11 +2151,11 @@ function responseView(col, r) {
   );
   if (tab === "console") {
     const entries = executionLogs.get(id) || [];
-    root.append(button("콘솔 지우기", () => {executionLogs.delete(id); renderResponse(col, r);}, {class:"clear-console", disabled: !entries.length}));
-    if (!entries.length) root.append(el("p",{class:"hint",text:"실행 로그가 없습니다."}));
+    root.append(button(tr("콘솔 지우기"), () => {executionLogs.delete(id); renderResponse(col, r);}, {class:"clear-console", disabled: !entries.length}));
+    if (!entries.length) root.append(el("p",{class:"hint",text:tr("실행 로그가 없습니다.")}));
     const log = el("div", { class: "execution-logs" }, entries.map(entry => el("div", {
       class:"execution-log " + entry.level,
-      text:entry.at + "  " + entry.level.toUpperCase() + "  " + t(entry.message)
+      text:entry.at + "  " + entry.level.toUpperCase() + "  " + entry.message
     })));
     root.append(log);
     queueMicrotask(() => (log.scrollTop = log.scrollHeight)); // The latest run is last.
@@ -2163,7 +2167,7 @@ function responseView(col, r) {
       ...entries.map((h) =>
         el("div", {
           class: "history-entry",
-          text: `${h.at}  ${h.method}  ${h.status || t(h.cancelled ? "취소됨" : "실패")}  ${h.elapsed} ms`,
+          text: `${h.at}  ${h.method}  ${h.status || (h.cancelled ? tr("취소됨") : tr("실패"))}  ${h.elapsed} ms`,
         }),
       ),
     );
@@ -2171,7 +2175,7 @@ function responseView(col, r) {
       root.append(
         el("div", {
           class: "empty-response",
-          text: "앱을 켠 뒤 보낸 요청이 없습니다.",
+          text: tr("앱을 켠 뒤 보낸 요청이 없습니다."),
         }),
       );
     return root;
@@ -2184,7 +2188,7 @@ function responseView(col, r) {
     root.append(
       el("div", {
         class: "empty-response",
-        text: waiting ? "응답을 기다리는 중입니다…" : "요청을 보내면 응답이 여기에 표시됩니다　⌘ ↵",
+        text: waiting ? tr("응답을 기다리는 중입니다…") : tr("요청을 보내면 응답이 여기에 표시됩니다　⌘ ↵"),
       }),
     );
     return root;
@@ -2192,9 +2196,9 @@ function responseView(col, r) {
   if (res.error) {
     root.append(
       el("div", { class: "response-failure" + (res.cancelled ? " cancelled" : ""), role: "alert" },
-        el("strong", { text: res.cancelled ? "요청을 취소했습니다" : "응답을 받지 못했습니다" }),
+        el("strong", { text: res.cancelled ? tr("요청을 취소했습니다") : tr("응답을 받지 못했습니다") }),
         res.cancelled ? null : el("p", { text: res.error }),
-        res.cancelled ? null : button("콘솔 보기", () => showTab("console"), { class: "text-button" }),
+        res.cancelled ? null : button(tr("콘솔 보기"), () => showTab("console"), { class: "text-button" }),
       ),
     );
     return root;
@@ -2202,8 +2206,8 @@ function responseView(col, r) {
   if (res.scriptError)
     root.append(
       el("div", { class: "response-notice", role: "alert" },
-        el("span", { text: "응답은 받았지만 Interceptor에서 오류가 났습니다. " + res.scriptError }),
-        button("콘솔 보기", () => showTab("console"), { class: "text-button" }),
+        el("span", { text: tr`응답은 받았지만 Interceptor에서 오류가 났습니다. ${res.scriptError}` }),
+        button(tr("콘솔 보기"), () => showTab("console"), { class: "text-button" }),
       ),
     );
   root.append(
@@ -2223,7 +2227,7 @@ async function sendRequest(
   if (!fromRunner) r = drafts.get(col.id, r);
   if ((r.type || "http") !== "http") {
     if (fromRunner)
-      throw Error("실시간 요청은 Ride에서 실행할 수 없습니다.");
+      throw Error(tr("실시간 요청은 Ride에서 실행할 수 없습니다."));
     return toggleRealtimeConnection(col, r);
   }
   if (busy && !fromRunner) return;
@@ -2234,8 +2238,8 @@ async function sendRequest(
     sending = { id: col.id + r.id, cancelled: false };
     renderResponse(col, r);
   }
-  logExecution(col.id + r.id, "info", r.method + " 요청 시작 · 환경 " + environment.name);
-  status(r.name + " 보내는 중…");
+  logExecution(col.id + r.id, "info", tr`${r.method} 요청 시작 · 환경 ${environment.name}`);
+  status(tr`${r.name} 보내는 중…`);
   let result;
   try {
     const ready = structuredClone(r);
@@ -2258,21 +2262,21 @@ async function sendRequest(
     logExecution(col.id + r.id, "info", "HTTP " + result.status + " · " + result.elapsed + " ms");
 
     status(
-      `${r.name}: ${result.status}${result.variables.length ? " · 변수 저장: " + result.variables.join(", ") : ""}`,
+      `${r.name}: ${result.status}${result.variables.length ? tr` · 변수 저장: ${result.variables.join(", ")}` : ""}`,
     );
   } catch (e) {
     const cancelled = fromRunner ? rideManualStop : sending.cancelled;
     const elapsed = Math.round(performance.now() - startedAt);
     result = { status: 0, body: "", error: e.message, headers: {}, elapsed, cancelled };
     logExecution(col.id + r.id, cancelled ? "info" : "error", e.message);
-    if (cancelled) status(r.name + " 요청을 취소했습니다.");
-    else if (fromRunner) status(r.name + " 요청 실패: " + e.message);
-    else showError(r.name + " 요청 실패: " + e.message);
+    if (cancelled) status(tr`${r.name} 요청을 취소했습니다.`);
+    else if (fromRunner) status(tr`${r.name} 요청 실패: ${e.message}`);
+    else showError(tr`${r.name} 요청 실패: ${e.message}`);
   }
   responses.set(col.id + r.id, result);
   history.unshift({
     id: col.id + r.id,
-    at: new Date().toLocaleTimeString(),
+    at: new Date().toLocaleTimeString(locale()),
     method: r.method,
     status: result.status,
     elapsed: result.elapsed,
@@ -2294,8 +2298,8 @@ function scriptsView(col) {
   const interceptors = col.interceptors ||= {enabled:false,before:"",after:""};
   const root=el("div",{class:"view-inner","data-view":"scripts"});
   root.append(el("h2",{text:"Collection Interceptors"}),
-    el("p",{class:"muted",text:"이 컬렉션의 단일 요청과 컬렉션 실행에만 적용합니다. Before Request는 전송 직전, After Response는 응답 수신 뒤 실행합니다."}),
-    el("label",{},el("input",{type:"checkbox",checked:interceptors.enabled,onChange:e=>{interceptors.enabled=e.target.checked;mark(col);}})," 활성화"),
+    el("p",{class:"muted",text:tr("이 컬렉션의 단일 요청과 컬렉션 실행에만 적용합니다. Before Request는 전송 직전, After Response는 응답 수신 뒤 실행합니다.")}),
+    el("label",{},el("input",{type:"checkbox",checked:interceptors.enabled,onChange:e=>{interceptors.enabled=e.target.checked;mark(col);}})," " + tr("활성화")),
     field("Before Request · req, ctx",textarea(interceptors.before,v=>{interceptors.before=v;mark(col);},{"aria-label":"Before Request Interceptor",placeholder:'req.headers.set("Authorization", "Bearer " + ctx.vars.get("accessToken"));'})),
     field("After Response · req, res, ctx",textarea(interceptors.after,v=>{interceptors.after=v;mark(col);},{"aria-label":"After Response Interceptor",placeholder:'if (res.status === 200) ctx.vars.set("accessToken", res.json().accessToken);'})),
     el("pre",{class:"code-block",text:`req.method / req.url / req.body
@@ -2303,9 +2307,9 @@ req.headers.get / set / delete
 res.status / res.headers.get / res.text() / res.json()
 ctx.env.get("KEY")
 ctx.vars.get / set / delete
-ctx.log("실행 로그")`}),
-    button("저장",()=>save(),{class:"primary"}),
-    el("p",{class:"hint",text:"Interceptor 로그는 요청의 콘솔에서 확인합니다. 파일·셸·직접 네트워크 API는 제공하지 않습니다."}));
+ctx.log("${tr("실행 로그")}")`}),
+    button(tr("저장"),()=>save(),{class:"primary"}),
+    el("p",{class:"hint",text:tr("Interceptor 로그는 요청의 콘솔에서 확인합니다. 파일·셸·직접 네트워크 API는 제공하지 않습니다.")}));
   return root;
 }
 // Keep an active Mock Proxy aligned with the selected collection environment.
@@ -2314,30 +2318,30 @@ async function syncRunningMockEnvironment(col){
     const runtime=await api["mock-state"]();
     if(runtime.enabled && runtime.collectionId===col.id)
       await api["mock-update"](mockServerConfig(state,col));
-  }catch(error){status("Mock Upstream 갱신 실패: "+error.message);}
+  }catch(error){status(tr`Mock Upstream 갱신 실패: ${error.message}`);}
 }
 async function importEnv(col, target) {
   const values = await api["import-env"]();
   if (!values) return;
   const names = Object.keys(values);
-  if (!names.length) throw Error("파일에서 가져올 값을 찾지 못했습니다.");
+  if (!names.length) throw Error(tr("파일에서 가져올 값을 찾지 못했습니다."));
   const replaced = names.filter((name) => target.values[name] && target.values[name] !== values[name]);
   const apply = () => {
     Object.assign(target.values, values);
     mark(col);
     render();
     void syncRunningMockEnvironment(col);
-    status(`${target.name} 환경에 값 ${names.length}개를 가져왔습니다.`);
+    status(tr`${target.name} 환경에 값 ${names.length}개를 가져왔습니다.`);
   };
   if (!replaced.length) return apply();
   modal(
-    ".env 값 가져오기",
+    tr(".env 값 가져오기"),
     el("div", {},
-      el("p", { text: `${target.name} 환경에 이미 있는 값 ${replaced.length}개가 파일의 값으로 바뀝니다.` }),
+      el("p", { text: tr`${target.name} 환경에 이미 있는 값 ${replaced.length}개가 파일의 값으로 바뀝니다.` }),
       el("p", { class: "hint", text: replaced.join(", ") }),
     ),
     apply,
-    "바꾸기",
+    tr("바꾸기"),
   );
 }
 function environments(col) {
@@ -2347,11 +2351,11 @@ function environments(col) {
     el(
       "div",
       { class: "page-heading" },
-      el("h2", { text: "환경변수" }),
+      el("h2", { text: tr("환경변수") }),
       el(
         "div",
         { class: "actions" },
-        button(".env 파일 연결", () => action(async () => {
+        button(tr(".env 파일 연결"), () => action(async () => {
           const file=await api["env-connect"](); if(!file) return;
           let linked=col.environments.find(e=>e.file?.path===file.path);
           if(!linked) {
@@ -2359,15 +2363,15 @@ function environments(col) {
             col.environments.push(linked);
           }
           selectEnvironment(col, linked.id); mark(col); render(); void syncRunningMockEnvironment(col);
-        }),{id:"connectEnvFile",title:"파일과 이어진 새 환경을 만듭니다. 파일을 고치고 저장할 수 있습니다."}),
-        button(".env 값 가져오기", () => action(() => importEnv(col, current)), {
+        }),{id:"connectEnvFile",title:tr("파일과 이어진 새 환경을 만듭니다. 파일을 고치고 저장할 수 있습니다.")}),
+        button(tr(".env 값 가져오기"), () => action(() => importEnv(col, current)), {
           disabled: !!current.file,
           title: current.file
-            ? "파일과 연결된 환경입니다. 아래에서 파일 내용을 고치세요."
-            : `파일의 값을 ${current.name} 환경에 한 번 복사합니다. 파일과 이어지지는 않습니다.`,
+            ? tr("파일과 연결된 환경입니다. 아래에서 파일 내용을 고치세요.")
+            : tr`파일의 값을 ${current.name} 환경에 한 번 복사합니다. 파일과 이어지지는 않습니다.`,
         }),
-        button("+ 새 환경", () =>
-          askName("새 환경", "", (name) => {
+        button(tr("+ 새 환경"), () =>
+          askName(tr("새 환경"), "", (name) => {
             const e = { id: crypto.randomUUID(), name, values: {} };
             col.environments.push(e);
             selectEnvironment(col, e.id);
@@ -2382,7 +2386,7 @@ function environments(col) {
   const list = el(
       "div",
       { class: "env-list" },
-      el("h3", { text: "환경" }),
+      el("h3", { text: tr("환경") }),
       col.environments.map((e) =>
         button(
           e.name,
@@ -2404,17 +2408,17 @@ function environments(col) {
       el(
         "div",
         { class: "actions" },
-        button("이름 변경", () =>
-          askName("환경 이름 변경", current.name, (name) => {
+        button(tr("이름 변경"), () =>
+          askName(tr("환경 이름 변경"), current.name, (name) => {
             current.name = name;
             mark(col);
             render();
           }),
         ),
-        button("복제", () => {
+        button(tr("복제"), () => {
           const copy = structuredClone(current);
           copy.id = crypto.randomUUID();
-          copy.name = t(copy.name + " 복사본");
+          copy.name = copyName(copy.name, col.environments);
           delete copy.file;
           col.environments.push(copy);
           selectEnvironment(col, copy.id);
@@ -2423,11 +2427,11 @@ function environments(col) {
           void syncRunningMockEnvironment(col);
         }),
         button(
-          "삭제",
+          tr("삭제"),
           () => {
             modal(
-              "환경 삭제",
-              el("p", { text: current.name + " 환경과 그 안의 값을 삭제할까요?" }),
+              tr("환경 삭제"),
+              el("p", { text: tr`${current.name} 환경과 그 안의 값을 삭제할까요?` }),
               () => {
                 col.environments = col.environments.filter(
                   (e) => e !== current,
@@ -2435,13 +2439,13 @@ function environments(col) {
                 mark(col);
                 render();
               },
-              "삭제",
+              tr("삭제"),
             );
           },
           {
             class: "danger",
             disabled: col.environments.length === 1,
-            title: col.environments.length === 1 ? "환경은 하나 이상 있어야 합니다." : "",
+            title: col.environments.length === 1 ? tr("환경은 하나 이상 있어야 합니다.") : "",
           },
         ),
       ),
@@ -2449,20 +2453,20 @@ function environments(col) {
   );
   if(current.file) {
     details.append(el("p",{class:"muted",text:current.file.path}),
-      textarea(current.file.text,text=>{current.file.text=text;mark(col);},{"aria-label":"환경 파일 내용"}),
+      textarea(current.file.text,text=>{current.file.text=text;mark(col);},{"aria-label":tr("환경 파일 내용")}),
       el("div",{class:"actions"},
-        button("편집 내용 적용",()=>action(async()=>{
+        button(tr("편집 내용 적용"),()=>action(async()=>{
           current.values=await api["env-parse"](current.file.text); mark(col);render();
-          status("선택 환경에 적용했습니다. 파일 저장은 별도입니다.");
+          status(tr("선택 환경에 적용했습니다. 파일 저장은 별도입니다."));
         })),
-        button("파일 저장",()=>action(async()=>{
+        button(tr("파일 저장"),()=>action(async()=>{
           const file=await api["env-write"](current.file.path,current.file.text,current.file.revision);
           current.file=file;current.values=file.values;mark(col);render();
         })),
-        button("다시 읽기",()=>modal("환경 파일 다시 읽기",
-          el("p",{text:"편집 중인 내용을 파일의 최신 내용으로 바꿉니다."}),
+        button(tr("다시 읽기"),()=>modal(tr("환경 파일 다시 읽기"),
+          el("p",{text:tr("편집 중인 내용을 파일의 최신 내용으로 바꿉니다.")}),
           async()=>{const file=await api["env-read"](current.file.path);current.file=file;current.values=file.values;mark(col);render();},
-          "다시 읽기"))
+          tr("다시 읽기")))
       ));
   }
   let revealed = false;
@@ -2495,10 +2499,10 @@ function environments(col) {
       "div",
       { class: "actions" },
       button(
-        "값 보기",
+        tr("값 보기"),
         (event) => {
           revealed = !revealed;
-          event.target.textContent = t(revealed ? "값 숨기기" : "값 보기");
+          event.target.textContent = revealed ? tr("값 숨기기") : tr("값 보기");
           redraw();
         },
       ),
@@ -2506,12 +2510,12 @@ function environments(col) {
     area,
     el("p", {
       class: "hint",
-      text: "값은 이 컴퓨터에 암호화해 저장합니다. 내보내기와 Git에는 변수 이름만 들어가고 값은 비웁니다. 응답에서 꺼낸 토큰은 앱을 끄면 사라집니다.",
+      text: tr("값은 이 컴퓨터에 암호화해 저장합니다. 내보내기와 Git에는 변수 이름만 들어가고 값은 비웁니다. 응답에서 꺼낸 토큰은 앱을 끄면 사라집니다."),
     }),
-    button("꺼낸 토큰 지우기", () =>
+    button(tr("꺼낸 토큰 지우기"), () =>
       action(async () => {
         await api["clear-tokens"]();
-        status("응답에서 꺼낸 토큰을 지웠습니다.");
+        status(tr("응답에서 꺼낸 토큰을 지웠습니다."));
       }),
     ),
   );
@@ -2527,8 +2531,8 @@ function specView(col) {
     el(
       "div",
       { class: "page-heading" },
-      el("h2", { text: "OpenAPI 명세" }),
-      button("OpenAPI 파일 가져오기", () =>
+      el("h2", { text: tr("OpenAPI 명세") }),
+      button(tr("OpenAPI 파일 가져오기"), () =>
         action(async () => {
           const imported = await api["import-spec"]();
           if (!imported) return;
@@ -2541,10 +2545,10 @@ function specView(col) {
   root.append(
     el("p", {
       class: "muted",
-      text: "OpenAPI 3.x 파일 또는 URL을 연결하고 변경을 검토합니다.",
+      text: tr("OpenAPI 3.x 파일 또는 URL을 연결하고 변경을 검토합니다."),
     }),
     field(
-      "명세 URL",
+      tr("명세 URL"),
       input(
         col.source,
         (v) => {
@@ -2558,43 +2562,43 @@ function specView(col) {
     ),
     auth.element,
     button(
-      "↻ 명세 동기화",
+      tr("↻ 명세 동기화"),
       () =>
         action(async () => {
-          if (!col.source) throw Error("명세 URL을 입력하세요.");
-          status("명세를 불러오는 중…");
+          if (!col.source) throw Error(tr("명세 URL을 입력하세요."));
+          status(tr("명세를 불러오는 중…"));
           const result = await api["sync-spec"](col.source, col.requests, auth.value());
           beginSyncReview(col, result);
         }),
       { class: "primary" },
     ),
-    el("h2", { text: "마지막 동기화" }),
+    el("h2", { text: tr("마지막 동기화") }),
     el("p", {
       class: "muted",
-      text: col.lastSync || "아직 동기화한 명세가 없습니다.",
+      text: showSyncSummary(col.lastSync) || tr("아직 동기화한 명세가 없습니다."),
     }),
 
   );
-  if(col.syncUndo) root.append(button("직전 명세 반영 복원", () => modal(
-    "직전 명세 반영 복원", el("p",{text:"요청과 실행 목록을 직전 반영 전 상태로 되돌립니다. 반영 이후의 요청 수정도 되돌아갑니다."}),
+  if(col.syncUndo) root.append(button(tr("직전 명세 반영 복원"), () => modal(
+    tr("직전 명세 반영 복원"), el("p",{text:tr("요청과 실행 목록을 직전 반영 전 상태로 되돌립니다. 반영 이후의 요청 수정도 되돌아갑니다.")}),
     async () => {
-      if(col.requests.some(r=>drafts.changed(col.id,r))) throw Error("요청 편집을 먼저 저장하거나 버려주세요.");
+      if(col.requests.some(r=>drafts.changed(col.id,r))) throw Error(tr("요청 편집을 먼저 저장하거나 버려주세요."));
       const restored=structuredClone(col);Object.assign(restored,col.syncUndo);delete restored.syncUndo;
       await saveCollectionTransaction(col,restored);
       col.requests.forEach(r=>drafts.discard(col.id,r.id));syncReviews.delete(col.id);render();
-      status("직전 명세 반영을 복원했습니다.");
-    }, "복원"), {id:"undoSync"}));
+      status(tr("직전 명세 반영을 복원했습니다."));
+    }, tr("복원")), {id:"undoSync"}));
   if(col.sourceFile) root.append(el("div",{class:"actions"},
     el("span",{class:"muted",text:col.sourceFile}),
-    button("연결한 명세 파일 다시 읽기",()=>action(async()=>{
+    button(tr("연결한 명세 파일 다시 읽기"),()=>action(async()=>{
       const result=await api["sync-spec-file"](col.sourceFile);
       beginSyncReview(col,{...result,generated:result.requests});
     }),{id:"reloadSpecFile"}),
-    button("파일 연결 해제",()=>{delete col.sourceFile;mark(col);render();})));
+    button(tr("파일 연결 해제"),()=>{delete col.sourceFile;mark(col);render();})));
   const pending = syncReviews.get(col.id);
   if (pending) root.append(reviewView(pending.review, (selected, choices) => action(async () => {
     if (col.requests.some(r => selected.includes(r.id) && drafts.changed(col.id,r)))
-      throw Error("선택한 요청에 저장하지 않은 편집이 있습니다. 먼저 저장하거나 버린 후 다시 검토하세요.");
+      throw Error(tr("선택한 요청에 저장하지 않은 편집이 있습니다. 먼저 저장하거나 버린 후 다시 검토하세요."));
     const requests = applyReview(col.requests, pending.review, selected, choices);
     await applySync(col, {...pending.result,requests,counts:{
       added:pending.review.changes.filter(c=>selected.includes(c.id)&&c.type==="added").length,
@@ -2607,7 +2611,7 @@ function specView(col) {
 function beginSyncReview(col, result) {
   syncReviews.set(col.id,{result,review:preview(col.requests,result.generated)});
   render();
-  status("변경 검토 후 반영할 엔드포인트를 선택하세요.");
+  status(tr("변경 검토 후 반영할 엔드포인트를 선택하세요."));
 }
 async function saveCollectionTransaction(col,next) {
   const snapshot=structuredClone(state);
@@ -2645,10 +2649,10 @@ async function applySync(col, result, selected) {
     next.runPlan=next.runPlan.filter(item=>next.requests.some(r=>r.id===item.id));
   const n=result.counts;
   const changesApplied = hasSyncChanges(col, next);
-  next.lastSync=new Date().toLocaleString()+" · "+n.added+" 추가 · "+n.updated+" 수정 · "+n.removed+" 삭제";
+  next.lastSync=syncSummary(new Date(),n);
   await saveCollectionTransaction(col,next);
   selected.forEach(id=>drafts.discard(col.id,id));
-  syncReviews.delete(col.id);render();status(col.lastSync);
+  syncReviews.delete(col.id);render();status(showSyncSummary(col.lastSync));
   const offerCommit = () => {
     const repository = gitInfo.get(col.id);
     if (!changesApplied || !repository?.root || !state.collections.includes(col)) return;
@@ -2662,18 +2666,20 @@ async function applySync(col, result, selected) {
   // A new collection starts with a placeholder address nobody typed.
   if ((!currentBaseUrl || currentBaseUrl === DEFAULT_BASE_URL) && result.baseUrl && result.baseUrl !== currentBaseUrl) {
     let proposed = result.baseUrl;
-    modal("baseUrl 등록", el("div", {},
-      el("p", {text:target.name + (currentBaseUrl ? " 환경의 baseUrl이 기본값(" + currentBaseUrl + ")입니다. 명세의 서버 주소로 바꿀까요?" : " 환경에 baseUrl이 없습니다. 명세의 서버 주소를 등록할까요?")}),
+    modal(tr("baseUrl 등록"), el("div", {},
+      el("p", {text:currentBaseUrl
+        ? tr`${target.name} 환경의 baseUrl이 기본값(${currentBaseUrl})입니다. 명세의 서버 주소로 바꿀까요?`
+        : tr`${target.name} 환경에 baseUrl이 없습니다. 명세의 서버 주소를 등록할까요?`}),
       field("baseUrl", input(proposed, value => proposed = value, {id:"suggestedBaseUrl"})),
-      el("p", {class:"hint",text:"취소하면 명세 변경만 유지하고 환경변수는 등록하지 않습니다."})
+      el("p", {class:"hint",text:tr("취소하면 명세 변경만 유지하고 환경변수는 등록하지 않습니다.")})
     ), () => {
       let parsed;
-      try { parsed = new URL(proposed); } catch { throw Error("절대 URL을 입력하세요."); }
-      if (!["http:", "https:"].includes(parsed.protocol)) throw Error("HTTP/HTTPS 주소를 입력하세요.");
+      try { parsed = new URL(proposed); } catch { throw Error(tr("절대 URL을 입력하세요.")); }
+      if (!["http:", "https:"].includes(parsed.protocol)) throw Error(tr("HTTP/HTTPS 주소를 입력하세요."));
       target.values.baseUrl = proposed;
       mark(col); render();
-      status(target.name + " 환경에 baseUrl을 등록했습니다. 저장 버튼으로 보관하세요.");
-    }, "등록");
+      status(tr`${target.name} 환경에 baseUrl을 등록했습니다. 저장 버튼으로 보관하세요.`);
+    }, tr("등록"));
     // The baseUrl dialog must finish (confirm OR cancel) before offering Git.
     $("dialog").addEventListener("close", () => action(offerCommit), { once: true });
   } else {
@@ -2687,8 +2693,8 @@ function endpointPicker(col, ride, insertAt = ride.steps.length) {
     query = value;
     draw();
   }, {
-    placeholder: "엔드포인트 이름·메서드·URL 검색",
-    "aria-label": "엔드포인트 검색",
+    placeholder: tr("엔드포인트 이름·메서드·URL 검색"),
+    "aria-label": tr("엔드포인트 검색"),
     onKeydown: (event) => {
       if (event.key !== "Enter" || !visible.length) return;
       event.preventDefault();
@@ -2702,7 +2708,7 @@ function endpointPicker(col, ride, insertAt = ride.steps.length) {
     render();
     draw();
     search.focus();
-    status(ride.name + ": " + request.name + " 삽입");
+    status(tr`${ride.name}: ${request.name} 삽입`);
   }
 
   function draw() {
@@ -2730,29 +2736,29 @@ function endpointPicker(col, ride, insertAt = ride.steps.length) {
             text: (request.group ? request.group + " / " : "") + request.name,
           }),
           el("small", { text: request.url }),
-          el("span", { class: "insert-hint", text: "삽입" }),
+          el("span", { class: "insert-hint", text: tr("삽입") }),
         ),
       ),
     );
     if (!visible.length)
-      list.append(el("p", { class: "muted", text: "일치하는 HTTP 엔드포인트가 없습니다." }));
+      list.append(el("p", { class: "muted", text: tr("일치하는 HTTP 엔드포인트가 없습니다.") }));
   }
 
   draw();
   modal(
-    "엔드포인트 삽입",
+    tr("엔드포인트 삽입"),
     el(
       "div",
       { class: "ride-insert-palette" },
       search,
       el("p", {
         class: "hint",
-        text: "클릭하거나 Enter로 현재 위치에 삽입합니다. 같은 엔드포인트도 여러 번 넣을 수 있습니다.",
+        text: tr("클릭하거나 Enter로 현재 위치에 삽입합니다. 같은 엔드포인트도 여러 번 넣을 수 있습니다."),
       }),
       list,
     ),
     () => true,
-    "닫기",
+    tr("닫기"),
   );
 }
 
@@ -2769,7 +2775,7 @@ function runnerView(col) {
   const list = rides(col);
   const ride = activeRide(col);
   const plan = ride.steps;
-  const scenarioOptions=[["","현재 Mock 서버 설정 유지"],...(col.mock?.scenarios||[]).map(x=>[x.id,x.name])];
+  const scenarioOptions=[["",tr("현재 Mock 서버 설정 유지")],...(col.mock?.scenarios||[]).map(x=>[x.id,x.name])];
   const summary = rideSummaries.get(rideSummaryKey(col, ride));
 
   root.append(
@@ -2778,7 +2784,7 @@ function runnerView(col) {
       { class: "page-heading" },
       el("h2", { text: "Ride" }),
       button(
-        busy ? "중지" : "Ride 실행",
+        busy ? tr("중지") : tr("Ride 실행"),
         () =>
           busy
             ? action(() => {
@@ -2792,7 +2798,7 @@ function runnerView(col) {
     ),
     el("p", {
       class: "muted",
-      text: "코스는 저장된 HTTP 요청의 실행 순서입니다. Ride는 선택한 코스를 실제로 실행합니다.",
+      text: tr("코스는 저장된 HTTP 요청의 실행 순서입니다. Ride는 선택한 코스를 실제로 실행합니다."),
     }),
     el(
       "div",
@@ -2805,12 +2811,12 @@ function runnerView(col) {
           mark(col);
           render();
         },
-        { id: "rideSelect", disabled: busy, "aria-label": "코스 선택" },
+        { id: "rideSelect", disabled: busy, "aria-label": tr("코스 선택") },
       ),
       button(
-        "+ 새 코스",
+        tr("+ 새 코스"),
         () =>
-          askName("새 코스", "", (name) => {
+          askName(tr("새 코스"), "", (name) => {
             createRide(col, name);
             mark(col);
             render();
@@ -2818,9 +2824,9 @@ function runnerView(col) {
         { disabled: busy, id: "newRide" },
       ),
       button(
-        "이름 변경",
+        tr("이름 변경"),
         () =>
-          askName("코스 이름 변경", ride.name, (name) => {
+          askName(tr("코스 이름 변경"), ride.name, (name) => {
             renameRide(col, ride.id, name);
             mark(col);
             render();
@@ -2828,17 +2834,17 @@ function runnerView(col) {
         { disabled: busy },
       ),
       button(
-        "삭제",
+        tr("삭제"),
         () =>
           modal(
-            "코스 삭제",
-            el("p", { text: ride.name + " 코스를 삭제할까요?" }),
+            tr("코스 삭제"),
+            el("p", { text: tr`${ride.name} 코스를 삭제할까요?` }),
             () => {
               removeRide(col, ride.id);
               mark(col);
               render();
             },
-            "삭제",
+            tr("삭제"),
           ),
         { disabled: busy, class: "danger" },
       ),
@@ -2849,14 +2855,14 @@ function runnerView(col) {
     el("label",{class:"mock-ride-toggle"},
       el("input",{type:"checkbox",checked:ride.useMockProxy===true,disabled:busy,
         onChange:event=>{ride.useMockProxy=event.target.checked;mark(col,{history:false});}}),
-      " Mock Proxy를 통해 Ride 실행"
+      " " + tr("Mock Proxy를 통해 Ride 실행")
     ),
-    el("p",{class:"hint",text:"활성 Mock Proxy로 요청을 전달합니다. 저장된 요청 URL은 변경하지 않습니다. 절대 URL은 Upstream과 일치해야 합니다."}),
-    field("이 코스의 Mock 시나리오", select(ride.mockScenarioId||"",scenarioOptions,value=>{
+    el("p",{class:"hint",text:tr("활성 Mock Proxy로 요청을 전달합니다. 저장된 요청 URL은 변경하지 않습니다. 절대 URL은 Upstream과 일치해야 합니다.")}),
+    field(tr("이 코스의 Mock 시나리오"), select(ride.mockScenarioId||"",scenarioOptions,value=>{
       ride.mockScenarioId=value;
       mark(col,{history:false});
-    },{disabled:busy,"aria-label":"코스 Mock 시나리오"})),
-    el("p",{class:"hint",text:"시나리오를 선택한 코스는 자동으로 Mock Proxy를 경유합니다. 서버 실행이 필요하며 Ride 종료 후 이전 시나리오로 복원합니다."})
+    },{disabled:busy,"aria-label":tr("코스 Mock 시나리오")})),
+    el("p",{class:"hint",text:tr("시나리오를 선택한 코스는 자동으로 Mock Proxy를 경유합니다. 서버 실행이 필요하며 Ride 종료 후 이전 시나리오로 복원합니다.")})
   );
 
   if (summary) {
@@ -2890,7 +2896,7 @@ function runnerView(col) {
       "div",
       { class: "actions" },
       button(
-        "+ 엔드포인트 삽입",
+        tr("+ 엔드포인트 삽입"),
         () => endpointPicker(col, ride, plan.length),
         { id: "addEndpoints", disabled: busy },
       ),
@@ -2906,7 +2912,7 @@ function runnerView(col) {
             mark(col);
           },
         }),
-        " 실패 시 중단",
+        " " + tr("실패 시 중단"),
       ),
     ),
   );
@@ -2915,7 +2921,7 @@ function runnerView(col) {
     root.append(
       el("p", {
         class: "hint",
-        text: "엔드포인트를 검색해 삽입하면 이 Ride의 테스트 시퀀스가 됩니다.",
+        text: tr("엔드포인트를 검색해 삽입하면 이 Ride의 테스트 시퀀스가 됩니다."),
       }),
     );
 
@@ -2930,8 +2936,8 @@ function runnerView(col) {
         { class: "run-item ride-step", "data-step": step.id },
         button("＋", () => endpointPicker(col, ride, index), {
           disabled: busy,
-          title: "이 앞에 엔드포인트 삽입",
-          "aria-label": index + 1 + "번 앞에 엔드포인트 삽입",
+          title: tr("이 앞에 엔드포인트 삽입"),
+          "aria-label": tr`${index + 1}번 앞에 엔드포인트 삽입`,
         }),
         el("span", { class: "ride-step-index", text: String(index + 1) }),
         requestBadge(request),
@@ -2942,13 +2948,13 @@ function runnerView(col) {
           moveRideStep(col, ride.id, step.id, -1);
           mark(col);
           render();
-        }, { disabled: busy || index === 0, title: "위로" }),
+        }, { disabled: busy || index === 0, title: tr("위로") }),
         button("↓", () => {
           moveRideStep(col, ride.id, step.id, 1);
           mark(col);
           render();
-        }, { disabled: busy || index === plan.length - 1, title: "아래로" }),
-        button("삭제", () => {
+        }, { disabled: busy || index === plan.length - 1, title: tr("아래로") }),
+        button(tr("삭제"), () => {
           removeRideStep(col, ride.id, step.id);
           mark(col);
           render();
@@ -2956,22 +2962,22 @@ function runnerView(col) {
         el("span", {
           class: "result " + (!result || result.cancelled ? "pending" : runFailed(result) ? "error" : "metrics"),
           text: result?.cancelled
-            ? "취소됨"
+            ? tr("취소됨")
             : result
             ? (runFailed(result) ? "FAIL" : "PASS") +
               " · " +
-              (result.status || "오류") +
+              (result.status || tr("오류")) +
               " · " +
               (result.elapsed || 0) +
               " ms"
-            : "대기",
+            : tr("대기"),
         }),
         result
           ? button(
-              "결과",
+              tr("결과"),
               () =>
                 modal(
-                  request.name + " 실행 결과",
+                  tr`${request.name} 실행 결과`,
                   el(
                     "div",
                     {},
@@ -2979,7 +2985,7 @@ function runnerView(col) {
                     el("pre", { class: "response-body", text: result.body || "" }),
                   ),
                   () => true,
-                  "닫기",
+                  tr("닫기"),
                 ),
             )
           : null,
@@ -3011,14 +3017,14 @@ async function runCollection(col, ride = activeRide(col)) {
     try{
       const server=await api["mock-state"]();
       if(!server.enabled||server.collectionId!==col.id)
-        throw Error("Ride를 실행하려면 같은 컬렉션의 Mock Proxy를 먼저 연결하세요.");
+        throw Error(tr("Ride를 실행하려면 같은 컬렉션의 Mock Proxy를 먼저 연결하세요."));
       const upstream=resolveRideUpstream(mockUpstreamSetting(state,col),runEnvironment.values||{});
       selected=selected.map(step=>({
         ...step,request:routeRideThroughMockProxy(step.request,{url:server.url,upstream})
       }));
       if(ride.mockScenarioId){
         if(!(col.mock?.scenarios||[]).some(s=>s.id===ride.mockScenarioId))
-          throw Error("코스에 연결된 Mock 시나리오가 삭제되었습니다.");
+          throw Error(tr("코스에 연결된 Mock 시나리오가 삭제되었습니다."));
         scenarioLease=await api["mock-scenario-acquire"](ride.mockScenarioId);
       }
     }catch(e){showError(e.message);return;}
@@ -3026,7 +3032,7 @@ async function runCollection(col, ride = activeRide(col)) {
 
   if (!selected.length) {
     if(scenarioLease)await api["mock-scenario-release"](scenarioLease.token).catch(()=>{});
-    status("코스에 실행할 엔드포인트를 삽입하세요.");
+    status(tr("코스에 실행할 엔드포인트를 삽입하세요."));
     return;
   }
 
@@ -3076,7 +3082,7 @@ async function runCollection(col, ride = activeRide(col)) {
   } finally {
     if(scenarioLease){
       try{await api["mock-scenario-release"](scenarioLease.token);}
-      catch(error){status("Mock 시나리오 복원 실패: "+error.message);}
+      catch(error){status(tr`Mock 시나리오 복원 실패: ${error.message}`);}
     }
     busy = false;
     const state =
@@ -3116,11 +3122,11 @@ function gitView(col) {
       { class: "page-heading" },
       el("h2", { text: "Git" }),
       el("div", { class: "actions" },
-        button("새 저장소 만들기", () => createGitRepositoryDialog({
+        button(tr("새 저장소 만들기"), () => createGitRepositoryDialog({
           collectionId: col.id, api, modal, status,
           onCreated(info) { gitInfo.set(col.id, info); render(); },
         }), { id: "gitCreateRepository", class: "primary" }),
-        button("저장소 폴더 열기", () =>
+        button(tr("저장소 폴더 열기"), () =>
           action(async () => {
             const r = await api["git-open"](col.id);
             if (r) {
@@ -3138,39 +3144,39 @@ function gitView(col) {
       class: "muted",
       text:
         info?.root ||
-        "이미 있는 로컬 Git 저장소를 열거나 새로 만들어 이 컬렉션을 팀과 공유합니다.",
+        tr("이미 있는 로컬 Git 저장소를 열거나 새로 만들어 이 컬렉션을 팀과 공유합니다."),
     }),
   );
   if (!info) {
     if (gitErrors.has(col.id))
       root.append(el("p", { class: "error", role: "alert",
-        text: "지난번에 연결한 저장소를 열지 못했습니다. " + gitErrors.get(col.id) }));
+        text: tr`지난번에 연결한 저장소를 열지 못했습니다. ${gitErrors.get(col.id)}` }));
     return root;
   }
-  root.append(el("h3",{text:"최근 컬렉션 커밋"}),
-    ...(info.commits?.length ? info.commits.map(commit => el("p", {text:commit.hash + " · " + commit.message})) : [el("p",{class:"muted",text:"아직 커밋이 없습니다."})]));
+  root.append(el("h3",{text:tr("최근 컬렉션 커밋")}),
+    ...(info.commits?.length ? info.commits.map(commit => el("p", {text:commit.hash + " · " + commit.message})) : [el("p",{class:"muted",text:tr("아직 커밋이 없습니다.")})]));
 
   root.append(
-    el("p", { text: "브랜치: " + info.branch }),
+    el("p", { text: tr`브랜치: ${info.branch}` }),
     el("pre", {
       class: "code-block",
-      text: info.status || "커밋하지 않은 파일 변경이 없습니다.",
+      text: info.status || tr("커밋하지 않은 파일 변경이 없습니다."),
     }),
     el(
       "div",
       { class: "actions" },
-      button("컬렉션을 저장소에 저장", () => {
-        shareDialog(col, "컬렉션을 저장소에 저장", async (options) => {
+      button(tr("컬렉션을 저장소에 저장"), () => {
+        shareDialog(col, tr("컬렉션을 저장소에 저장"), async (options) => {
           gitInfo.set(col.id, await api["git-save"](col, options));
           render();
-          status("컬렉션을 저장소에 저장했습니다. 변경 내용을 확인하고 커밋하세요.");
+          status(tr("컬렉션을 저장소에 저장했습니다. 변경 내용을 확인하고 커밋하세요."));
         });
-      }, { title: "지금 컬렉션을 저장소의 파일에 씁니다. 커밋은 하지 않습니다." }),
-      button("변경 내용 확인 후 커밋", () => action(() => commitDialog(col)), {
+      }, { title: tr("지금 컬렉션을 저장소의 파일에 씁니다. 커밋은 하지 않습니다.") }),
+      button(tr("변경 내용 확인 후 커밋"), () => action(() => commitDialog(col)), {
         id: "gitCommit",
         class: "primary",
       }),
-      button("새로고침", () =>
+      button(tr("새로고침"), () =>
         action(async () => {
           gitInfo.set(col.id, await api["git-status"](col.id));
           render();
@@ -3179,7 +3185,7 @@ function gitView(col) {
     ),
     el("p", {
       class: "hint",
-      text: "open-api.collection.json만 커밋합니다. 스테이징한 다른 파일은 그대로 둡니다. Push와 Pull은 쓰던 Git 도구로 하세요.",
+      text: tr("open-api.collection.json만 커밋합니다. 스테이징한 다른 파일은 그대로 둡니다. Push와 Pull은 쓰던 Git 도구로 하세요."),
     }),
   );
   return root;
@@ -3187,20 +3193,20 @@ function gitView(col) {
 async function commitDialog(col) {
   const diff = await api["git-diff"](col.id);
   if (!diff.trim())
-    throw Error("커밋할 변경이 없습니다. 앱에서 고친 내용은 먼저 '컬렉션을 저장소에 저장'을 누르세요.");
+    throw Error(tr("커밋할 변경이 없습니다. 앱에서 고친 내용은 먼저 '컬렉션을 저장소에 저장'을 누르세요."));
   let message = "Update API collection";
   modal(
-    "변경 내용 확인 후 커밋",
+    tr("변경 내용 확인 후 커밋"),
     el("div", {},
-      el("pre", { class: "code-block", tabIndex: 0, "aria-label": "변경 내용", text: diff }),
-      field("커밋 메시지", input(message, (v) => (message = v), { id: "gitCommitMessage" })),
+      el("pre", { class: "code-block", tabIndex: 0, "aria-label": tr("변경 내용"), text: diff }),
+      field(tr("커밋 메시지"), input(message, (v) => (message = v), { id: "gitCommitMessage" })),
     ),
     async () => {
       gitInfo.set(col.id, await api["git-commit"](col.id, message));
       render();
-      status("컬렉션을 커밋했습니다.");
+      status(tr("컬렉션을 커밋했습니다."));
     },
-    "커밋",
+    tr("커밋"),
   );
 }
 // Linked before the app was closed. Never opens a folder nobody chose.
@@ -3231,7 +3237,7 @@ function applyRequestHistory(direction) {
       ? requestHistory.redo(col.id, saved.id, draft)
       : requestHistory.undo(col.id, saved.id, draft);
   if (!next) {
-    status(direction === "redo" ? "다시 적용할 변경이 없습니다." : "되돌릴 변경이 없습니다.");
+    status(direction === "redo" ? tr("다시 적용할 변경이 없습니다.") : tr("되돌릴 변경이 없습니다."));
     return true;
   }
   for (const name of Object.keys(draft)) delete draft[name];
@@ -3239,7 +3245,7 @@ function applyRequestHistory(direction) {
   mark(col, { history: false });
   refreshDirty(col);
   render();
-  status(direction === "redo" ? "변경을 다시 적용했습니다." : "변경을 되돌렸습니다.");
+  status(direction === "redo" ? tr("변경을 다시 적용했습니다.") : tr("변경을 되돌렸습니다."));
   return true;
 }
 async function persist(only = null) {
@@ -3270,32 +3276,32 @@ async function markSaved() {
 }
 async function saveRequest(tab = active()) {
   if (!tab || tab.kind !== "request") {
-    status("저장할 요청 탭을 선택하세요.");
+    status(tr("저장할 요청 탭을 선택하세요."));
     return;
   }
   const col = state.collections.find((item) => item.id === tab.cid);
   const target = col?.requests.find((item) => item.id === tab.id);
   if (!col || !target) {
-    status("저장할 요청을 찾을 수 없습니다.");
+    status(tr("저장할 요청을 찾을 수 없습니다."));
     return;
   }
   await action(async () => {
     await persist(tab);
     drafts.discard(col.id, target.id);
     render();
-    status(target.name + " 요청을 저장했습니다.");
+    status(tr`${target.name} 요청을 저장했습니다.`);
   });
 }
 async function save() {
   await action(async () => {
     await persist();
     render();
-    status("워크스페이스를 저장했습니다.");
+    status(tr("워크스페이스를 저장했습니다."));
   });
 }
 // Shared files are written from saved requests, so open edits are saved first
 // instead of being left out without a word.
-function shareDialog(col, title, share, label = "저장") {
+function shareDialog(col, title, share, label = tr("저장")) {
   const unsaved = col.requests.filter((r) => drafts.changed(col.id, r)).length;
   const current = drafts.snapshot(state, { cid: col.id }).collections.find((x) => x.id === col.id);
   const notice = shareNotice(current);
@@ -3303,7 +3309,7 @@ function shareDialog(col, title, share, label = "저장") {
     title,
     el("div", {},
       unsaved
-        ? el("p", { text: `저장하지 않은 요청 변경 ${unsaved}개를 먼저 저장한 뒤 공유합니다.` })
+        ? el("p", { text: tr`저장하지 않은 요청 변경 ${unsaved}개를 먼저 저장한 뒤 공유합니다.` })
         : null,
       notice.element,
     ),
@@ -3317,11 +3323,11 @@ function shareDialog(col, title, share, label = "저장") {
 function exportCollection(col) {
   shareDialog(
     col,
-    "컬렉션 내보내기",
+    tr("컬렉션 내보내기"),
     async (options) => {
-      if (await api["save-collection"](col, options)) status("컬렉션을 내보냈습니다.");
+      if (await api["save-collection"](col, options)) status(tr("컬렉션을 내보냈습니다."));
     },
-    "내보내기",
+    tr("내보내기"),
   );
 }
 function addCollection(col, kind = "overview") {
@@ -3330,19 +3336,19 @@ function addCollection(col, kind = "overview") {
   open(kind, null, col);
 }
 function startBlankCollection() {
-  askName("새 컬렉션", "", (name) => addCollection(collection(name)));
+  askName(tr("새 컬렉션"), "", (name) => addCollection(collection(name)));
 }
 function startOpenApiCollection() {
   let source = "";
   const auth = specAuthEditor();
   modal(
-    "OpenAPI로 시작하기",
+    tr("OpenAPI로 시작하기"),
     el(
       "div",
       {},
-      el("p", { class: "muted", text: "OpenAPI 3.x 파일 또는 URL에서 새 컬렉션을 시작합니다." }),
+      el("p", { class: "muted", text: tr("OpenAPI 3.x 파일 또는 URL에서 새 컬렉션을 시작합니다.") }),
       field(
-        "명세 URL",
+        tr("명세 URL"),
         input(source, (value) => {
           if (source.trim() !== value.trim()) auth.reset();
           source = value;
@@ -3354,7 +3360,7 @@ function startOpenApiCollection() {
       el(
         "div",
         { class: "actions" },
-        button("OpenAPI 파일 선택", () =>
+        button(tr("OpenAPI 파일 선택"), () =>
           action(async () => {
             const imported = await api["import-spec"]();
             if (!imported) return;
@@ -3369,8 +3375,8 @@ function startOpenApiCollection() {
     ),
     async () => {
       source = source.trim();
-      if (!source) throw Error("OpenAPI URL을 입력하거나 파일을 선택하세요.");
-      status("OpenAPI 명세를 불러오는 중…");
+      if (!source) throw Error(tr("OpenAPI URL을 입력하거나 파일을 선택하세요."));
+      status(tr("OpenAPI 명세를 불러오는 중…"));
       const result = await api["sync-spec"](source, [], auth.value());
       const col = collection(result.title || "OpenAPI Collection");
       col.source = source;
@@ -3378,20 +3384,20 @@ function startOpenApiCollection() {
       addCollection(col, "spec");
       beginSyncReview(col, result);
     },
-    "URL로 시작",
+    tr("URL로 시작"),
   );
 }
 function newCollectionFlow() {
   modal(
-    "새 컬렉션",
+    tr("새 컬렉션"),
     el(
       "div",
       { class: "actions" },
-      button("빈 컬렉션으로 시작", startBlankCollection),
-      button("OpenAPI로 시작하기", startOpenApiCollection, { class: "primary" }),
+      button(tr("빈 컬렉션으로 시작"), startBlankCollection),
+      button(tr("OpenAPI로 시작하기"), startOpenApiCollection, { class: "primary" }),
     ),
     () => true,
-    "닫기",
+    tr("닫기"),
   );
 }
 $("newCollection").onclick = newCollectionFlow;
@@ -3404,7 +3410,7 @@ $("importCollectionFile").onclick = () =>
       if (state.collections.some((c) => c.id === col.id))
         col.id = crypto.randomUUID();
       addCollection(col);
-      status(`${col.title} 컬렉션을 가져왔습니다. 요청 ${col.requests.length}개.`);
+      status(tr`${col.title} 컬렉션을 가져왔습니다. 요청 ${col.requests.length}개.`);
     }
   });
 $("openCollection").addEventListener("click", () => {
@@ -3462,40 +3468,81 @@ $("environmentSelect").onchange = (e) => {
 };
 $("shortcuts").onclick = () =>
   modal(
-    "키보드 단축키",
+    tr("키보드 단축키"),
     el(
       "div",
       { class: "shortcut-list" },
       ...[
-        "요청 보내기",
+        tr("요청 보내기"),
         "⌘ / Ctrl + Enter",
-        "현재 요청 저장",
+        tr("현재 요청 저장"),
         "⌘ / Ctrl + S",
-        "워크스페이스 저장",
+        tr("워크스페이스 저장"),
         "⇧ + ⌘ / Ctrl + S",
-        "요청 편집 되돌리기",
+        tr("요청 편집 되돌리기"),
         "⌘ / Ctrl + Z",
-        "요청 편집 다시 적용",
+        tr("요청 편집 다시 적용"),
         "⇧ + ⌘ / Ctrl + Z",
-        "새 요청 / 탭",
+        tr("새 요청 / 탭"),
         "⌘ / Ctrl + N / T",
-        "탭 닫기",
+        tr("탭 닫기"),
         "⌘ / Ctrl + W",
-        "닫은 탭 다시 열기",
+        tr("닫은 탭 다시 열기"),
         "⇧ + ⌘ / Ctrl + T",
-        "다음 / 이전 탭",
+        tr("다음 / 이전 탭"),
         "Ctrl + Tab / Ctrl + ⇧ + Tab",
-        "다음 / 이전 탭 (Mac)",
+        tr("다음 / 이전 탭 (Mac)"),
         "⌘ + ⌥ + → / ←",
-        "탭 바로 가기 (9 = 마지막)",
+        tr("탭 바로 가기 (9 = 마지막)"),
         "⌘ / Ctrl + 1–9",
-        "요청 검색",
+        tr("요청 검색"),
         "⌘ / Ctrl + K",
+        ...(api.language ? [tr("설정 열기"), "⌘ / Ctrl + ,"] : []),
       ].map((text) => el("span", { text })),
     ),
     () => true,
-    "닫기",
+    tr("닫기"),
   );
+function showSettings() {
+  const picker = select(languageChoice(), [
+    ["system", tr("시스템 언어 따르기")],
+    // Each language keeps its own name, so people find theirs from any screen.
+    ["ko", "한국어"],
+    ["en", "English"],
+  ], (value) => action(async () => {
+    try {
+      await changeLanguage(value);
+    } finally {
+      picker.value = languageChoice();
+    }
+  }), { id: "languageSelect" });
+  modal(
+    tr("설정"),
+    el("div", {},
+      field(tr("화면 언어"), picker),
+      el("p", { class: "hint", text: tr("바꾸면 바로 적용됩니다. 저장한 컬렉션과 직접 지은 이름은 바뀌지 않습니다.") }),
+    ),
+    () => true,
+    tr("닫기"),
+  );
+}
+$("settingsButton").onclick = showSettings;
+$("settingsButton").hidden = !api.language; // The browser demo has its own language switch.
+window.addEventListener("free-rider:language", () => {
+  bodyViews = new WeakMap();
+  // Review notes are sentences, so write them again in the new language.
+  for (const [id, pending] of syncReviews) {
+    const col = state.collections.find((item) => item.id === id);
+    if (!col) continue;
+    const { selected, choices } = pending.review;
+    pending.review = { ...preview(col.requests, pending.result.generated), choices };
+    pending.review.selected = selected && new Set(
+      pending.review.changes.map((change) => change.id).filter((id) => selected.has(id)));
+  }
+  render();
+  status(tr("화면 언어를 바꿨습니다."));
+  showSettings();
+});
 function handleAppShortcut(shortcut) {
   if ($("dialog").open) return;
   if (shortcut === "save-request") void saveRequest();
@@ -3508,6 +3555,7 @@ function handleAppShortcut(shortcut) {
   else if (shortcut.startsWith("select-tab-"))
     selectTab(numberedTabIndex(state.tabs.length, Number(shortcut.slice(-1))));
   else if (shortcut === "search") $("search").focus();
+  else if (shortcut === "settings" && api.language) showSettings();
   else if (shortcut === "send-request" && active()?.kind === "request")
     sendRequest(
       c(),
@@ -3564,7 +3612,7 @@ resize.onkeydown = (e) => {
 // Network panel is a separate module: pass only the entry ID over this event.
 // Actual response capture and secret scrubbing happen in the Electron main process.
 async function captureNetworkResponse(entryId) {
-  if(!state.collections?.length)throw Error("Mock 규칙을 저장할 컬렉션이 없습니다.");
+  if(!state.collections?.length)throw Error(tr("Mock 규칙을 저장할 컬렉션이 없습니다."));
   const candidate=await api["mock-candidate"](entryId);
   let chosenId=state.collections.some(col=>col.id===candidate.collectionId)
     ? candidate.collectionId : c().id;
@@ -3575,7 +3623,7 @@ async function captureNetworkResponse(entryId) {
   const overwrite=el("label",{class:"mock-capture-overwrite",
     hidden:true},
     el("input",{type:"checkbox",onChange:event=>{overwriteApproved=event.target.checked;}}),
-    el("span",{text:"동일 경로의 기존 Mock 규칙을 덮어쓰겠습니다."})
+    el("span",{text:tr("동일 경로의 기존 Mock 규칙을 덮어쓰겠습니다.")})
   );
   const source=el("p",{class:"muted",text:
     candidate.method+" "+candidate.path+" — HTTP "+candidate.status+
@@ -3584,7 +3632,7 @@ async function captureNetworkResponse(entryId) {
     {rows:12,class:"mock-capture-editor",spellcheck:false});
   function selected(){
     const col=state.collections.find(item=>item.id===chosenId);
-    if(!col)throw Error("대상 컬렉션을 선택하세요.");
+    if(!col)throw Error(tr("대상 컬렉션을 선택하세요."));
     return col;
   }
   function proposed(){
@@ -3592,8 +3640,9 @@ async function captureNetworkResponse(entryId) {
   }
   function refresh(){
     const {rule,overwriting}=proposed();
-    summary.textContent="등록 경로: "+rule.method+" "+rule.path+
-      (overwriting?" · 기존 규칙 존재":" · 신규 규칙");
+    summary.textContent=overwriting
+      ? tr`등록 경로: ${rule.method} ${rule.path} · 기존 규칙 존재`
+      : tr`등록 경로: ${rule.method} ${rule.path} · 신규 규칙`;
     overwrite.hidden=!overwriting;
     overwriteApproved=false;
     overwrite.querySelector("input").checked=false;
@@ -3602,32 +3651,32 @@ async function captureNetworkResponse(entryId) {
   const picker=select(chosenId,state.collections.map(item=>[item.id,item.title]),value=>{
     chosenId=value;
     refresh();
-  },{"aria-label":"목킹할 컬렉션"});
-  const preview=button("DTO 검증",async()=>{
+  },{"aria-label":tr("목킹할 컬렉션")});
+  const preview=button(tr("DTO 검증"),async()=>{
     try{
       const {request,rule}=proposed();
       const result=await api["mock-preview"](request,rule);
-      error.textContent="검증 통과: HTTP "+result.status;
-    }catch(e){error.textContent="검증 실패: "+e.message;}
+      error.textContent=tr`검증 통과: HTTP ${result.status}`;
+    }catch(e){error.textContent=tr`검증 실패: ${e.message}`;}
   });
   const content=el("div",{class:"mock-capture-dialog"},
-    el("p",{text:"Network 응답을 선택한 컬렉션의 Mock 규칙으로 등록합니다. 실제 API 요청이나 기존 응답은 변경하지 않습니다."}),
-    field("대상 컬렉션",picker),
+    el("p",{text:tr("Network 응답을 선택한 컬렉션의 Mock 규칙으로 등록합니다. 실제 API 요청이나 기존 응답은 변경하지 않습니다.")}),
+    field(tr("대상 컬렉션"),picker),
     source,
     summary,
-    field("응답 JSON (저장 전 편집 가능)",responseEditor),
+    field(tr("응답 JSON (저장 전 편집 가능)"),responseEditor),
     el("p",{class:"hint",text:candidate.warning}),
     overwrite,
     preview,
     error
   );
   refresh();
-  modal("이 응답을 Mock 규칙으로",content,async()=>{
+  modal(tr("이 응답을 Mock 규칙으로"),content,async()=>{
     try {
       const col=selected();
       const {request,rule,overwriting}=proposed();
       if(overwriting&&!overwriteApproved) {
-        error.textContent="기존 규칙을 덮어쓰려면 확인란을 선택하세요.";
+        error.textContent=tr("기존 규칙을 덮어쓰려면 확인란을 선택하세요.");
         return false;
       }
       await api["mock-preview"](request,rule);
@@ -3638,16 +3687,16 @@ async function captureNetworkResponse(entryId) {
       if(runtime.enabled&&runtime.collectionId===col.id) {
         try{
           await api["mock-update"](mockServerConfig(state,col));
-        }catch(e){note=" · 실행 중 서버 반영 실패: "+e.message;}
+        }catch(e){note=tr` · 실행 중 서버 반영 실패: ${e.message}`;}
       }
       open("mock",null,col);
-      status("Mock 규칙을 추가했습니다. 워크스페이스 저장을 눌러 보관하세요."+note);
+      status(tr`Mock 규칙을 추가했습니다. 워크스페이스 저장을 눌러 보관하세요.${note}`);
       return true;
     }catch(e) {
-      error.textContent="추가 실패: "+e.message;
+      error.textContent=tr`추가 실패: ${e.message}`;
       return false;
     }
-  },"Mock 규칙 추가");
+  },tr("Mock 규칙 추가"));
 }
 async function manageTrackProxy(){
   const runtime=await api["mock-state"]();
@@ -3663,71 +3712,71 @@ async function manageTrackProxy(){
     collectionId=id;
     upstream=mockUpstreamSetting(state,state.collections.find(col=>col.id===id));
     upstreamInput.value=upstream;
-  },{"aria-label":"Track 프록시 컬렉션"});
+  },{"aria-label":tr("Track 프록시 컬렉션")});
   const content=el("div",{class:"track-proxy-dialog"},
-    el("p",{text:runtime.enabled?"연결 중: "+runtime.url+" · "+(state.collections.find(col=>col.id===runtime.collectionId)?.title||"알 수 없는 컬렉션"):"현재 Mock Proxy가 중지되어 있습니다."}),
-    field("컬렉션",picker),
+    el("p",{text:runtime.enabled?tr`연결 중: ${runtime.url} · ${state.collections.find(col=>col.id===runtime.collectionId)?.title||tr("알 수 없는 컬렉션")}`:tr("현재 Mock Proxy가 중지되어 있습니다.")}),
+    field(tr("컬렉션 선택"),picker),
     field("Local Port",input(port,value=>{
       port=Number(value);
       address.textContent="http://127.0.0.1:"+value;
     },{type:"number",min:1024,max:65535})),
-    field("Upstream URL (기본 {{baseUrl}})",upstreamInput),
-    field("Track 연결 주소",address),
+    field(tr("Upstream URL (기본 {{baseUrl}})"),upstreamInput),
+    field(tr("Track 연결 주소"),address),
     el("div",{class:"actions"},
-      button("주소 복사",()=>action(async()=>{
+      button(tr("주소 복사"),()=>action(async()=>{
         await api.copy("http://127.0.0.1:"+port);
-        feedback.textContent="프록시 주소를 복사했습니다.";
+        feedback.textContent=tr("프록시 주소를 복사했습니다.");
       })),
-      runtime.enabled?button("연결 해제",()=>action(async()=>{
+      runtime.enabled?button(tr("연결 해제"),()=>action(async()=>{
         await api["mock-stop"]();
-        feedback.textContent="Mock Proxy 연결을 해제했습니다.";
+        feedback.textContent=tr("Mock Proxy 연결을 해제했습니다.");
         window.dispatchEvent(new Event("free-rider:track-proxy-updated"));
       }),{class:"danger"}):null
     ),
-    el("p",{class:"hint",text:"연결 후 추적할 앱의 API Base URL을 위 로컬 주소로 설정하세요. Mock 규칙은 응답을 대체하고 나머지는 Upstream으로 전달됩니다. 기록의 인증정보는 제거되므로 Track에서 코스에 추가할 때는 저장된 원본 요청을 사용합니다."}),
+    el("p",{class:"hint",text:tr("연결 후 추적할 앱의 API Base URL을 위 로컬 주소로 설정하세요. Mock 규칙은 응답을 대체하고 나머지는 Upstream으로 전달됩니다. 기록의 인증정보는 제거되므로 Track에서 코스에 추가할 때는 저장된 원본 요청을 사용합니다.")}),
     feedback
   );
-  modal("Track · Mock Proxy 연결",content,async()=>{
+  modal(tr("Track · Mock Proxy 연결"),content,async()=>{
     try{
       const col=state.collections.find(item=>item.id===collectionId);
-      if(!col)throw Error("컬렉션을 선택하세요.");
+      if(!col)throw Error(tr("컬렉션을 선택하세요."));
       const next=await api["mock-start"]({...mockServerConfig(state,col),port,upstream});
       state.mockServer.port=port;
       state.mockServer.upstreams[col.id]=upstream;
       mark(col,{history:false});
       window.dispatchEvent(new Event("free-rider:track-proxy-updated"));
-      status("Track Mock Proxy 연결: "+next.url);
+      status(tr`Track Mock Proxy 연결: ${next.url}`);
       return true;
     }catch(e){feedback.textContent=e.message;return false;}
-  },"연결 / 설정 적용");
+  },tr("연결 / 설정 적용"));
 }
 
 async function addTrackEntryToCourse(entryId){
   const history=await api["network-history"]();
   const entry=history.find(item=>item.id===entryId);
-  if(!entry)throw Error("Track 기록을 찾을 수 없습니다.");
+  if(!entry)throw Error(tr("Track 기록을 찾을 수 없습니다."));
   const col=state.collections.find(item=>item.id===entry.collectionId)||c();
-  if(!col)throw Error("컬렉션을 찾을 수 없습니다.");
+  if(!col)throw Error(tr("컬렉션을 찾을 수 없습니다."));
   const target=new URL(entry.request?.url||"");
   const matched=matchRequest(col,{
     method:entry.request?.method,
     path:target.pathname,
     requestId:entry.requestId
   });
-  if(!matched)throw Error("일치하는 저장된 HTTP 요청이 없습니다. 먼저 컬렉션에 엔드포인트를 추가하세요.");
+  if(!matched)throw Error(tr("일치하는 저장된 HTTP 요청이 없습니다. 먼저 컬렉션에 엔드포인트를 추가하세요."));
   const courses=rides(col);
   let chosen=activeRide(col).id;
-  modal("Track → 코스에 추가",el("div",{},
-    el("p",{text:matched.method+" "+target.pathname+" 요청을 코스에 삽입합니다."}),
-    field("대상 코스",select(chosen,courses.map(course=>[course.id,course.name]),v=>{chosen=v;})),
-    el("p",{class:"hint",text:"Track의 마스킹된 요청을 복제하지 않고 컬렉션의 저장된 요청을 참조합니다."})
+  modal(tr("Track → 코스에 추가"),el("div",{},
+    el("p",{text:tr`${matched.method} ${target.pathname} 요청을 코스에 삽입합니다.`}),
+    field(tr("대상 코스"),select(chosen,courses.map(course=>[course.id,course.name]),v=>{chosen=v;})),
+    el("p",{class:"hint",text:tr("Track의 마스킹된 요청을 복제하지 않고 컬렉션의 저장된 요청을 참조합니다.")})
   ),()=>{
     insertRideStep(col,chosen,matched.id);
     mark(col,{history:false});
     render();
-    status("Track 요청을 코스에 추가했습니다.");
+    status(tr("Track 요청을 코스에 추가했습니다."));
     return true;
-  },"코스에 추가");
+  },tr("코스에 추가"));
 }
 window.addEventListener("free-rider:track-connect-proxy",()=>{
   void action(manageTrackProxy);
@@ -3741,10 +3790,10 @@ window.addEventListener("free-rider:mock-from-network",event=>{
 
 function showLoadError(error) {
   modal(
-    "저장된 작업 공간을 열지 못했습니다",
+    tr("저장된 작업 공간을 열지 못했습니다"),
     el("div", {},
-      el("p", { text: "지금 보이는 것은 빈 기본 화면이고, 저장된 컬렉션은 파일에 그대로 있습니다. 키체인 접근을 거부했다면 허용한 뒤 다시 시도하세요." }),
-      el("p", { class: "hint", text: "이 상태에서 새로 저장하면 원본 파일을 workspace.enc.unreadable-… 이름으로 먼저 복사해 둡니다." }),
+      el("p", { text: tr("지금 보이는 것은 빈 기본 화면이고, 저장된 컬렉션은 파일에 그대로 있습니다. 키체인 접근을 거부했다면 허용한 뒤 다시 시도하세요.") }),
+      el("p", { class: "hint", text: tr("이 상태에서 새로 저장하면 원본 파일을 workspace.enc.unreadable-… 이름으로 먼저 복사해 둡니다.") }),
       el("p", { class: "hint", text: error.message }),
     ),
     async () => {
@@ -3752,7 +3801,7 @@ function showLoadError(error) {
       await loadWorkspace();
       return false; // loadWorkspace may have opened this dialog again.
     },
-    "다시 시도",
+    tr("다시 시도"),
   );
 }
 async function loadWorkspace() {

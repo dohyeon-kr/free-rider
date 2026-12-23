@@ -2,9 +2,12 @@
 const http = require("node:http");
 const fs = require("node:fs/promises");
 const path = require("node:path");
-let server, baseUrl, workspacePath, envPath, specPath, gitPath;
+const folder=require("node:fs").mkdtempSync(path.join(require("node:os").tmpdir(),"free-rider-smoke-"));
+// The checks press Korean labels, whatever the language of the computer.
+require("node:fs").writeFileSync(path.join(folder,"preferences.json"),'{"language":"ko"}');
+const workspacePath=path.join(folder,"workspace.enc");
+let server, baseUrl, envPath, specPath, gitPath;
 async function start() {
-  workspacePath=path.join(await fs.mkdtemp(path.join(require("node:os").tmpdir(),"free-rider-smoke-")),"workspace.enc");
   gitPath=path.join(path.dirname(workspacePath),"repo");
   await fs.mkdir(gitPath);
   require("node:child_process").execFileSync("git",["init","-q",gitPath]);
@@ -332,6 +335,7 @@ async function run(win) {
   await js(`document.querySelector('#gitButton').click();[...document.querySelectorAll('button')].find(b=>b.textContent==='저장소 폴더 열기').click()`);
   await poll(()=>js(`document.querySelector('[data-view=git]').textContent.includes('최근 컬렉션 커밋')`));
   await screenshot("git");
+  await require("./language-smoke.cjs").run({ js, poll, screenshot });
   await require("./git-create-smoke.cjs").run({ js, poll, win, gitPath });
   await require("./spec-auth-smoke.cjs").run({ js, poll, baseUrl, win });
   server.close();
@@ -356,4 +360,4 @@ async function poll(fn) {
   }
   throw Error("UI test timed out");
 }
-module.exports = { chooseFile:options=>options.title==="환경 파일 연결"?envPath:options.filters?.[0]?.name==="OpenAPI"?specPath:options.properties?.includes("openDirectory")?gitPath:null, start, fixture, run, get workspacePath(){return workspacePath;} };
+module.exports = { chooseFile:options=>options.title==="환경 파일 연결"?envPath:options.filters?.[0]?.name==="OpenAPI"?specPath:options.properties?.includes("openDirectory")?gitPath:null, start, fixture, run, workspacePath };

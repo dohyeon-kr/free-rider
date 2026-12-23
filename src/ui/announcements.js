@@ -1,3 +1,5 @@
+import { language, tr } from "../i18n.mjs";
+
 const api = window.client;
 const button = document.getElementById("announcementButton");
 const panel = document.getElementById("announcementPanel");
@@ -31,7 +33,7 @@ function renderUnread() {
 function formatDate(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat("ko-KR", {
+  return new Intl.DateTimeFormat(language() === "en" ? "en-US" : "ko-KR", {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -52,10 +54,10 @@ function renderPanel() {
   const header = document.createElement("div");
   header.className = "announcement-header";
   const title = document.createElement("strong");
-  title.textContent = "공지";
+  title.textContent = tr("공지");
   const all = document.createElement("button");
   all.type = "button";
-  all.textContent = "GitHub에서 전체 보기 ↗";
+  all.textContent = tr("GitHub에서 전체 보기 ↗");
   all.addEventListener("click", () => api["announcement-open"](ANNOUNCEMENTS_PAGE));
   header.append(title, all);
   panel.append(header);
@@ -63,7 +65,7 @@ function renderPanel() {
   const list = document.createElement("div");
   list.className = "announcement-list";
   if (!items.length) {
-    list.append(message("아직 등록된 공지가 없습니다."));
+    list.append(message(tr("아직 등록된 공지가 없습니다.")));
   } else {
     for (const item of items) {
       const entry = document.createElement("button");
@@ -89,22 +91,26 @@ function renderPanel() {
   panel.append(list);
 }
 
+function render() {
+  renderPanel();
+  renderUnread();
+  button.title = items[0]?.title ? tr`최근 공지: ${items[0].title}` : tr("공지");
+}
+
 async function load({ markRead = false, showLoading = false } = {}) {
   if (!button || !panel) return;
   if (showLoading) {
-    panel.replaceChildren(message("공지를 불러오는 중…"));
+    panel.replaceChildren(message(tr("공지를 불러오는 중…")));
   }
   try {
     items = await api["announcement-list"]();
-    renderPanel();
-    renderUnread();
+    render();
     if (markRead) rememberLatest();
-    button.title = items[0]?.title ? `최근 공지: ${items[0].title}` : "공지";
   } catch (error) {
     if (panel.matches(":popover-open")) {
-      panel.replaceChildren(message("공지를 불러오지 못했습니다. 다시 열어 시도하세요."));
+      panel.replaceChildren(message(tr("공지를 불러오지 못했습니다. 다시 열어 시도하세요.")));
     }
-    button.title = error?.message || "공지를 불러오지 못했습니다.";
+    button.title = error?.message || tr("공지를 불러오지 못했습니다.");
   }
 }
 
@@ -112,4 +118,5 @@ panel?.addEventListener("toggle", (event) => {
   if (event.newState === "open") load({ markRead: true, showLoading: !items.length });
 });
 
+window.addEventListener("free-rider:language", () => { if (button && panel) render(); });
 load().catch(() => {});

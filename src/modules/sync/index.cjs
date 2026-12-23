@@ -1,4 +1,5 @@
 const YAML = require("yaml");
+const { tr } = require("../../i18n.mjs");
 const METHODS = [
   "get",
   "post",
@@ -13,7 +14,7 @@ const MULTIPART_MARKER = "__freeRiderMultipart";
 function parseSpec(text) {
   const doc = YAML.parse(text, { maxAliasCount: 50 });
   if (!/^3\./.test(doc?.openapi || "") || !doc.paths)
-    throw Error("OpenAPI 3.x JSON/YAML 명세가 필요합니다.");
+    throw Error(tr("OpenAPI 3.x JSON/YAML 명세가 필요합니다."));
   return doc;
 }
 function resolve(doc, value) {
@@ -22,15 +23,15 @@ function resolve(doc, value) {
     const ref = value.$ref;
     if (!ref.startsWith("#/"))
       throw Error(
-        "외부 $ref는 지원하지 않습니다. 명세를 bundle한 뒤 가져오세요.",
+        tr("외부 $ref는 지원하지 않습니다. 명세를 bundle한 뒤 가져오세요."),
       );
-    if (seen.has(ref)) throw Error("순환 $ref를 해석할 수 없습니다.");
+    if (seen.has(ref)) throw Error(tr("순환 $ref를 해석할 수 없습니다."));
     seen.add(ref);
     value = ref
       .slice(2)
       .split("/")
       .reduce((v, k) => v?.[k.replace(/~1/g, "/").replace(/~0/g, "~")], doc);
-    if (!value) throw Error(`해석할 수 없는 $ref: ${ref}`);
+    if (!value) throw Error(tr`해석할 수 없는 $ref: ${ref}`);
   }
   return value;
 }

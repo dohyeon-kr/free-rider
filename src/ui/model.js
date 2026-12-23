@@ -1,13 +1,15 @@
+import { tr } from "../i18n.mjs";
+
 export const REQUEST_TYPES = Object.freeze(["http", "sse", "websocket"]);
 // [value, label] for the request body type selector. "multipart" is rendered by
 // ui/multipart-body.js; "form-urlencoded" keeps its rows in request.form.
-export const BODY_TYPES = Object.freeze([
+export const bodyTypes = () => [
   ["json", "JSON"],
   ["text", "Text"],
-  ["none", "본문 없음"],
+  ["none", tr("본문 없음")],
   ["multipart", "Multipart / File"],
   ["form-urlencoded", "Form URL Encoded"],
-]);
+];
 
 export const DEFAULT_BASE_URL = "http://localhost:3000";
 
@@ -101,6 +103,15 @@ export function normalize(c) {
     r.websocket.messages ||= [];
   }
   return c;
+}
+
+// A copy keeps the same name in every language: "Login", "Login (2)", "Login (3)".
+export function copyName(name, items) {
+  const base = name.replace(/ \(\d+\)$/, "");
+  const taken = new Set(items.map((item) => item.name));
+  let number = 2;
+  while (taken.has(`${base} (${number})`)) number += 1;
+  return `${base} (${number})`;
 }
 
 export function rowList(value) {
