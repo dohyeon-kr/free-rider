@@ -30,17 +30,17 @@ Runtime Vars carry over to subsequent requests within the same collection and En
 
 ## Link `.env` files
 
-You can create multiple Environments or link `.env` files from the Environment screen.
+You can create multiple Environments or link `.env` files from the `Environment variables` screen.
 
 For a linked file, edit the source text and use `Apply edits` or `Save file`. `Reload` reads the latest content from disk.
 
 If the file changed outside Free Rider, saving is blocked to avoid overwriting external changes. Reload first and review the latest content.
 
-## Global pre/post-processing
+## Collection Interceptors
 
-Enable scripts from `Global pre/post-processing` in the sidebar. They apply to all collections, and the Collection Runner snapshots the current script configuration when a run starts.
+Enable them under `Interceptors` in the collection overview. They apply to that collection only, and a Ride keeps the Interceptors it started with.
 
-### Pre-processing example
+### Before Request example
 
 ```js
 const token = ctx.vars.get('accessToken')
@@ -52,9 +52,9 @@ if (token) {
 req.headers.set('X-Environment', ctx.env.get('ENV'))
 ```
 
-Changes to `req.method`, `req.url`, `req.body`, and `req.headers` in pre-processing are applied to the actual network request.
+Changes to `req.method`, `req.url`, `req.body`, and `req.headers` in Before Request are applied to the actual network request.
 
-### Post-processing example
+### After Response example
 
 ```js
 if (req.url.includes('/login') && res.status === 200) {

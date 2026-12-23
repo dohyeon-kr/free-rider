@@ -4,7 +4,7 @@ When the app is running, Free Rider can expose a local MCP server. A separate MC
 
 ## Turn it on and off
 
-Click the `MCP 꺼짐` (MCP off) button at the bottom of the app to start the server.
+Click the `MCP off` button at the bottom of the app to start the server.
 
 - Default state: off
 - Address: `http://127.0.0.1:48173/mcp`
@@ -65,7 +65,7 @@ Editable fields include the name/group, request type, HTTP method and URL, Param
 
 ## Creating requests from MCP
 
-Omit `requestId` in `set_request` to create a new request. Omitted fields get the same defaults as the app's **새 요청** (New request) (<code v-pre>GET {{baseUrl}}/</code>, JSON body, inherited auth), and the response contains the new request's `id`, which you can pass to `get_request`, `send_request`, or `set_course`. An unknown `requestId` still returns `Request not found` so a typo never creates a stray request.
+Omit `requestId` in `set_request` to create a new request. Omitted fields get the same defaults as the app's **New request** (<code v-pre>GET {{baseUrl}}/</code>, JSON body, inherited auth), and the response contains the new request's `id`, which you can pass to `get_request`, `send_request`, or `set_course`. An unknown `requestId` still returns `Request not found` so a typo never creates a stray request.
 
 ```json
 {
@@ -197,7 +197,7 @@ Then call `apply_openapi_review` with only the endpoint IDs you actually want to
 - A missing Environment `baseUrl` is returned only as `suggestedBaseUrl`; MCP does not silently edit Environment values.
 - A successful apply preserves the previous sync state in `syncUndo` and reloads the app from the saved workspace.
 
-A linked local OpenAPI file takes precedence over the saved **명세 URL** (Specification URL). If a URL requires credentials entered only in the OpenAPI UI, use the app's OpenAPI review screen because MCP does not expose those transient credentials.
+A linked local OpenAPI file takes precedence over the saved **Specification URL**. If a URL requires credentials entered only in the OpenAPI UI, use the app's OpenAPI review screen because MCP does not expose those transient credentials.
 
 ## Read Network-tab history
 
