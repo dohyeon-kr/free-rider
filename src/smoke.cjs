@@ -17,7 +17,7 @@ async function start() {
   await fs.writeFile(specPath,JSON.stringify({openapi:"3.0.3",info:{title:"File fixture",version:"1"},paths:{"/file-test":{get:{summary:"File endpoint",responses:{"200":{description:"OK"}}}}}}));
   server = http.createServer((req, res) => {
     res.setHeader("Content-Type", "application/json");
-    if (require("./spec-auth-smoke.cjs").serve(req, res)) return;
+    if (require("./spec-auth-smoke.cjs").serve(req, res) || require("./request-screen-smoke.cjs").serve(req, res)) return;
     if (req.url === "/spec") return res.end(JSON.stringify({
       openapi:"3.0.3",info:{title:"Fixture",version:"1"},
       servers:[{url:"/api"}],paths:{"/review-test":{get:{summary:"Review fixture",responses:{"200":{description:"OK"}}}}}
@@ -334,6 +334,7 @@ async function run(win) {
   await js(`document.querySelector('#gitButton').click();[...document.querySelectorAll('button')].find(b=>b.textContent==='저장소 폴더 열기').click()`);
   await poll(()=>js(`document.querySelector('[data-view=git]').textContent.includes('최근 컬렉션 커밋')`));
   await screenshot("git");
+  await require("./request-screen-smoke.cjs").run({ js, poll, win, baseUrl });
   await require("./language-smoke.cjs").run({ js, poll, screenshot });
   await require("./git-create-smoke.cjs").run({ js, poll, win, gitPath });
   await require("./spec-auth-smoke.cjs").run({ js, poll, baseUrl, win });
