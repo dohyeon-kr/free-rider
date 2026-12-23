@@ -75,6 +75,7 @@ async function run({ js, poll, win, baseUrl }) {
     await js(`{ const body=document.querySelector('.response-body'); body.scrollTop=body.scrollHeight; }`);
     await poll(() => js(`(()=>{ const body=document.querySelector('.response-body'), last=[...body.querySelectorAll('.line')].at(-1); body.scrollTop=body.scrollHeight; return last?.textContent===']' && last.getBoundingClientRect().bottom<=body.getBoundingClientRect().bottom+1; })()`));
     assert.deepEqual(await js(`(()=>{ const lines=[...document.querySelectorAll('.response-body .line')]; return [0,1,-1].map(at=>getComputedStyle(lines.at(at),'::before').content); })()`), ['"1"', '"2"', `"${LINES + 2}"`]);
+    assert.equal(await js(`(()=>{ const last=[...document.querySelectorAll('.response-body .line')].at(-1), number=getComputedStyle(last,'::before'); return parseFloat(number.height)<=last.offsetHeight+1 && parseFloat(number.width)>20; })()`), true, "a line number is drawn on one line");
   });
   await check("copying keeps empty lines", async () => {
     await send("/spaced");
