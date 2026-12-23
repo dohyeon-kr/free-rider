@@ -208,6 +208,9 @@ async function run({ js, poll, win, screenshot, workspacePath }) {
   assert.equal(made.error, undefined);
   await until(`all('#tree .tree-label').some(node=>node.textContent.includes('Made by an agent'))`);
 
+  const alone = await tool("set_request", { collectionId, name: "Left alone", url: "{{baseUrl}}/alone", body: "{}" });
+  assert.equal(alone.error, undefined);
+
   // Typing at different moments of an agent's save: the typing and what the
   // agent made both stay, on screen and in the file after "Save all".
   await js(`[...document.querySelectorAll('#tree .tree-label')].find(node=>node.textContent.includes('Made by an agent')).click()`);
@@ -230,9 +233,17 @@ async function run({ js, poll, win, screenshot, workspacePath }) {
     await until(`${typed}.includes('${mark}') && (${!!error} || all('#tree .tree-label').some(node=>node.textContent.includes('${name}')))`);
   }
 
+  // Saving everything does not make the agent's work the person's. Typing in it does.
+  assert.equal((await tool("set_request", { collectionId, requestId: alone.id, body: '{"by":"agent"}' })).error, undefined);
+  let waiting = tool("set_request", { collectionId, requestId: made.id, url: "{{baseUrl}}/me" });
+  await until(`$('#mcpApproval')?.open && !$('#mcpAllow').disabled`);
+  await click("#mcpRefuse");
+  assert.match((await waiting).error, /refused/i);
+  await until(`!$('#mcpApproval')`);
+
   // Changing what the person made waits for them. Refusing keeps it.
   const change = (name) => tool("set_request", { collectionId, requestId: "me", name, url: "{{baseUrl}}/me?by=" + name });
-  let waiting = change("first");
+  waiting = change("first");
   await until(`$('#mcpApproval')?.open && !$('#mcpAllow').disabled`);
   await screenshot("mcp-approval");
   // A shortcut must not reach the request behind the question.

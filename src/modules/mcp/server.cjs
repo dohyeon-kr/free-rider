@@ -14,8 +14,10 @@ const { annotate, readsOnly } = require("./annotations.cjs");
 const { createHistoryTools, historyToolDefinitions, maxBodyChars, ruleContent } = require("./history-tools.cjs");
 const { GUIDE, GUIDE_URI, getPrompt, promptList } = require("./prompts.cjs");
 const { longText, short } = require("./approvals.cjs");
+const { createOwn } = require("./own.cjs");
 const { effectsOf, withEffects } = require("./effects.cjs");
-const { REDACTED, createMasker, redactHeaders, redactNetworkEntry, redactScript, redactSettings, redactText, redactUrl, restoreSettings, workspaceSecrets } = require("./redact.cjs");
+const { UNCLEAR } = require("./origins.cjs");
+const { REDACTED, TOO_MUCH_SECRET, createMasker, redactHeaders, redactNetworkEntry, redactScript, redactSettings, redactText, redactUrl, restoreSettings, valuesIn, workspaceSecrets } = require("./redact.cjs");
 const { bodyLimit, redactEvents, sentView } = require("./responses.cjs");
 const { changesOf } = require("../workspace/changes.cjs");
 const { usedVariables } = require("./variables.cjs");
@@ -747,17 +749,20 @@ function createMcpServer(options) {
 
   // One entry per tool call: who called, what was read, and what must stay hidden.
   const calls = new AsyncLocalStorage();
-  // What agents made since the app started. Changing their own work needs no
-  // permission. It counts from when it was really saved.
-  const own = new Set();
-  const created = {
-    add: (kind, id) => (calls.getStore().made ||= new Set()).add(`${kind}:${id}`),
-    has: (kind, id) => own.has(`${kind}:${id}`) || !!calls.getStore()?.made?.has(`${kind}:${id}`),
-  };
+  const created = createOwn(() => calls.getStore());
   // Everything that was secret at any time since the app started stays hidden,
   // also after a key was replaced.
   const secrets = new Map();
   let masker = createMasker([]);
+  // Values an AI tool made up itself. It could guess at a secret that way, and see
+  // from what gets hidden whether it was right (masker.cjs), so they are marked.
+  // A guess can also come back from a server or a Mock rule: `written` keeps what
+  // AI tools sent lately and the collections they saved.
+  const typed = new Set(), written = { sent: [], saved: new Map() };
+  const MOST_SENT = 20, MOST_WRITTEN = 20 * 1024 * 1024;
+  const typedBy = (collections) => {
+    for (const { value } of workspaceSecrets({ collections })) if (!secrets.has(value)) typed.add(value);
+  };
   let line = Promise.resolve();
   let round = 0;
 
@@ -819,14 +824,17 @@ function createMcpServer(options) {
       const old = before.collections.find((item) => item.id === id);
       door.touch(old || { id }, before);
     }
-    for (const { collection, moves } of effects) for (const { after } of moves) if (after) door.remember(collection.id, after);
+    for (const { collection, moves } of effects) for (const { after } of moves) if (after && after !== UNCLEAR) door.remember(collection.id, after);
+    typedBy(state.collections.filter((item) => changes.collections.some(({ id }) => id === item.id)));
     try {
       await saveWorkspace(state, changes);
     } catch (error) {
       if (error.changedMeanwhile) throw Error("The workspace changed in the app in the meantime, so nothing was saved. Read it again and retry.");
       throw error;
     }
-    for (const item of call.made || []) own.add(item);
+    created.saved(before, state, new Set(changes.collections.map(({ id }) => id)));
+    call.made = null;
+    for (const { id, after } of changes.collections) written.saved.set(id, after || "");
     call.undo = activity ? changes : null;
     call.loaded = JSON.stringify(state);
     if (typeof reloadWorkspace === "function") await reloadWorkspace();
@@ -844,10 +852,15 @@ function createMcpServer(options) {
   }
 
   async function refreshMask() {
-    const known = secrets.size;
-    for (const { value, label } of workspaceSecrets(await loadWorkspace(), { captured: capturedValues(), cookies: await cookies() }))
-      if (!secrets.has(value)) secrets.set(value, label);
-    if (secrets.size !== known) masker = createMasker([...secrets].map(([value, label]) => ({ value, label })));
+    const fresh = workspaceSecrets(await loadWorkspace(), { captured: capturedValues(), cookies: await cookies() })
+      .filter(({ value }) => !secrets.has(value));
+    if (fresh.length) {
+      const back = fresh.filter(({ kind, value }) => ["captured", "cookie"].includes(kind) && !typed.has(value)).map(({ value }) => value);
+      if (back.length) for (const value of valuesIn(back, [...written.sent, ...written.saved.values()])) typed.add(value);
+      for (const { value, label } of fresh) if (!secrets.has(value)) secrets.set(value, label);
+      masker = createMasker([...secrets].map(([value, label]) => ({ value, label, typed: typed.has(value) })));
+      masker.isTyped = (value) => typed.has(value);
+    }
     calls.getStore().mask = masker;
   }
 
@@ -885,6 +898,8 @@ function createMcpServer(options) {
     const { mask } = calls.getStore();
     const headers = Object.entries(redactHeaders(mask(sent.headers || {}))).map(([key, value]) => `${key}: ${value}`);
     const body = typeof sent.body === "string" ? sent.body : sent.body ? JSON.stringify(sent.body) : "";
+    written.sent.push([sent.url, JSON.stringify(sent.headers || {}), body].join("\n").slice(0, MOST_WRITTEN));
+    while (written.sent.length > MOST_SENT || (written.sent.length > 1 && written.sent.reduce((sum, { length }) => sum + length, 0) > MOST_WRITTEN)) written.sent.shift();
     return door.agent({
       ...sent, collection, name: request.name || request.url, approve,
       detail: [`${sent.method || ""} ${redactUrl(mask(sent.url))}`.trim(), ...headers, ...(body ? ["", longText(redactText(mask(mask.cut(body, 4000))))] : [])].join("\n"),
@@ -997,7 +1012,7 @@ function createMcpServer(options) {
         next = applyRequestPatch(newRequest(patch.group || "", patch.type), patch);
         collection.requests = Array.isArray(collection.requests) ? collection.requests : [];
         collection.requests.push(next);
-        created.add("request", next.id);
+        created.add("request", collection, next);
         calls.getStore().target = next.name;
       } else {
         const requestId = requiredString(args, "requestId");
@@ -1007,7 +1022,7 @@ function createMcpServer(options) {
         const saved = requestById(collection, requestId);
         next = applyRequestPatch(saved, restoreSettings(requestPatch(args), saved));
         const replaced = replacedFields(saved, next);
-        if (replaced.length && !created.has("request", requestId))
+        if (replaced.length && !created.has("request", collection, saved))
           question = {
             kind: "request",
             title: tr`${short(saved.name || saved.url)} 요청을 바꿀까요?`,
@@ -1111,6 +1126,7 @@ function createMcpServer(options) {
         : null;
       if (courseId && !course) throw Error(`Course not found: ${courseId}. Use list_courses.`);
       const before = course ? structuredClone(course) : null;
+      const mine = !!course && created.has("course", collection, course);
 
       if (!course) {
         course = {
@@ -1120,7 +1136,7 @@ function createMcpServer(options) {
           stopOnFailure: true,
         };
         courses.push(course);
-        created.add("course", course.id);
+        created.add("course", collection, course);
       }
 
       if (args.name !== undefined) {
@@ -1151,7 +1167,7 @@ function createMcpServer(options) {
       calls.getStore().target = course.name;
       let question = null;
       const oldSteps = (before?.steps || []).map((step) => step.requestId ?? step);
-      if (oldSteps.length && !created.has("course", course.id) && JSON.stringify(oldSteps) !== JSON.stringify(requestIds)) {
+      if (oldSteps.length && !mine && JSON.stringify(oldSteps) !== JSON.stringify(requestIds)) {
         const names = (ids) => ids.map((id, index) => `${index + 1}. ${short(httpRequests.get(id)?.name || id)}`).join("\n");
         question = {
           kind: "course",
@@ -1199,6 +1215,7 @@ function createMcpServer(options) {
       if (args.overrides !== undefined) {
         const patch = requestPatch(cloneObject(args.overrides, "overrides"));
         change = applyRequestPatch(request, restoreSettings(patch, request));
+        typedBy([{ requests: [change] }]);
       }
       if (!isHttpRequest(change || request)) {
         if (typeof listen !== "function") throw Error("SSE and WebSocket requests are unavailable.");
@@ -1372,7 +1389,6 @@ function createMcpServer(options) {
       col.mock.rules ||= [];
       col.mock.scenarios ||= [];
       let result, question=null;
-      const ruleKey=item=>`${col.id} ${ruleContent(item)}`;
       if(name==="delete_mock_scenario"){
         const id=requiredString(args,"scenarioId");
         const index=col.mock.scenarios.findIndex(x=>x.id===id);
@@ -1418,11 +1434,12 @@ function createMcpServer(options) {
         if(typeof rule.method==="string")rule.method=rule.method.toUpperCase();
         requireConfig(mockConfigForWorkspace(state,{...col,mock:{...col.mock,rules:[rule]}}));
         const old=index===undefined?null:col.mock.rules[index];
-        if(old&&!created.has("mock",ruleKey(old)))
+        const mine=!old||created.has("mock",col,old);
+        if(!mine)
           question={kind:"mock",title:tr`${old.method} ${short(old.path)} Mock 규칙을 바꿀까요?`,
             lines:[tr`컬렉션: ${short(col.title)}`],detail:changes({rule:old},{rule})};
         // A copy of a rule the person already has does not make that one the agent's.
-        if(!col.mock.rules.some((item,at)=>at!==index&&ruleContent(item)===ruleContent(rule)))created.add("mock",ruleKey(rule));
+        if(mine&&!col.mock.rules.some((item,at)=>at!==index&&ruleContent(item)===ruleContent(rule)))created.add("mock",col,rule);
         if(index===undefined)col.mock.rules.push(rule);
         else col.mock.rules[index]=rule;
         result={index:index??col.mock.rules.length-1,method:rule.method,path:rule.path,scenarioId:rule.scenarioId||""};
@@ -1462,6 +1479,7 @@ function createMcpServer(options) {
       try {
         if (started !== round) throw Error("MCP was turned off in Free Rider.");
         await refreshMask();
+        if (call.mask.tooMuch) call.mask(""); // Says so before anything is done.
         if (unknown.length)
           throw Error(`Unknown argument: ${unknown.join(", ")}. ${name} takes ${Object.keys(known.inputSchema.properties).join(", ") || "no arguments"}.`);
         const value = await callTool(name, args);
@@ -1472,8 +1490,8 @@ function createMcpServer(options) {
         await refreshMask().catch(() => {});
         const text = redactText(error?.message || String(error));
         // Without the list of secrets nothing can be hidden, so say nothing.
-        const message = call.mask ? call.mask(text) : "Free Rider could not read its workspace.";
-        activity?.record({ client: call.client, target: short(call.mask ? call.mask(call.target) : ""), approval: call.approval, tool: name, ok: false, error: message });
+        const message = !call.mask ? "Free Rider could not read its workspace." : call.mask.tooMuch ? TOO_MUCH_SECRET : call.mask(text);
+        activity?.record({ client: call.client, target: short(call.mask && !call.mask.tooMuch ? call.mask(call.target) : ""), approval: call.approval, tool: name, ok: false, error: message });
         throw Error(message);
       }
     });

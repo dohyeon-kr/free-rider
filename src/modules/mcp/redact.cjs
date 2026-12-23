@@ -8,7 +8,7 @@
 //    the {{NAME}} it came from, so an agent still sees which variable was used.
 // Nothing here may take longer than the text is long: the app waits for it.
 const { directSecretValues, literal, secretName } = require("../workspace/share.mjs");
-const { createMasker } = require("./masker.cjs");
+const { TOO_MUCH_SECRET, createMasker, valuesIn } = require("./masker.cjs");
 const { mapJson, mapPairs, mapScript } = require("./scan.cjs");
 
 const REDACTED = "[REDACTED]";
@@ -109,17 +109,20 @@ function redactCookies(value) {
 // and all but a few headers.
 const PLAIN_HEADERS = new Set(["accept", "accept-encoding", "accept-language", "age", "allow", "cache-control", "connection", "content-encoding",
   "content-language", "content-length", "content-type", "date", "expires", "last-modified", "retry-after", "server", "transfer-encoding", "vary"]);
-const maskers = new Map();
-function maskerOf(hidden) {
-  const key = JSON.stringify(hidden);
+const maskers = new Map(), MOST_KEPT = 4 * 1024 * 1024;
+let kept = 0;
+function maskerOf(hidden, isTyped) {
+  const secrets = hidden.map(([value, label]) => ({ value, label, typed: isTyped(value) })), key = JSON.stringify(secrets);
   if (!maskers.has(key)) {
-    if (maskers.size > 50) maskers.clear();
-    maskers.set(key, createMasker(hidden.map(([value, label]) => ({ value, label }))));
+    if (maskers.size > 50 || kept + key.length > MOST_KEPT) { maskers.clear(); kept = 0; }
+    maskers.set(key, createMasker(secrets));
+    kept += key.length;
   }
   return maskers.get(key);
 }
 const isOldRecord = (entry) => !Array.isArray(entry?.hidden);
 const OLD_RECORD = "Recorded before Free Rider kept track of what is secret in a record, so its body and logs are not shown. Send the request again to read them.";
+const TOO_MUCH = "This record holds more secret text than Free Rider can check, so its body and logs are not shown.";
 function strictUrl(value) {
   let url;
   try { url = new URL(redactUrl(value)); } catch { return ""; }
@@ -127,17 +130,18 @@ function strictUrl(value) {
   const names = [...url.searchParams.keys()].map((name) => `${name.length < 20 ? name : REDACTED}=${REDACTED}`);
   return url.origin + path + (names.length ? "?" + names.join("&") : "");
 }
-function redactNetworkEntry(entry, mask = (value) => value) {
+// isTyped(value): an AI tool made this value up (see createMasker).
+function redactNetworkEntry(entry, mask = (value) => value, isTyped = mask.isTyped || (() => false)) {
   const { hidden, ...safe } = structuredClone(entry || {});
-  const old = isOldRecord(entry), request = safe.request || {};
+  const own = isOldRecord(entry) ? (value) => value : maskerOf(hidden, isTyped);
+  const old = isOldRecord(entry) || own.tooMuch, request = safe.request || {};
   // The hash would let somebody try out what a hidden part of the body is.
   const { bodyHash: _hash, ...response } = safe.response || {};
   const headers = (value) => old
     ? Object.fromEntries(Object.entries(value || {}).map(([name, item]) => [name, PLAIN_HEADERS.has(name.toLowerCase()) ? item : REDACTED]))
     : redactHeaders(value);
-  const own = old ? (value) => value : maskerOf(hidden);
   // The values are hidden first: a place that looks harmless may hold one too.
-  const clean = (value) => mask(own(value));
+  const clean = (value) => mask(own.tooMuch ? value : own(value));
   safe.request = { ...request, url: clean(old ? strictUrl(request.url) : redactUrl(request.url)),
     headers: clean(headers(request.headers)), body: old ? "" : redactBody(clean(request.body)) };
   safe.response = { ...response, headers: clean(headers(response.headers)), body: old ? "" : redactBody(clean(response.body)),
@@ -150,7 +154,7 @@ function redactNetworkEntry(entry, mask = (value) => value) {
   };
   if (safe.logs) safe.logs = old ? [] : safe.logs.map((line) => redactText(clean(line)));
   if (safe.scriptError) safe.scriptError = old ? REDACTED : redactText(clean(safe.scriptError));
-  if (old) safe.note = OLD_RECORD;
+  if (old) safe.note = own.tooMuch ? TOO_MUCH : OLD_RECORD;
   safe.sensitiveFieldsRedacted = true;
   return safe;
 }
@@ -289,13 +293,16 @@ function workspaceSecrets(state, { captured = [], cookies = [] } = {}) {
         if (part.length >= 3 && !part.includes("{{")) add(part, REDACTED, { kind: "literal" });
     }
   }
-  for (const { name, value } of captured) add(hiddenValue(name, value), `{{${name}}}`, { kind: "captured" });
+  // `field`: where it was in the response. A "pin" stays one under another name.
+  for (const { name, value, field, agent, scope } of captured)
+    add(hiddenValue(name, value) || (field ? hiddenValue(field, value) : ""), `{{${name}}}`, { kind: "captured", agent: agent === true, scope });
   for (const cookie of cookies)
     if (String(cookie?.value || "").length >= 8) add(String(cookie.value), REDACTED, { kind: "cookie" });
   return secrets;
 }
 module.exports = {
   REDACTED,
+  TOO_MUCH_SECRET,
   isOldRecord,
   sensitiveField,
   redactHeaders,
@@ -312,4 +319,5 @@ module.exports = {
   hiddenValue,
   workspaceSecrets,
   createMasker,
+  valuesIn,
 };

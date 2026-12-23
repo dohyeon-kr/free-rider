@@ -390,8 +390,9 @@ function createOpenApiReviewTools(options = {}) {
       if (selected.has(change.id) && Object.hasOwn(counts, change.type))
         counts[change.type] += 1;
 
+    const mine = new Set((collection.requests || []).filter((request) => selected.has(request.id) && created.has("request", collection, request)).map(({ id }) => id));
     const touched = (type) => (stored.review.changes || []).filter((change) => selected.has(change.id) &&
-      change.type === type && (type === "removed" || !created.has("request", change.id)));
+      change.type === type && (type === "removed" || !mine.has(change.id)));
     const label = (request) => `${request.method || ""} ${short(request.name || redactUrl(request.url), 120)}`;
     const updated = (change) => {
       const next = requests.find((request) => request.id === change.id);
@@ -426,7 +427,7 @@ function createOpenApiReviewTools(options = {}) {
       ride.steps = (ride.steps || []).filter((step) =>
         requests.some((request) => request.id === (step.requestId ?? step)));
     // A collection an agent just named keeps that name.
-    if (!(collection.requests || []).length && stored.generated.title && !created.has("collection", collection.id))
+    if (!(collection.requests || []).length && stored.generated.title && !created.has("collection", collection, collection))
       next.title = stored.generated.title;
     if (next.runPlan)
       next.runPlan = next.runPlan.filter((item) =>
@@ -439,7 +440,7 @@ function createOpenApiReviewTools(options = {}) {
       item.id === collection.id ? next : item,
     );
     for (const change of stored.review.changes || [])
-      if (selected.has(change.id) && change.type === "added") created.add("request", change.id);
+      if (selected.has(change.id) && change.type === "added") created.add("request", next, { id: change.id });
     await requireBridge("saveWorkspace", saveWorkspace)(nextState, question);
     reviews.delete(reviewId);
     await reloadWorkspace();

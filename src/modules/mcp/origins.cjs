@@ -29,15 +29,36 @@ function originOf(value) {
 // Fills {{names}} the way a request does (request.cjs), but a missing one leaves
 // a mark instead of an error.
 const HOLE = "\u0000";
-function fill(text, variables, parameters, inside = new Set()) {
-  return String(text ?? "").replace(NAME, (_, raw) => {
-    const name = raw.trim();
-    if (parameters?.has(name) && !inside.has(name)) return fill(parameters.get(name), variables, parameters, new Set([...inside, name]));
-    return Object.hasOwn(variables, name) ? String(variables[name]) : HOLE;
-  });
+// Parameters may name each other twice in a row, which doubles the text each time.
+// No address is this long. UNCLEAR is not an origin, and is never taken for one.
+const MAX_FILLED = 16384, UNCLEAR = "?";
+function fill(text, variables, parameters) {
+  const done = new Map(), open = new Set();
+  const run = (value, own) => {
+    let size = 0;
+    return String(value ?? "").replace(NAME, (_, raw) => {
+      const name = raw.trim();
+      let filled = Object.hasOwn(variables, name) ? String(variables[name]) : HOLE;
+      if (parameters?.has(name) && name !== own) {
+        if (open.has(name)) return HOLE; // They fill each other in a circle, which is never sent.
+        open.add(name);
+        if (!done.has(name)) done.set(name, run(parameters.get(name), name));
+        open.delete(name);
+        filled = done.get(name);
+      }
+      size += filled.length;
+      if (size > MAX_FILLED) throw UNCLEAR;
+      return filled;
+    });
+  };
+  return run(text);
 }
 function filledOrigin(text, variables, parameters) {
-  const url = fill(text, variables, parameters);
+  let url;
+  try { url = fill(text, variables, parameters); } catch (error) {
+    if (error !== UNCLEAR) throw error;
+    return UNCLEAR;
+  }
   const head = /^[^:/?#]*:\/*[^/?#\\]*/.exec(url)?.[0] || url;
   return head.includes(HOLE) ? "" : originOf(url.replaceAll(HOLE, "x"));
 }
@@ -64,7 +85,7 @@ function destinations(collection, state = {}) {
       if (parameters.size && head.includes("{{")) origin = filledOrigin(head + "/", values, parameters);
       else if (origin === undefined) origins.set(head, origin = filledOrigin(head + "/", values));
       found.set(JSON.stringify([environment.id, request.id]), {
-        origin, values, parameters, name: request.name || request.url || "",
+        origin, values, parameters, head, name: request.name || request.url || "",
         environment: environment.name || "", requestId: request.id, environmentId: environment.id,
       });
     }
@@ -78,6 +99,6 @@ function destinations(collection, state = {}) {
   }
   return found;
 }
-const ownOrigins = (collection, state) => [...new Set([...destinations(collection, state).values()].map((item) => item.origin).filter(Boolean))];
+const ownOrigins = (collection, state) => [...new Set([...destinations(collection, state).values()].map((item) => item.origin).filter((origin) => origin && origin !== UNCLEAR))];
 
-module.exports = { destinations, isLoopback, originOf, ownOrigins };
+module.exports = { UNCLEAR, destinations, isLoopback, originOf, ownOrigins };

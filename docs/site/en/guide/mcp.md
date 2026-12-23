@@ -60,11 +60,15 @@ Three common jobs come as MCP prompts. In Claude Code, type `/` and pick one. As
 
 ## What the app asks you first {#approval}
 
-Reading, creating and sending to a server you already use are not asked. For the following, a window opens in the app and nothing happens until you allow it.
+Reading, creating and sending to a server you already use are not asked. Neither is an AI tool changing something an AI tool made. For the following, a window opens in the app and nothing happens until you allow it.
 
 - **Asked every time**: deleting, Git commits, changing scripts, and changing where an existing request goes. This includes changing a variable or choosing another environment when that changes the address. The window shows the address before and after.
 - **Asked once per server**: sending to a server that you have not sent to or allowed in this collection. It is asked even when no secret is sent. Requests, Rides, SSE, WebSocket, the Mock Server's upstream and spec URLs all follow this rule.
-- **Changing something you made**: requests, courses, environment values, collection settings, Mock rules and the OpenAPI link. You can choose not to be asked about that kind until the app closes. A change of address is still asked.
+- **Changing something you made**: requests, the order of a course, names and values of environments, settings of collections and folders, Mock rules and the OpenAPI link. This includes moving a request or filling in a folder's settings when that changes the headers or auth a request inherits. You can choose not to be asked about that kind until the app closes. A change of address is still asked.
+
+Once you edit and save something an AI tool made, it is treated like something you made. The same goes for everything after the app restarts.
+
+Names and descriptions of requests, filling in empty fields, names and options of courses, and names of Mock scenarios are changed without asking. **Undo** takes all of these back.
 
 The window shows the real address with every variable filled in. For a request that goes through the app's Mock Server, it shows the server behind it.
 
@@ -87,11 +91,13 @@ AI tools cannot save while the app has unsaved edits. Click **Save all** first. 
 - Git diffs hide anything that could be a secret. This can also hide values that are not.
 - Saving something that still contains `[REDACTED]` keeps the original value.
 - You can see the original values in the app, in Track and Environments.
+- When all secrets together come close to 1 MB, the app cannot look for them all. It then sends nothing instead of sending text that was not checked. Remove very long environment values and restart the app.
 
 These are not covered:
 
 - When a script or server changes the form of a secret, such as reversing or hashing it, the app cannot recognise it. That is why an AI tool changing a script shows you the code and asks every time.
-- Values shorter than 6 characters and plain numbers are hidden only when their name contains a word like `token` or `password`.
+- Values shorter than 6 characters and plain numbers are hidden only when the variable's name, or the name of the field in the response, contains a word like `token` or `password`.
+- An AI tool that guesses a whole secret can find out that it was right. It cannot find out that part of a guess was right, except for about one character each time the app restarts after it saved its guesses.
 - Server addresses are not hidden.
 - Once you allow a server, AI tools can send any value to it. Allow only servers you trust.
 - MCP has no password. Other programs on this computer, and other people using it, can connect too. On a shared computer, turn it off when you do not need it.

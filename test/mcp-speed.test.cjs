@@ -5,6 +5,7 @@ const { openApp, openServer, request, workspace } = require("./mcp-app-fixture.c
 const { createMasker, redactDiff, redactNetworkEntry, redactScript } = require("../src/modules/mcp/redact.cjs");
 const { offVariablesUsed } = require("../src/modules/env/active.mjs");
 const { interpolate } = require("../src/modules/runner/request.cjs");
+const { responseFor } = require("../src/modules/mock/schema.cjs");
 const { resolveRideUpstream } = require("../src/ui/ride-proxy.mjs");
 
 const shop = { collectionId: "shop" };
@@ -62,7 +63,9 @@ test("a pattern from a document cannot stop the app either", async (t) => {
   state.collections[0].requests[0].responses = { 200: { content: { "application/json": { schema: { type: "object", properties: { id: { type: "string", pattern: "^(a+)+$" } } } } } } };
   const app = await openApp(t, { baseUrl: server.url, state });
   const from = performance.now();
-  assert.equal((await app.call("send_request", { ...shop, requestId: "ping" })).specCheck.result, "mismatch");
+  const { specCheck } = await app.call("send_request", { ...shop, requestId: "ping" });
+  assert.equal(specCheck.result, "unknown", "a check that was given up says so, and is not called a mismatch");
+  assert.match(specCheck.detail, /too long/);
   assert.ok(performance.now() - from < 3000);
 });
 
@@ -78,4 +81,55 @@ test("a {{ that is never closed does not stop a send, a Course or a check of the
   offVariablesUsed({ values: {}, disabled: ["a"] }, { body: text }, null);
   assert.ok(performance.now() - from < 4000);
   assert.equal(interpolate("{{ a }}{{a}}{{\ta\n}}", { a: "1" }), "111");
+});
+
+test("many items with a bad pattern share one time limit, in one answer and over a whole collection", async (t) => {
+  const server = await openServer(t, (_req, res) => { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(Array.from({ length: 600 }, () => "a".repeat(40) + "!"))); });
+  const schema = { type: "array", items: { type: "string", pattern: "^(a+)+$" } }, responses = { 200: { content: { "application/json": { schema } } } };
+  const state = plain(server.url);
+  state.collections[0].requests = Array.from({ length: 12 }, (_, index) => request("r" + index, { responses }));
+  state.collections[0].requests.push(request("fine", { responses: { 200: { content: { "application/json": { schema: { type: "array", items: { type: "string", pattern: "!$" } } } } } } }));
+  const app = await openApp(t, { baseUrl: server.url, state });
+  let from = performance.now();
+  assert.equal((await app.call("send_request", { ...shop, requestId: "r0" })).specCheck.result, "unknown");
+  assert.ok(performance.now() - from < 3000);
+  for (const { id } of state.collections[0].requests) await app.person.send(id);
+  from = performance.now();
+  const { matched, mismatched, results, notChecked } = await app.call("check_responses", shop);
+  assert.ok(performance.now() - from < 5000);
+  assert.deepEqual([mismatched, results.filter(({ result }) => result === "mismatch").length], [0, 0], "nothing is called wrong that was not checked");
+  assert.equal(matched + notChecked.length, 13);
+  assert.match(notChecked[0].reason, /too long/);
+  // The same for a Mock answer.
+  assert.throws(() => responseFor({ responses }, { status: 200, responseMode: "custom", body: JSON.stringify(Array.from({ length: 600 }, () => "a".repeat(40) + "!")) }), /too long/);
+});
+
+test("a long value of one letter in a body of the same letter is found in a moment", () => {
+  const value = "a".repeat(40000), mask = createMasker([{ value: value + "b", label: "{{LONG}}" }, { value: "a".repeat(2000) + "c", label: "{{LESS}}" }]);
+  const from = performance.now();
+  const body = "a".repeat(500000);
+  assert.equal(mask(body), body);
+  assert.equal(mask(body + "b!"), "a".repeat(460000) + "{{LONG}}!");
+  assert.ok(performance.now() - from < 4000);
+});
+
+test("names that fill each other over and over do not stop the app, and are not let through", async (t) => {
+  const server = await openServer(t);
+  const app = await openApp(t, { baseUrl: server.url, state: plain(server.url), answer: () => false });
+  const bomb = Array.from({ length: 40 }, (_, index) => ({ key: "p" + index, value: `{{p${index + 1}}}{{p${index + 1}}}`, enabled: true }));
+  bomb.push({ key: "p40", value: "x", enabled: true });
+  const from = performance.now();
+  await app.call("set_request", { ...shop, name: "bomb", url: "http://{{p0}}/", query: bomb });
+  const { failed, text } = await app.raw("send_request", { ...shop, requestId: "ping", overrides: { url: "{{baseUrl}}/{{p0}}", query: bomb } });
+  assert.equal(failed, true);
+  assert.match(text, /너무 길어/);
+  const { failed: body, text: why } = await app.raw("send_request", { ...shop, requestId: "ping", overrides: { method: "POST", bodyType: "text", vars: [{ key: "big", value: "y".repeat(1000000), enabled: true }], body: "{{big}}".repeat(1000) } });
+  assert.deepEqual([body, /너무 길어/.test(why)], [true, true]);
+  // The person's own request sent there instead: the address cannot be worked out, so it is asked.
+  const moved = await app.raw("set_request", { ...shop, requestId: "ping", url: "http://{{p0}}/", query: bomb });
+  assert.equal(moved.failed, true);
+  assert.deepEqual([app.asked.length, app.asked[0].kind], [1, "address"]);
+  assert.match(app.asked[0].detail, /확인할 수 없/);
+  assert.equal(server.seen.length, 0);
+  assert.ok(performance.now() - from < 5000);
 });

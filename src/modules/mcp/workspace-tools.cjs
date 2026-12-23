@@ -68,7 +68,7 @@ function workspaceToolDefinitions() {
     },
     {
       name: "set_environment",
-      description: "Create an environment (omit environmentId) or change one: rename it, select it, set variable values, or switch variables on and off. Variables that are not listed stay as they are. Values cannot be read back. Replacing or switching off a value the user already had, or selecting another environment, asks the user in the app and shows the change.",
+      description: "Create an environment (omit environmentId) or change one: rename it, select it, set variable values, or switch variables on and off. Variables that are not listed stay as they are. Values cannot be read back. Renaming the user's environment, replacing or switching off a value they already had, or selecting another environment asks the user in the app and shows the change.",
       inputSchema: {
         type: "object",
         properties: {
@@ -159,8 +159,6 @@ function applySettings(target, args) {
   return replaced;
 }
 
-const folderKey = (col, { path, headers, vars, authConfig }) => JSON.stringify([col.id, path, rowList(headers), rowList(vars), authConfig || null]);
-
 function createWorkspaceTools({ workspace, collectionById, requestById, save, assertSaved, created, changeText, mask, capturedValues, syncMock, target = () => {} }) {
   const environmentById = (col, environmentId) => {
     const found = (col.environments || []).find((item) => item.id === environmentId);
@@ -230,12 +228,12 @@ function createWorkspaceTools({ workspace, collectionById, requestById, save, as
         if (args.description !== undefined) col.description = String(args.description);
         applySettings(col, args);
         state.collections.push(col);
-        created.add("collection", col.id);
-        created.add("environment", col.environments[0].id);
+        created.add("collection", col, col);
+        created.add("environment", col, col.environments[0]);
       } else {
         if (args.baseUrl !== undefined) throw Error("baseUrl only works when creating a collection. Use set_environment to change it.");
         col = collectionById(state, text(args.collectionId, "collectionId"));
-        const mine = created.has("collection", col.id);
+        const mine = created.has("collection", col, col);
         const title = col.title, before = structuredClone({ title, description: col.description, headers: col.headers, vars: col.vars, authConfig: col.authConfig });
         const replaced = applySettings(col, args);
         if (args.title !== undefined && text(args.title, "title") !== col.title) { replaced.unshift("title"); col.title = args.title.trim(); }
@@ -269,9 +267,9 @@ function createWorkspaceTools({ workspace, collectionById, requestById, save, as
           if (known(next)) throw Error(`A folder already exists at ${next}. Move the requests one by one with set_request and group.`);
           for (const item of col.folders) {
             if (!inside(item.path, path)) continue;
-            const mine = created.has("folder", folderKey(col, item));
+            const mine = created.has("folder", col, item);
             item.path = next + item.path.slice(path.length);
-            if (mine) created.add("folder", folderKey(col, item));
+            if (mine) created.add("folder", col, item);
           }
           for (const request of col.requests || []) if (inside(request.group, path)) request.group = next + request.group.slice(path.length);
           path = next;
@@ -281,12 +279,10 @@ function createWorkspaceTools({ workspace, collectionById, requestById, save, as
       if (!folder) {
         folder = { path, vars: [], headers: [], authConfig: { type: "inherit" } };
         col.folders.push(folder);
-        created.add("folder", folderKey(col, folder));
+        created.add("folder", col, folder);
       }
-      // Its own work until the person changed it.
-      const before = structuredClone(folder), mine = created.has("folder", folderKey(col, folder));
+      const before = structuredClone(folder), mine = created.has("folder", col, folder);
       const replaced = applySettings(folder, args);
-      if (mine) created.add("folder", folderKey(col, folder));
       await save(state, replaced.length && !mine ? {
         kind: "collection", title: tr`${short(path)} 폴더 설정을 바꿀까요?`,
         lines: [tr`컬렉션: ${short(col.title)}`, tr`바뀌는 항목: ${replaced.join(", ")}`], detail: changeText(before, folder, replaced),
@@ -304,14 +300,18 @@ function createWorkspaceTools({ workspace, collectionById, requestById, save, as
       assertSaved();
       const state = await workspace();
       const col = collectionById(state, text(args.collectionId, "collectionId"));
-      let environment;
+      let environment, mine = true, renamed = "";
       if (args.environmentId === undefined) {
         environment = { id: randomUUID(), name: text(args.name, "name"), values: {} };
         col.environments = [...(col.environments || []), environment];
-        created.add("environment", environment.id);
+        created.add("environment", col, environment);
       } else {
         environment = environmentById(col, text(args.environmentId, "environmentId"));
-        if (args.name !== undefined) environment.name = text(args.name, "name");
+        mine = created.has("environment", col, environment);
+        // Two environments that trade names send the person's requests to the other server.
+        const name = args.name === undefined ? environment.name : text(args.name, "name");
+        if (name !== environment.name) renamed = environment.name || environment.id;
+        environment.name = name;
       }
       if (args.variables !== undefined && !Array.isArray(args.variables))
         throw Error('variables must be an array such as [{"name":"baseUrl","value":"http://localhost:3000"}].');
@@ -334,10 +334,11 @@ function createWorkspaceTools({ workspace, collectionById, requestById, save, as
       }
       setOff(environment, [...off]);
       if (args.select === true) state.selectedEnvironments = { ...state.selectedEnvironments, [col.id]: environment.id };
-      await save(state, replaced.length && !created.has("environment", environment.id) ? {
+      await save(state, (replaced.length || renamed) && !mine ? {
         kind: "environment",
-        title: tr`${short(environment.name)} 환경의 값을 바꿀까요?`,
-        lines: [tr`컬렉션: ${short(col.title)}`, tr`바뀌는 변수: ${replaced.map(({ name }) => short(name)).join(", ")}`],
+        title: replaced.length ? tr`${short(renamed || environment.name)} 환경의 값을 바꿀까요?` : tr`${short(renamed)} 환경의 이름을 바꿀까요?`,
+        lines: [tr`컬렉션: ${short(col.title)}`, ...(renamed ? [tr`이름: ${short(renamed)} → ${short(environment.name)}`] : []),
+          ...(replaced.length ? [tr`바뀌는 변수: ${replaced.map(({ name }) => short(name)).join(", ")}`] : [])],
         detail: replaced.map(({ name, old, value }) => `${short(name)}\n- ${hiddenValue(name, old) ? "••••••" : short(old, 200)}\n+ ${short(mask(value), 1000)}`).join("\n\n"),
         shows: replaced.map(({ name }) => name),
       } : null);
@@ -353,7 +354,7 @@ function createWorkspaceTools({ workspace, collectionById, requestById, save, as
       const next = { ...newRequest(args.group === undefined ? "" : folderPath(args.group, "group")), ...imported };
       next.name = args.name === undefined ? `${imported.method} ${new URL(imported.url).pathname}` : text(args.name, "name");
       col.requests = [...(col.requests || []), next];
-      created.add("request", next.id);
+      created.add("request", col, next);
       await save(state);
       const typed = directSecrets({ requests: [next] }).length;
       return {

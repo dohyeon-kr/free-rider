@@ -2,6 +2,7 @@
 
 const { tr } = require("../../i18n.mjs");
 const { captureCandidate } = require("../mock/capture.cjs");
+const { CheckTime } = require("../mock/schema.cjs");
 const { applyCapturedRule, prepareCapturedRule } = require("../../ui/mock-capture.mjs");
 const { short } = require("./approvals.cjs");
 const { isOldRecord, redactDiff, redactNetworkEntry } = require("./redact.cjs");
@@ -54,8 +55,8 @@ function createHistoryTools({ workspace, collectionById, requestById, save, asse
   const latest = (entries, col, request) => entries.find((entry) => entry.collectionId === col.id && entry.requestId === request.id);
 
   // An older record does not say what is secret in it, so not even its shape is told.
-  const recordCheck = (request, entry, safe) => isOldRecord(entry) && Object.keys(request.responses || {}).length
-    ? { result: "unknown", detail: safe.note } : checkResponse(request, entry.response, safe.response.body);
+  const recordCheck = (request, entry, safe, time) => isOldRecord(entry) && Object.keys(request.responses || {}).length
+    ? { result: "unknown", detail: safe.note } : checkResponse(request, entry.response, safe.response.body, time);
 
   const tools = {
     async get_last_response(args) {
@@ -95,12 +96,13 @@ function createHistoryTools({ workspace, collectionById, requestById, save, asse
         ? (col.requests || []).filter((request) => !request.type || request.type === "http")
         : [requestById(col, text(args.requestId, "requestId"))];
       const entries = await history();
-      const results = [], notChecked = [];
+      const results = [], notChecked = [], time = new CheckTime(2000);
       for (const request of requests) {
         const entry = latest(entries, col, request);
+        await new Promise(setImmediate); // Large answers take a moment each, and the app has to stay usable.
         const label = { requestId: request.id, name: request.name || "", method: request.method || "" };
         if (!entry) { notChecked.push({ ...label, reason: "no recorded response" }); continue; }
-        const check = recordCheck(request, entry, redactNetworkEntry({ ...entry, request: {}, logs: [] }, mask()));
+        const check = recordCheck(request, entry, redactNetworkEntry({ ...entry, request: {}, logs: [] }, mask()), time);
         if (["no_spec", "no_response", "unknown"].includes(check.result)) notChecked.push({ ...label, reason: check.detail });
         else results.push({ ...label, entryId: entry.id, ...check });
       }
@@ -126,8 +128,8 @@ function createHistoryTools({ workspace, collectionById, requestById, save, asse
       const before = structuredClone(col.mock?.rules || []);
       applyCapturedRule(col, rule);
       const old = before.find((item) => !col.mock.rules.some((next) => JSON.stringify(next) === JSON.stringify(item)));
-      const mine = old && created.has("mock", `${col.id} ${ruleContent(old)}`);
-      if (!before.some((item) => ruleContent(item) === ruleContent(rule))) created.add("mock", `${col.id} ${ruleContent(rule)}`);
+      const mine = old && created.has("mock", col, old);
+      if ((!old || mine) && !before.some((item) => ruleContent(item) === ruleContent(rule))) created.add("mock", col, rule);
       await saveMock(state, col, overwriting && old && !mine ? {
         kind: "mock", title: tr`${rule.method} ${short(rule.path)} Mock 규칙을 바꿀까요?`,
         lines: [tr`컬렉션: ${short(col.title)}`], detail: changeText({ rule: old }, { rule }),

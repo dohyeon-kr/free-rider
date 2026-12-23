@@ -129,12 +129,12 @@ No network, files or modules. Changing a script asks the user in the app, becaus
 ## Hidden values
 [REDACTED] and {{NAME}} in results stand for secrets. Leave such a field out when saving, and the saved value stays.
 Track records of earlier versions come without bodies and header values, because they do not say what was secret. Send the request again to see them.
-Values shorter than 6 characters and plain numbers are only hidden when the variable's name looks secret.
+Values shorter than 6 characters and plain numbers are only hidden when the variable's name, or the field's name in the response, looks secret.
 
 ## When the user is asked in the app
 Every time: deleting, committing, changing scripts, and changing where an existing request goes (its URL, a variable in it, or the chosen environment).
 Once per server: sending to a server the user has not sent to or allowed in this collection, with or without a secret. This includes Courses, SSE, WebSocket, the Mock upstream and spec URLs.
-Replacing something the user made is asked too, and the user can allow that kind until the app closes. Reading, creating and sending to known servers are not asked.
+Replacing something the user made is asked too, and the user can allow that kind until the app closes. This includes renaming an environment and changing the headers or auth their requests inherit from a folder. What you made yourself is not asked, until the user edits it. Reading, creating and sending to known servers are not asked.
 To ask less often, make related changes in one call and use {{baseUrl}} instead of other addresses.
 `;
 

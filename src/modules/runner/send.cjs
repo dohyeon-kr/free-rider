@@ -3,10 +3,10 @@
 const { randomUUID } = require("node:crypto");
 const { execute } = require("./index.cjs");
 const { effectiveRequest, rows } = require("./context.cjs");
-const { applyAuth, interpolate, resolveRequestTarget } = require("./request.cjs");
+const { applyAuth, interpolate, pathNames, resolveRequestTarget } = require("./request.cjs");
 const { mergeVariableScopes } = require("../env/index.cjs");
 const { activeValues, explainOff } = require("../env/active.mjs");
-const { createMasker, workspaceSecrets } = require("../mcp/redact.cjs");
+const { createMasker, sensitiveField, workspaceSecrets } = require("../mcp/redact.cjs");
 
 const BODY_LIMIT = 512 * 1024, LOG_LIMIT = 4000, LOG_LINES = 100;
 
@@ -50,6 +50,19 @@ function recordParts(result, hidden) {
     logs: (result.logs || []).slice(0, LOG_LINES).map((line) => mask.cut(String(line), LOG_LIMIT)),
     scriptError: result.scriptError || "",
   };
+}
+
+// What extracted values were called in the response, when that name says secret.
+// Below such a name ({"tokens": ["abc"]}) a number is only a count.
+function secretFields(request, values) {
+  const found = {};
+  for (const [name, path] of Object.entries(request?.extract || {})) {
+    if (!Object.hasOwn(values, name)) continue;
+    const names = pathNames(path), last = names.at(-1);
+    const field = sensitiveField(last, values[name]) ? last : /^-?[\d.]+$/.test(values[name]) ? "" : names.find((item) => sensitiveField(item, ""));
+    if (field) found[name] = field;
+  }
+  return found;
 }
 
 // Sends one request with everything around it: variables, cookies, the check on
@@ -105,7 +118,7 @@ function createSender({ runtime, resolveFile, cookies, fetcher, door = () => nul
       prepared = result.request || prepared;
       if (agent && Object.keys(result.variables).length) door()?.touch(collection);
       runtime.remove(scope.id, result.deleted || [], { agent: !!agent });
-      runtime.capture(scope.id, result.variables, new URL(prepared.url).origin, { agent: !!agent });
+      runtime.capture(scope.id, result.variables, new URL(prepared.url).origin, { agent: !!agent, fields: secretFields(request, result.variables) });
       const id = randomUUID();
       const current = await cookies(prepared.url);
       const jar = { request: requestCookies, current, setCookie: result.setCookies || [] };
