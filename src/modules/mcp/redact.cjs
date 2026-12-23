@@ -310,6 +310,9 @@ function workspaceSecrets(state, { captured = [], cookies = [], tokens = [] } = 
   for (const token of tokens) if (token.length >= 3) add(token, REDACTED, { kind: "token" });
   return secrets;
 }
+// OAuth tokens may never be seen in what is kept. They are looked for as they are.
+const tokenMask = (tokens) => createMasker(tokens.map((value) => ({ value, label: REDACTED })));
+
 module.exports = {
   REDACTED,
   TOO_MUCH_SECRET,
@@ -329,5 +332,6 @@ module.exports = {
   hiddenValue,
   workspaceSecrets,
   createMasker,
+  tokenMask,
   valuesIn,
 };

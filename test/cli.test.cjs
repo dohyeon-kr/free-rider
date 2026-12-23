@@ -267,6 +267,15 @@ test("stopping ends the Ride with 1 and still writes the report", async (t) => {
   assert.deepEqual([report.state, ...report.steps.map(({ state }) => state)], ["stopped", "failed", "notRun"]);
 });
 
+test("the number of a request is 1 in every step, as for a single request in the app", async (t) => {
+  const { url, seen } = await api(t, { "/ok": ({ send }) => send(200, {}) });
+  const folder = await project(t, { requests: [request("One", "GET", "/ok?n={{$index}}&m={{missing}}"), request("Two", "GET", "/ok?n={{$index}}")], rides: [course("Smoke", ["One", "Two", "Two"])] });
+  const { code, stdout } = await call(["run", folder, "--env-var", `baseUrl=${url}`, "--env-var", "missing="]);
+  assert.equal(code, 0, stdout);
+  assert.deepEqual(seen.map(({ path: address }) => address), ["/ok?n=1&m=", "/ok?n=1", "/ok?n=1"]);
+  assert.match(stdout, /값이 빈 변수가 있어요: missing\./);
+});
+
 const files = async (folder) => (await fs.readdir(folder)).sort();
 
 test("a run that sends nothing leaves no report and keeps the old one", async (t) => {

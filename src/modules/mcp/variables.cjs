@@ -2,6 +2,7 @@
 
 const { effectiveRequest } = require("../runner/context.cjs");
 const { OAUTH_FIELDS } = require("../auth/config.mjs");
+const { INDEX } = require("../concurrent/options.mjs");
 const { isOff, VARIABLE } = require("../env/active.mjs");
 
 const rows = (value) => Array.isArray(value) ? value.filter((row) => row?.enabled !== false && row?.key)
@@ -23,6 +24,7 @@ function usedVariables(col, request, environment, captured = []) {
   return [...names].map((name) => {
     const values = environment?.values || {};
     let source = "missing";
+    if (name === INDEX) return { name, source: "number of the request" };
     if (parameters.has(name)) source = String(parameters.get(name) ?? "") === "" ? "empty path parameter" : "path parameter";
     else if (captured.includes(name)) source = "captured from a response";
     else if (has(request, name)) source = "request";

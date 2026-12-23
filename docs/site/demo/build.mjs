@@ -65,7 +65,7 @@ export async function buildDemo({
     }
   }
   for (const asset of [...styles, ...scripts, ...images]) await copyAsset(asset);
-  for (const name of ['client.mjs', 'bootstrap.mjs', 'flight.mjs', 'chrome.css']) {
+  for (const name of ['client.mjs', 'concurrent.mjs', 'bootstrap.mjs', 'flight.mjs', 'chrome.css']) {
     await copyFile(join(demoDir, name), join(outDir, name));
   }
   // The page's CSP blocks fetch, so the sample data travels as a module.
@@ -73,7 +73,8 @@ export async function buildDemo({
   await writeFile(join(outDir, 'samples.mjs'), `export default ${JSON.stringify(samples)};\n`);
   const html = original
     .replace('<html ', '<html data-free-rider-demo ')
-    .replace(/<title>[^<]*<\/title>/, '<title>Free Rider — Interactive demo</title>')
+    // The landing page shows this frame. On its own it is not a page to land on from a search.
+    .replace(/<title>[^<]*<\/title>/, '<title>Free Rider — Interactive demo</title>\n    <meta name="robots" content="noindex" />')
     .replace(/<script\b[^>]*>\s*<\/script>/gi, '')
     .replace('</head>', '    <link rel="stylesheet" href="chrome.css" />\n  </head>')
     .replace('</body>', '    <script type="module" src="entry.mjs"></script>\n  </body>');

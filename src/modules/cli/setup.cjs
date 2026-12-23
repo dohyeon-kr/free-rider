@@ -8,6 +8,7 @@ const { activeValues, VARIABLE } = require("../env/active.mjs");
 const { rows, effectiveRequest } = require("../runner/context.cjs");
 const { requestFileType, MAX_REQUEST_FILE_BYTES } = require("../runner/file-type.cjs");
 const { isMultipartBody } = require("../runner/index.cjs");
+const { valuesFor } = require("../concurrent/options.mjs");
 const { parseCollectionFile } = require("../workspace/collection-file.cjs");
 const { normalize } = require("../../ui/model.js");
 const { rides, executionSteps } = require("../../ui/run-plan.mjs");
@@ -88,7 +89,8 @@ function emptyVariables(collection, environment, steps) {
   const known = new Set(), empty = new Set();
   for (const { request } of steps) {
     const { request: { url, query, headers, body, form, authConfig }, vars, scopedVars } = effectiveRequest(collection, request);
-    const values = mergeVariableScopes(vars, activeValues(environment), scopedVars), parameters = new Set(rows(query).map(([key]) => key));
+    const values = { ...valuesFor(0), ...mergeVariableScopes(vars, activeValues(environment), scopedVars) }, // As in send.cjs.
+      parameters = new Set(rows(query).map(([key]) => key));
     for (const [, name] of JSON.stringify([url, rows(query), rows(headers), body, rows(form), authConfig]).matchAll(VARIABLE)) {
       const key = name.trim();
       if (String(values[key] ?? "") === "" && !known.has(key) && !parameters.has(key) && !scripts.includes(key)) empty.add(key);

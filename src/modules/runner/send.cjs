@@ -7,7 +7,8 @@ const { applyAuth, interpolate, pathNames, resolveRequestTarget } = require("./r
 const { mergeVariableScopes } = require("../env/index.cjs");
 const { activeValues, explainOff } = require("../env/active.mjs");
 const { tr } = require("../../i18n.mjs");
-const { REDACTED, createMasker, sensitiveField, workspaceSecrets } = require("../mcp/redact.cjs");
+const { REDACTED, createMasker, sensitiveField, tokenMask, workspaceSecrets } = require("../mcp/redact.cjs");
+const { valuesFor } = require("../concurrent/options.mjs");
 
 const BODY_LIMIT = 512 * 1024, LOG_LIMIT = 4000, LOG_LINES = 100;
 
@@ -34,7 +35,7 @@ function withHidden(entry, context) {
 // script may have put a token into a longer value, whose other part is still a secret.
 function withoutTokens(parts, tokens = []) {
   if (!tokens.length) return parts;
-  const mask = createMasker(tokens.map((value) => ({ value, label: REDACTED })));
+  const mask = tokenMask(tokens);
   return Object.fromEntries(Object.entries(parts).map(([name, value]) => name === "hidden"
     ? [name, mask(value).filter(([secret]) => secret !== REDACTED)]
     : [name, ["name", "request", "response", "logs", "scriptError", "cookies"].includes(name) ? mask(value) : value]));
@@ -87,7 +88,7 @@ function createSender({ runtime, resolveFile, cookies, fetcher, door = () => nul
     const context = effectiveRequest(collection || {}, request || {});
     return { context, scope: {
       ...(environment || {}),
-      values: mergeVariableScopes(context.vars, activeValues(environment), context.scopedVars),
+      values: { ...valuesFor(0), ...mergeVariableScopes(context.vars, activeValues(environment), context.scopedVars) },
       id: (collection?.id || "default") + ":" + (environment?.id || "default"),
     } };
   };
@@ -107,17 +108,19 @@ function createSender({ runtime, resolveFile, cookies, fetcher, door = () => nul
     door()?.person({ ...sent, collection, environment, name: tr("OAuth 2.0 토큰") });
 
   // Puts a token into the request that is about to be sent. Returns what to say about it.
-  async function giveToken(context, { request, environment, collection, signal, agent }) {
-    const target = oauthTarget({ request, environment, collection }, { agent: !!agent });
+  async function giveToken(context, { request, environment, collection, signal, agent }, target = oauthTarget({ request, environment, collection }, { agent: !!agent })) {
     if (!target) return [];
     try {
       const { token, renewed } = await oauth.authorize(target, { signal, check: agent?.beforeSend || personCheck({ environment, collection }) });
       context.request.authConfig = { type: "oauth2", accessToken: token.accessToken };
       return renewed ? [tr("OAuth 2.0 토큰을 새로 받았어요.")] : [];
     } catch (error) {
-      if (error.loginNeeded && agent?.login) await agentLogin(target, error, { environment, collection, agent });
-      throw error;
+      return refused(error, target, { environment, collection, agent });
     }
+  }
+  async function refused(error, target, { environment, collection, agent }) {
+    if (error.loginNeeded && agent?.login) await agentLogin(target, error, { environment, collection, agent });
+    throw error;
   }
   // An AI tool never opens a login by itself. When the person allows it, the login
   // goes on without the tool: people need longer than a tool waits.
@@ -234,7 +237,28 @@ function createSender({ runtime, resolveFile, cookies, fetcher, door = () => nul
       clear: () => oauth.clear(target),
     };
   }
-  return { send, prepareRealtime, oauthActions, oauthTarget };
+
+  // For many sends of one request (modules/concurrent): what send() fills in, worked out
+  // once, so that the sends share one login and none of them changes it for another.
+  // Nothing is sent yet, so an OAuth token that has to come first is only named: tokenFrom
+  // is where it comes from. authorize() gets it, one for all of them.
+  async function resolved(request, environment, collection, { agent = null } = {}) {
+    const { context, scope } = scopeOf(request, environment, collection);
+    const place = { request, environment, collection, agent }, target = oauthTarget(place, { agent: !!agent });
+    let tokenFrom = "", authorize = null;
+    if (target) {
+      const { token, good, settings } = await oauth.look(target).catch((error) => refused(error, target, place));
+      context.request.authConfig = { type: "oauth2", accessToken: good ? token.accessToken : "comes-before-sending" };
+      if (!good) tokenFrom = new URL(settings.tokenUrl).origin;
+      // Returns the values nobody may see afterwards.
+      authorize = async (signal) => {
+        await giveToken(context, { ...place, signal }, target); // From where the question said.
+        return [...new Set([context.request.authConfig.accessToken, ...tokensOf(collection)])];
+      };
+    }
+    return { request: context.request, variables: runtime.resolve(scope, { agent: !!agent }), environment: activeValues(environment), tokenFrom, authorize };
+  }
+  return { send, prepareRealtime, resolved, oauthActions, oauthTarget };
 }
 
 module.exports = { createSender, secretsOf, withHidden };

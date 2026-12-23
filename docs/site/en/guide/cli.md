@@ -122,6 +122,7 @@ Authorization Code needs a login in a browser, so it cannot run here. Such a req
 
 ## Differences from the app
 
+- **Concurrent requests**: only the app sends [concurrent requests](./concurrent-requests.md). <code v-pre>{{$index}}</code> is 1 in every step, as when you ride a Course in the app.
 - **Cookies and variables**: a run starts with none and forgets them at the end. It does not use cookies from logins in the app.
 - **Attached files**: the collection file does not say where files chosen in the app are, so name them with `--file`.
 - **Courses through the Mock Proxy**: the command starts a local Mock Server itself and closes it at the end. Its Upstream is <code v-pre>{{baseUrl}}</code>, because an Upstream changed in the app is not in the collection file.

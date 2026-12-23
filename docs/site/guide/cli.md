@@ -122,6 +122,7 @@ Authorization Code는 브라우저에서 로그인해야 해서 실행할 수 �
 
 ## 앱과 다른 점
 
+- **동시 요청**: [동시 요청](./concurrent-requests.md)은 앱에서만 보냅니다. <code v-pre>{{$index}}</code>는 앱의 Ride처럼 모든 단계에서 1입니다.
 - **쿠키와 변수**: 빈 상태로 시작하고, 실행이 끝나면 지웁니다. 앱에서 로그인해 둔 쿠키는 쓰지 않습니다.
 - **첨부 파일**: 앱에서 고른 파일의 위치는 컬렉션 파일에 없으므로 `--file`로 적습니다.
 - **Mock Proxy를 거치는 코스**: 명령이 로컬 Mock Server를 직접 켜고 끝나면 닫습니다. Upstream은 <code v-pre>{{baseUrl}}</code>을 씁니다. 앱에서 바꾼 Upstream은 컬렉션 파일에 없습니다.

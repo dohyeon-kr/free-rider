@@ -54,7 +54,7 @@ onBeforeUnmount(() => clearTimeout(timer))
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-field"><DataField ref="field" /></div>
       <div class="hero-text">
-        <h1 id="hero-title">An open source API client for macOS</h1>
+        <h1 id="hero-title">{{ t.title }}</h1>
         <p class="lead">{{ t.lead }}</p>
         <div class="actions">
           <a class="button primary" href="#download">Download for macOS</a>

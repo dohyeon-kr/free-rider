@@ -254,6 +254,27 @@ test("a new environment asks only where a login goes to a new address", async (t
   assert.equal((await add(app, "Chosen", server.url, { select: true })).failed, true);
 });
 
+test("a new environment that was not asked about gives no permission to send many at once", async (t) => {
+  const other = await createLoginServer();
+  t.after(() => other.close());
+  let answer = false;
+  const { server, app, clean } = await setup(t, { auth: { grantType: "client_credentials" }, answer: () => answer });
+  const add = async (name, baseUrl) => (await app.call("set_environment", { ...col, name, variables: [{ name: "login", value: server.url }, { name: "baseUrl", value: baseUrl }] }), app.collection().environments.find((item) => item.name === name).id);
+  const same = await add("Same", server.url), elsewhere = await add("Elsewhere", other.url);
+  assert.equal(app.asked.length, 0);
+  const send = (environmentId) => app.raw("send_concurrent", { ...col, requestId: "me", environmentId, concurrency: 2 });
+  for (const environmentId of [same, elsewhere]) assert.equal((await send(environmentId)).failed, true);
+  assert.deepEqual([server.seen.length, other.seen.length], [0, 0], "nothing left, no token was asked for");
+  assert.deepEqual(app.asked.map(({ kind, remember }) => [kind, remember]), [["concurrent", false], ["concurrent", false]]);
+  assert.doesNotMatch(app.asked[0].lines.join("\n"), /처음 쓰는 주소/);
+  assert.equal(app.asked[1].address, other.url);
+  assert.match(app.asked[1].lines.join("\n"), /처음 쓰는 주소/);
+  answer = "session";
+  for (let time = 0; time < 2; time += 1) assert.equal((await send(same)).failed, false);
+  assert.equal(app.asked.length, 4, "asked every time, whatever was answered");
+  clean(app.asked);
+});
+
 test("the person is asked when an agent's own settings point elsewhere", async (t) => {
   const other = await createLoginServer();
   t.after(() => other.close());

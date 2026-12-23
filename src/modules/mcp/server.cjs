@@ -13,6 +13,7 @@ const { mergeAuth } = require("../auth/config.mjs");
 const { stepFailed } = require("../runner/ride.mjs");
 const { refusal } = require("./access.cjs");
 const { annotate, readsOnly } = require("./annotations.cjs");
+const { concurrentToolDefinitions, createConcurrentTools } = require("./concurrent-tools.cjs");
 const { createHistoryTools, historyToolDefinitions, maxBodyChars, ruleContent } = require("./history-tools.cjs");
 const { GUIDE, GUIDE_URI, getPrompt, promptList } = require("./prompts.cjs");
 const { longText, short } = require("./approvals.cjs");
@@ -443,6 +444,7 @@ const RULE_SCHEMA = {
   required: ["method", "path", "mode"],
 };
 
+const overrides = { type: "object", description: "Fields to change for this send only, in the form set_request takes: method, url, query, headers, vars, body, bodyType, form, authConfig, extract." };
 function toolDefinitions() {
   return annotate([
     {
@@ -616,7 +618,7 @@ function toolDefinitions() {
           collectionId: { type: "string" },
           requestId: { type: "string" },
           environmentId: { type: "string", description: "Default: the environment selected in the app." },
-          overrides: { type: "object", description: "Fields to change for this send only, in the form set_request takes: method, url, query, headers, vars, body, bodyType, form, authConfig, extract." },
+          overrides,
           maxBodyChars,
           listenMs: { type: "integer", minimum: 100, maximum: MAX_LISTEN_MS, description: "SSE and WebSocket only: how long to listen. Default 3000." },
           messages: { type: "array", items: { type: "string" }, description: "WebSocket only: messages to send once connected." },
@@ -707,6 +709,7 @@ function toolDefinitions() {
     },
     ...workspaceToolDefinitions(),
     ...historyToolDefinitions(),
+    ...concurrentToolDefinitions({ overrides, maxBodyChars }),
     ...openApiToolDefinitions(),
   ]);
 }
@@ -742,6 +745,7 @@ function createMcpServer(options) {
     cookies = async () => [],
     door = closedDoor,
     listen,
+    concurrent = null,
     git = { status: async () => null },
   } = options;
   if (typeof loadWorkspace !== "function") throw Error("loadWorkspace is required.");
@@ -777,10 +781,11 @@ function createMcpServer(options) {
     "Free Rider is an API client. These tools work on its saved workspace: collections, requests, environments, Courses (ordered runs, called a Ride), Mock rules, OpenAPI specs and the history of sent requests. " +
     "Start with list_collections; every other id comes from the list tools. " +
     "Find why a request failed: get_request (usedVariables), get_last_response, then send_request with overrides to try a fix without saving, and set_request to keep it. " +
+    "Check whether a request is processed twice when it arrives at the same moment, or slows down under several at once: send_concurrent. " +
     "Run several requests in order: set extract with set_request, then set_course and ride_course. " +
     "Build a collection from code or a document: set_collection, review_openapi with document, apply_openapi_review with selectedIds [\"*\"]. " +
     "Secrets are never returned. [REDACTED] and {{NAME}} stand for hidden values; write {{NAME}} to use one. " +
-    "Some actions ask the user in the app: replacing their content or a variable's value, and every time deleting, committing, changing scripts, changing where their requests go, opening an OAuth login in their browser or sending to a server this collection has not used. If a tool says approval is needed, tell the user and wait. " +
+    "Some actions ask the user in the app: replacing their content or a variable's value, and every time deleting, committing, changing scripts, changing where their requests go, opening an OAuth login in their browser, sending one request many times at once or sending to a server this collection has not used. If a tool says approval is needed, tell the user and wait. " +
     "Changes need a saved workspace: if there are unsaved edits, ask the user to press Save all. " +
     "The prompts diagnose_request, build_ride and collection_from_code describe whole jobs, and the resource free-rider://guide explains variables, scripts and Mock rules.";
 
@@ -950,6 +955,16 @@ function createMcpServer(options) {
   });
   const historyTools = createHistoryTools({
     ...shared, history: loadNetworkHistory, mask: () => calls.getStore().mask, saveMock, git,
+  });
+  const overridden = (request, overrides) => {
+    const patch = requestPatch(cloneObject(overrides, "overrides"));
+    const change = applyRequestPatch(request, restoreSettings(patch, request));
+    typedBy([{ requests: [change] }]);
+    return change;
+  };
+  const concurrentTools = createConcurrentTools({
+    ...shared, mask: () => calls.getStore().mask, concurrent, environmentFor, changed: overridden, door, checkFor, refreshMask,
+    typed: (values) => { for (const value of values) if (value && !isKnown(value)) typed.add(value); }, loginFor,
   });
   const openApiReview = createOpenApiReviewTools({
     ...options, loadWorkspace: workspace, saveWorkspace: save, reloadWorkspace: async () => {}, approve, created, assertSaved, door, changeText: changes,
@@ -1227,12 +1242,7 @@ function createMcpServer(options) {
         args.environmentId === undefined ? undefined : requiredString(args, "environmentId");
       environmentFor(state, collection, environmentId);
       const limit = bodyLimit(args);
-      let change;
-      if (args.overrides !== undefined) {
-        const patch = requestPatch(cloneObject(args.overrides, "overrides"));
-        change = applyRequestPatch(request, restoreSettings(patch, request));
-        typedBy([{ requests: [change] }]);
-      }
+      const change = args.overrides === undefined ? undefined : overridden(request, args.overrides);
       if (!isHttpRequest(change || request)) {
         if (typeof listen !== "function") throw Error("SSE and WebSocket requests are unavailable.");
         const listenMs = args.listenMs ?? 3000;
@@ -1472,7 +1482,7 @@ function createMcpServer(options) {
       return safe;
     }
 
-    for (const group of [workspaceTools, historyTools, openApiReview])
+    for (const group of [workspaceTools, historyTools, concurrentTools, openApiReview])
       if (group.has(name)) return group.call(name, args);
 
     throw Error(`Unknown tool: ${name}`);

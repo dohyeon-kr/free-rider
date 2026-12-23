@@ -52,6 +52,51 @@ async function captureDemo(name) {
   }
 }
 
+/** Opens, reloads, goes back to and links into a home page, and checks where it stands once its screens have started. */
+async function checkScroll(context, width, height, path) {
+  const visitor = await context.newPage();
+  await visitor.setViewportSize({ width, height });
+  const settle = async () => {
+    await visitor.locator('.landing iframe.is-ready').first().waitFor();
+    // Long enough for the opening request, which starts 700 ms after the screen is ready.
+    await visitor.waitForTimeout(1600);
+    return visitor.evaluate(() => Math.round(scrollY));
+  };
+  const near = (actual, expected, name) => assert.ok(Math.abs(actual - expected) <= 2, `${width}px /${path} ${name}: ${actual}, expected ${expected}`);
+  const away = async () => { await visitor.locator('.openapi a.more').evaluate(link => link.click()); await visitor.locator('.VPDoc h1').waitFor(); };
+  const back = async () => { await visitor.goBack(); await visitor.locator('.landing').waitFor(); };
+
+  await visitor.goto(base + path);
+  near(await settle(), 0, 'opened');
+  await visitor.reload();
+  near(await settle(), 0, 'reloaded at the top');
+  await away(); await back();
+  near(await settle(), 0, 'back to the top');
+
+  await visitor.evaluate(() => scrollTo(0, 500));
+  near(await settle(), 500, 'scrolled');
+  await visitor.reload();
+  // On any page, VitePress scrolls to 0 on load while the browser restores the old position, so either may win.
+  const reloaded = await settle();
+  near(reloaded, reloaded > 250 ? 500 : 0, 'reloaded further down');
+  await visitor.evaluate(() => scrollTo(0, 500));
+  near(await settle(), 500, 'scrolled again');
+  await away(); await back();
+  near(await settle(), 500, 'back to further down');
+
+  // App screens load next to the Ride section. None load near the download section.
+  for (const [id, screens] of [['ride-title', true], ['download', false]]) {
+    await visitor.goto('about:blank');
+    await visitor.goto(`${base}${path}#${id}`);
+    await visitor.locator('.landing').waitFor();
+    await (screens ? settle() : visitor.waitForTimeout(1600));
+    const top = await visitor.locator(`#${id}`).evaluate(section => Math.round(section.getBoundingClientRect().top));
+    // VitePress leaves up to 134px above the target for its navigation bar.
+    assert.ok(top >= 0 && top <= 136, `${width}px /${path} opened at #${id}: ${top}px from the top`);
+  }
+  await visitor.close();
+}
+
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1080 }, reducedMotion: 'reduce' });
   context.on('page', current => {
@@ -71,7 +116,7 @@ try {
   const frame = page.frameLocator('[data-demo-frame]');
   await frame.locator('html[data-demo-ready="true"]').waitFor();
   assert.equal(await page.locator('[data-demo-frame]').count(), 1);
-  assert.equal(await page.locator('.hero h1').innerText(), 'An open source API client for macOS');
+  assert.equal(await page.locator('.hero h1').innerText(), '맥용 오픈소스 API 클라이언트');
   // The first request sends itself once, so the screen opens with an answer in it.
   await frame.locator('.response-body').filter({ hasText: 'rider@example.test' }).waitFor();
 
@@ -151,9 +196,12 @@ try {
     assert.doesNotMatch(await screen.contentFrame().locator('body').innerText(), /[가-힣]/, `${view} screen is in English`);
   }
   await captureDemo('english.png');
+
+  // The app screens load inside the page and must not move it.
+  for (const [width, height] of [[390, 760], [1440, 900]]) for (const path of ['', 'en/']) await checkScroll(context, width, height, path);
   assert.deepEqual(errors, [], 'No browser errors');
   assert.deepEqual(outgoing, [], 'The embedded renderer made no external requests');
-  await writeFile(resolve(artifacts, 'result.json'), JSON.stringify({ passed: true, checks: ['real renderer bootstrap', 'login JSON edit', 'token handoff', 'query edit', 'unauthorized response', 'external URL blocked', 'reset isolation', 'client-side navigation', '390px mobile', 'English copy', 'OpenAPI, Git and Ride screens', 'zero browser errors', 'no external demo requests'] }, null, 2));
+  await writeFile(resolve(artifacts, 'result.json'), JSON.stringify({ passed: true, checks: ['real renderer bootstrap', 'login JSON edit', 'token handoff', 'query edit', 'unauthorized response', 'external URL blocked', 'reset isolation', 'client-side navigation', '390px mobile', 'English copy', 'OpenAPI, Git and Ride screens', 'page scroll position', 'zero browser errors', 'no external demo requests'] }, null, 2));
   console.log('PASS: renderer demo desktop/mobile/English smoke checks');
 } catch (error) {
   if (page) await page.screenshot({ path: resolve(artifacts, 'failure.png'), fullPage: true }).catch(() => {});
