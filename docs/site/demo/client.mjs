@@ -19,7 +19,7 @@ export const VIEWS = Object.freeze(['request', 'spec', 'git', 'ride']);
 const COURSE = { id: 'smoke', name: 'Smoke test', stopOnFailure: true,
   steps: SCENARIOS.map(({ id }) => ({ id: `step-${id}`, requestId: id })) };
 
-export function createWorkspace({ view = 'request', layout = 'vertical', samples = null } = {}) {
+export function createWorkspace({ view = 'request', samples = null } = {}) {
   const requests = SCENARIOS.map(scenario => ({
     ...scenario, url: `{{baseUrl}}${scenario.path}`, group: scenario.id === 'orders' ? 'Commerce' : 'Authentication',
     description: 'Sample data only. Nothing is sent to an external API.',
@@ -46,7 +46,7 @@ export function createWorkspace({ view = 'request', layout = 'vertical', samples
     activeCollection: 'demo-store',
     tabs: tab ? [tab] : SCENARIOS.map(({ id }) => ({ cid: 'demo-store', kind: 'request', id })),
     activeTab: tab ? `demo-store|${tab.kind}|` : 'demo-store|request|login', selectedEnvironments: { 'demo-store': 'demo-env' },
-    layout, collapsed: [],
+    layout: 'vertical', collapsed: [],
   };
 }
 
@@ -66,8 +66,8 @@ function pause(delay, signal) {
 }
 
 /** The signature matches preload.cjs / app.js, but intentionally not the desktop executor. */
-export function createDemoClient({ delay = 420, onEvent = () => {}, copy, view = 'request', layout, samples = null } = {}) {
-  let workspace = createWorkspace({ view, layout, samples });
+export function createDemoClient({ delay = 420, onEvent = () => {}, copy, view = 'request', samples = null } = {}) {
+  let workspace = createWorkspace({ view, samples });
   let pending = null;
   let profile = { id: 'user_demo', name: 'Rider', email: 'rider@example.test', plan: 'free' };
   const runtime = Object.create(null);

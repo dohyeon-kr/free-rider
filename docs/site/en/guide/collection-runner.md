@@ -6,7 +6,7 @@ Store repeatable flows such as login → current user → profile update as Cour
 
 ## Create Courses
 
-Use the Course selector on the Ride screen to switch the current Course, and choose `+ New course` to add another execution path.
+Use the Course selector on the Ride screen to switch the current Course, and choose `New course` to add another execution path.
 
 Each Course stores its own:
 
@@ -16,7 +16,7 @@ Each Course stores its own:
 
 ## Insert endpoints
 
-Choose `+ Insert endpoint`, search by request name, method, or URL, then click a result or press Enter.
+Choose `Insert request`, search by request name, method, or URL, then click a result or press Enter.
 
 The same endpoint can appear multiple times, which makes macro-style Courses possible:
 

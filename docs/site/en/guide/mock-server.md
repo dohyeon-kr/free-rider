@@ -13,9 +13,9 @@ Free Rider runs a local HTTP server that returns OpenAPI-based mock JSON for sel
 
 Endpoints without explicit rules proxy by default. Changing the active environment also reconfigures the running Mock server's Upstream; existing explicit overrides remain unchanged. If `baseUrl` is missing or points back to the Mock/MCP server, starting or updating the proxy fails with a configuration error.
 
-## Quick Mocking from a request
+## Create a mock from a request
 
-Each HTTP request editor has a **Mocking** button. Click it to create a default Mock rule and jump directly to that operation in the Mock Server tab. If the default rule already exists, it is reused (and switched from Proxy to Mock when necessary) without deleting conditional responses or named scenario overrides.
+Click **Mock** in an HTTP request to create a default Mock rule and jump to that operation in Mock Server. If the default rule already exists, it is reused (and switched from Proxy to Mock when necessary) without deleting conditional responses or named scenario overrides.
 
 An OpenAPI JSON schema uses **Generated from schema**; endpoints without one begin in **Custom** mode. Unsaved edits to that request are saved before creating the rule. Save the workspace to persist subsequent Mock changes. If the Mock server is already running for this collection, Free Rider attempts to refresh it immediately.
 
@@ -26,7 +26,7 @@ Use the search field above **Endpoint Rules / Scenario Rules** to filter by HTTP
 - **Generated from schema**: create and validate data from the selected OpenAPI response schema.
 - **OpenAPI example**: use response-level OpenAPI example values.
 - **Custom**: return your own JSON, status and headers with schema validation when available.
-- **+ Custom path**: manually register a mock path even without OpenAPI.
+- **Add route**: manually register a mock path even without OpenAPI.
 - Unsupported or impossible schema constraints cause errors, not invalid successful responses.
 
 ## Track history and security
@@ -57,7 +57,7 @@ Truncated, non-JSON, invalid or bodyless responses are not captured. The origina
 
 ## Conditional responses and failure simulation
 
-Choose **+ Add condition** next to **Conditional responses** on an endpoint to configure additional responses for the same method and path. Enter JSON under **Match JSON**, for example:
+Choose **Add condition** next to **Conditional responses** on an endpoint to configure additional responses for the same method and path. Enter JSON under **Match JSON**, for example:
 
 ```json
 {
@@ -89,7 +89,7 @@ Disconnects are recorded as failures in Track history. OpenAPI schema validation
 
 Create a named profile in **Scenario Profiles**. The **Default rules** apply to all profiles; rules edited under a named scenario override defaults for the same route while that profile is selected.
 
-1. Enter a name and click **+ Create scenario**.
+1. Enter a name and click **New scenario**.
 2. Select the profile to edit endpoint rules, conditions and delay/error settings. **Inherit** means use the default endpoint rule.
 3. Click **Apply to running server** to temporarily switch the active profile. Server restart resets it to defaults.
 4. In **Ride**, bind the profile under **Mock scenario for this course** and save.

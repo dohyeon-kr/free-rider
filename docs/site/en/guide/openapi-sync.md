@@ -13,7 +13,7 @@ Bundle specifications that contain external `$ref` references before importing t
 ## Sync flow
 
 1. **Connect** — connect an OpenAPI file or URL.
-2. **↻ Sync specification** — build a change review list. Requests are not modified at this stage.
+2. **Sync spec** — build a change review list. Requests are not modified at this stage.
 3. **Compare** — expand an endpoint and compare the previous specification / current request / new specification.
 4. **Check compatibility** — changes that can break existing callers or response handling are marked `BREAKING`.
 5. **Resolve conflicts** — choose whether to keep the current value or apply the specification value.
@@ -53,7 +53,7 @@ When a specification imported from a URL uses a relative server URL, it is resol
 
 ## Import a specification protected by Basic Auth
 
-In **Start from OpenAPI** for a new collection, or the **OpenAPI specification** view of an existing collection, enter the **Specification URL**, select **Basic Auth** under **Auth for downloading the specification**, and enter Username and Password. Use **Start from URL** or **↻ Sync specification** to load a JSON/YAML specification. The eye button reveals or hides the password.
+In **Start from OpenAPI** for a new collection, or the **OpenAPI specification** view of an existing collection, enter the **Specification URL**, select **Basic Auth** under **Auth for downloading the specification**, and enter Username and Password. Use **Start from URL** or **Sync spec** to load a JSON/YAML specification. The eye button reveals or hides the password.
 
 This authentication is **only for downloading the specification**, separate from generated API request authentication. Credentials are reused for the same collection and URL during the current app session only. Changing the URL or closing the app clears them. They are not included in saved workspaces, collection exports, or Git sharing. Enter them again after restarting.
 

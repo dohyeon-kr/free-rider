@@ -2,7 +2,7 @@
 
 ## Collections, folders, and requests
 
-Create a collection with `+` in the sidebar and add requests to it. Collections and folders can be collapsed or expanded, and you can switch the active collection from the selector next to the collection title.
+Create a collection with `New collection` in the `Collection menu` (⋯), then add requests with `+`. Collections and folders can be collapsed or expanded, and you can switch the active collection from the selector next to the collection title.
 
 The request editor provides these tabs:
 
@@ -67,7 +67,7 @@ Free Rider combines the username and password and creates a Base64 Basic Authori
 
 ## SSE and WebSocket
 
-Choose HTTP, SSE or WebSocket under **Request type** in the **New request** dialog. Press **Connect** or <kbd>Cmd</kbd> + <kbd>Enter</kbd> to open the connection, and **Disconnect** to close it.
+Choose HTTP, SSE or WebSocket under **Type** in the **New request** dialog. Press **Connect** or <kbd>Cmd</kbd> + <kbd>Enter</kbd> to open the connection, and **Disconnect** to close it.
 
 | Type | URL | Tabs |
 | --- | --- | --- |
@@ -114,7 +114,7 @@ Values written directly in URLs, Bodies, Interceptor code, or Mock response bodi
 
 ## Responses and console
 
-The Body tab of the response area displays the server response. If no response arrives, the same place shows **No response received** with the reason, and **Open console** opens the details. If the response arrived but an Interceptor failed, the error appears above the response. A request you cancel is shown as **Cancelled**, not as a failure.
+The Body tab of the response area displays the server response. If no response arrives, the same place shows **No response received** with the reason, and **Open Console** opens the details. If the response arrived but an Interceptor failed, the error appears above the response. A request you cancel is shown as **Cancelled**, not as a failure.
 
 Script logs appear in the console tab. Free Rider reads response bodies up to **10MB**.
 

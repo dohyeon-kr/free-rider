@@ -136,7 +136,7 @@ onBeforeUnmount(() => { observer?.disconnect(); clearTimer(); window.removeEvent
 .demo-reset:hover { background: var(--panel-2); }
 .demo-reset:active { transform: translateY(1px); }
 .renderer-demo button:focus-visible { outline-offset: -3px; }
-.demo-viewport { height: clamp(560px, 68vh, 760px); background: #151718; }
+.demo-viewport { height: clamp(640px, 72vh, 780px); background: #151718; }
 .demo-viewport iframe { display: block; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity .3s; }
 .demo-viewport iframe.is-ready { opacity: 1; }
 @media (max-width: 1199px) { .demo-viewport { height: 800px; } }

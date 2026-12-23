@@ -57,7 +57,7 @@
 .ride-step { gap: 6px; margin-block: -8px; }
 .ride-step > button:not(.text-button) { min-height: 30px; padding: 0 8px; border-color: transparent; color: var(--soft); }
 .ride-step > button[data-lucide] { width: 30px; padding: 0; flex: none; }
-.ride-step > .text-button { flex: 0 1 auto; min-width: 0; margin-right: 8px; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.ride-step > .text-button { flex: 0 1 260px; min-width: 0; margin-right: 8px; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
 .ride-step-index { width: 20px; color: var(--mute); text-align: right; }
 .ride-insert-palette > input { width: 100%; }
 .endpoint-picker { max-height: min(420px, 50vh); overflow: auto; border-top: 1px solid var(--line); }
