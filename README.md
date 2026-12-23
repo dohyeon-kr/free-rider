@@ -1,4 +1,4 @@
-<img width="1560" height="963" alt="image" src="https://github.com/user-attachments/assets/a4b6c189-4ca7-418f-a34d-3e1bf4df3ff0" />
+<img width="1200" height="630" alt="샘플 요청에 응답이 온 Free Rider 요청 화면" src="docs/site/public/free-rider-og.png" />
 
 # Free Rider
 
