@@ -48,4 +48,12 @@ function effectiveRequest(collection, request) {
     authOwner,
   };
 }
-module.exports = { rows, effectiveRequest };
+// Whether an authOwner of effectiveRequest is still there: a deleted request or a
+// renamed folder is not. Requests without an environment use "default".
+function hasAuthOwner(collections, { collectionId, environmentId, owner }) {
+  const collection = (collections || []).find((item) => item.id === collectionId);
+  if (!collection || (environmentId !== "default" && !collection.environments?.some((item) => item.id === environmentId))) return false;
+  return owner === "collection" || !!collection.requests?.some((item) => "request:" + item.id === owner) ||
+    !!collection.folders?.some((item) => "folder:" + item.path === owner);
+}
+module.exports = { rows, effectiveRequest, hasAuthOwner };

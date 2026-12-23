@@ -66,7 +66,7 @@ test("tokens are in no record, not even one that sends them back", async (t) => 
   const { hidden, ...record } = app.history[0];
   for (const secret of [...server.accessTokens, ...server.refreshTokens]) {
     assert.ok(!JSON.stringify(record).includes(secret));
-    assert.ok(hidden.some(([value]) => value === secret));
+    assert.ok(!hidden.some(([value]) => value === secret), "also not in the list of what is hidden: it is in the file too");
   }
   clean(await app.call("get_network_entry", { id: app.history[0].id }).catch((error) => error.message));
 });
@@ -85,7 +85,54 @@ test("a token that is replaced while its request is on the way stays out of the 
   assert.ok(result.body.includes(token));
   const { hidden, ...record } = app.history[0];
   assert.ok(!JSON.stringify([record, result.request]).includes(token));
-  assert.ok(hidden.some(([value]) => value === token));
+  assert.ok(!hidden.some(([value]) => value === token));
+});
+
+test("after deleting a token nothing that is kept holds it", async (t) => {
+  const { server, app } = await setup(t);
+  await app.person.oauth("me").obtain();
+  await app.person.send("me");
+  await app.person.send("echo");
+  await app.person.oauth("me").clear();
+  for (const secret of [...server.accessTokens, ...server.refreshTokens])
+    assert.ok(!JSON.stringify(app.history).includes(secret));
+});
+
+test("many long tokens do not stop MCP, and old ones stay hidden in the records", async (t) => {
+  const { server, app } = await setup(t);
+  await app.person.oauth("me").obtain();
+  await app.person.send("echo");
+  const id = app.history[0].id, [first] = server.accessTokens;
+  await app.call("list_collections", {});
+  let count = 0;
+  server.change.token = (req, res) => res.writeHead(200, { "Content-Type": "application/json" })
+    .end(JSON.stringify({ access_token: `long-${count += 1}-`.padEnd(32000, "x"), refresh_token: "refresh-" + count, expires_in: 300 }));
+  for (let i = 0; i < 40; i += 1) {
+    await app.person.oauth("me").refresh();
+    await app.call("list_collections", {});
+  }
+  const shown = JSON.stringify(await app.call("get_network_entry", { id }));
+  assert.ok(shown.includes(REDACTED));
+  assert.ok(!shown.includes(first));
+});
+
+test("a server that no longer takes the token is told apart from other answers", async (t) => {
+  const { server, app } = await setup(t);
+  await app.person.oauth("me").obtain();
+  assert.deepEqual((await app.person.send("me")).logs, []);
+  server.accessTokens.clear();
+  const result = await app.person.send("me");
+  assert.equal(result.status, 401);
+  assert.match(result.logs[0], /Auth 탭에서 토큰을 새로 받아요/);
+  assert.deepEqual((await app.person.send("open")).logs, [], "a request without OAuth says nothing about tokens");
+});
+
+test("an agent can read a request whose token has an end no calendar has", async (t) => {
+  const { app } = await setup(t, { server: { expiresIn: 1e15 } });
+  await app.person.oauth("me").obtain();
+  const { oauthToken } = await app.call("get_request", { collectionId: "shop", requestId: "me" });
+  assert.equal(oauthToken.state, "ready");
+  assert.ok(oauthToken.expiresAt > "2030");
 });
 
 test("SSE sends the token, a WebSocket goes without", async (t) => {

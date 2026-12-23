@@ -18,6 +18,10 @@ const { callbackAddress, waitForCallback } = require("./loopback.cjs");
 const LOGIN_MS = 5 * 60 * 1000;
 const EARLY_MS = 60 * 1000; // Renewed this long before the end, so it does not end on the way.
 const MOST_TOKEN = 32 * 1024; // More does not fit into a header anyway.
+const MOST_SECONDS = 10 * 365 * 24 * 60 * 60; // A Date cannot hold every number a server may send.
+// Characters of tokens that are over. Whoever hides secrets looks for each of
+// them in every text, so it cannot be all since the app started.
+const MOST_OVER = 64 * 1024;
 const FORM = "application/x-www-form-urlencoded";
 
 const random = () => randomBytes(32).toString("base64url");
@@ -66,9 +70,12 @@ const endsSoon = (token, now) => !!token.expiresAt && now >= token.expiresAt - M
 function createOAuth({ store, fetcher = fetch, openBrowser, onChange = () => {}, now = Date.now, loginMs = LOGIN_MS }) {
   const running = new Map(); // One renewal at a time: a refresh token often works only once.
   const failures = new Map();
+  const asking = new Set(); // Token requests on their way.
   let login = null;
+  let over = []; // [{ collectionId, value }], the latest last. Not in the file.
 
   const ids = ({ collectionId, environmentId, owner }) => ({ collectionId, environmentId, owner });
+  const isAt = (target) => (item) => ["collectionId", "environmentId", "owner"].every((name) => item[name] === target[name]);
   const idOf = (target, settings) => JSON.stringify([target.collectionId, target.environmentId, target.owner, printOf(settings)]);
 
   function reason(answer, secrets) {
@@ -77,8 +84,46 @@ function createOAuth({ store, fetcher = fetch, openBrowser, onChange = () => {},
     for (const secret of secrets) if (secret?.length >= 3) text = text.replaceAll(secret, "••••••");
     return text.replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").slice(0, 300);
   }
-  // Sends one token request (RFC 6749, 3.2) and returns the token to keep.
+  const valuesOf = ({ accessToken, refreshToken }) => [accessToken, refreshToken].filter(Boolean);
+  // A replaced or deleted token stays hidden for a while: an answer that holds it may still be coming.
+  function retire(token) {
+    const values = valuesOf(token);
+    over = over.filter(({ value }) => !values.includes(value)).concat(values.map((value) => ({ collectionId: token.collectionId, value })));
+    for (let total = over.reduce((sum, { value }) => sum + value.length, 0); total > MOST_OVER;) total -= over.shift().value.length;
+  }
+  // What comes back for these is not kept any more.
+  function drop(wanted) {
+    for (const work of asking) if (wanted(work)) {
+      work.dropped = true;
+      running.delete(work.id);
+    }
+  }
+  // Sends one token request (RFC 6749, 3.2), keeps the token and returns it.
   async function request(target, settings, grant, { previous = null, signal } = {}) {
+    const work = { id: idOf(target, settings), ...ids(target), dropped: false };
+    asking.add(work);
+    try {
+      const token = await fetchToken(target, settings, grant, { previous, signal });
+      // It was deleted, or somebody logged in again, while this was on its way.
+      // The request that waits for it still gets one.
+      if (work.dropped || signal?.aborted) {
+        retire(token);
+        return store.get(work.id) || token;
+      }
+      asking.delete(work);
+      if (grant.grant_type === "authorization_code") drop(({ id }) => id === work.id);
+      failures.delete(work.id);
+      const replaced = store.get(work.id);
+      const saved = store.set(token);
+      if (replaced) retire(replaced);
+      await saved;
+      onChange();
+      return token;
+    } finally {
+      asking.delete(work);
+    }
+  }
+  async function fetchToken(target, settings, grant, { previous, signal }) {
     const { headers, body } = tokenRequest(settings, grant);
     const secrets = [settings.clientSecret, grant.refresh_token, grant.code, grant.code_verifier];
     const response = await fetchText(settings.tokenUrl, { method: "POST", headers, body, signal }, fetcher);
@@ -95,17 +140,13 @@ function createOAuth({ store, fetcher = fetch, openBrowser, onChange = () => {},
     if (value.token_type !== undefined && !/^bearer/i.test(String(value.token_type)))
       throw Error(tr`지원하지 않는 토큰 종류예요: ${reason({ error: String(value.token_type) }, secrets)}`);
     const seconds = Number(value.expires_in), obtainedAt = now();
-    const token = {
+    return {
       id: idOf(target, settings), ...ids(target), accessToken: value.access_token,
       // RFC 6749, 6: without a new one the old one stays good.
       refreshToken: settings.grantType === "client_credentials" ? "" : typeof value.refresh_token === "string" && value.refresh_token || previous?.refreshToken || "",
-      expiresAt: value.expires_in !== undefined && value.expires_in !== null && Number.isFinite(seconds) ? obtainedAt + Math.max(0, seconds) * 1000 : 0,
+      expiresAt: value.expires_in !== undefined && value.expires_in !== null && Number.isFinite(seconds) ? obtainedAt + Math.min(Math.max(0, seconds), MOST_SECONDS) * 1000 : 0,
       obtainedAt, scope: typeof value.scope === "string" ? value.scope : settings.scope,
     };
-    failures.delete(token.id);
-    await store.set(token);
-    onChange();
-    return token;
   }
   function tokenRequest(settings, grant) {
     const headers = { "Content-Type": FORM, Accept: "application/json" };
@@ -131,8 +172,11 @@ function createOAuth({ store, fetcher = fetch, openBrowser, onChange = () => {},
     if (newer && newer !== token && !endsSoon(newer, now())) return newer; // Renewed while the person was asked.
     if (!running.has(id)) {
       const run = request(target, settings, settings.grantType === "client_credentials" ? grant : refreshGrant(newer || token), { previous: newer || token })
-        .catch((error) => { failures.set(id, error.message); onChange(); throw error; })
-        .finally(() => running.delete(id));
+        .catch((error) => {
+          if (running.get(id) === run) { failures.set(id, error.message); onChange(); }
+          throw error;
+        })
+        .finally(() => { if (running.get(id) === run) running.delete(id); });
       run.catch(() => {});
       running.set(id, run);
     }
@@ -162,7 +206,8 @@ function createOAuth({ store, fetcher = fetch, openBrowser, onChange = () => {},
       return { token: await renew(target, settings, token, how), renewed: true };
     } catch (error) {
       if (error.approval || how.signal?.aborted) throw error;
-      if (token && !ended(token, now())) return { token, renewed: false }; // Still good for a moment.
+      const kept = store.get(idOf(target, settings)); // Maybe from a login in the meantime.
+      if (kept && !ended(kept, now())) return { token: kept, renewed: false }; // Still good, if only for a moment.
       // RFC 6749, 5.2: the refresh token itself is over, so only a login helps.
       if (error.refused) throw loginNeeded(tr`${error.message} Auth 탭에서 다시 로그인해요.`, settings);
       throw error;
@@ -181,7 +226,7 @@ function createOAuth({ store, fetcher = fetch, openBrowser, onChange = () => {},
   }
   async function signIn(target, settings, check) {
     cancel();
-    const id = idOf(target, settings), mine = login = { id, until: now() + loginMs, stop: null, stopped: false };
+    const id = idOf(target, settings), mine = login = { id, ...ids(target), until: now() + loginMs, stop: null, stopped: false };
     const stopped = () => Object.assign(Error(tr("로그인을 취소했어요.")), { cancelled: true });
     failures.delete(id);
     onChange();
@@ -204,10 +249,12 @@ function createOAuth({ store, fetcher = fetch, openBrowser, onChange = () => {},
       }))) url.searchParams.set(name, value);
       await openBrowser(url.toString());
       const code = await callback.code;
-      mine.stop = null;
-      await request(target, settings, { grant_type: "authorization_code", code, redirect_uri: callback.redirectUri, code_verifier: verifier });
+      const exchange = new AbortController();
+      mine.stop = () => exchange.abort();
+      await request(target, settings, { grant_type: "authorization_code", code, redirect_uri: callback.redirectUri, code_verifier: verifier }, { signal: exchange.signal });
+      if (exchange.signal.aborted) throw stopped();
     } catch (error) {
-      const shown = error.oauth ? Error(tr`로그인하지 못했어요. ${reason(error.oauth, [settings.clientSecret])}`) : error;
+      const shown = mine.stopped ? stopped() : error.oauth ? Error(tr`로그인하지 못했어요. ${reason(error.oauth, [settings.clientSecret])}`) : error;
       if (!shown.cancelled) failures.set(id, shown.message);
       throw shown;
     } finally {
@@ -228,14 +275,16 @@ function createOAuth({ store, fetcher = fetch, openBrowser, onChange = () => {},
   // What the screen shows about a token. The token itself never goes there.
   async function status(target) {
     await store.load();
+    // The settings may be other ones by now, but it is still the login of this place.
+    const waitingUntil = login && isAt(target)(login) ? login.until : 0;
     let settings;
     try { settings = resolveSettings(target.auth, target.values); } catch (error) {
-      return { state: "unset", problem: error.message, waitingUntil: 0 };
+      return { state: "unset", problem: error.message, waitingUntil, waitingOther: !!waitingUntil };
     }
     const id = idOf(target, settings), token = store.get(id);
     return {
       state: !token ? "none" : ended(token, now()) ? "expired" : "ready",
-      grantType: settings.grantType, problem: failures.get(id) || "", waitingUntil: login?.id === id ? login.until : 0,
+      grantType: settings.grantType, problem: failures.get(id) || "", waitingUntil, waitingOther: !!waitingUntil && login.id !== id,
       ...(token ? { expiresAt: token.expiresAt, scope: token.scope, canRefresh: !!token.refreshToken, kept: store.kept } : {}),
     };
   }
@@ -246,24 +295,30 @@ function createOAuth({ store, fetcher = fetch, openBrowser, onChange = () => {},
     await renew(target, settings, token, { check });
   }
   // Also those from before the settings were changed.
-  async function clear(target) {
+  const clear = (target) => forget(isAt(target));
+  // wanted({ collectionId, environmentId, owner }): whether its tokens go away.
+  async function forget(wanted) {
     await store.load();
-    const mine = ids(target);
-    await store.remove((token) => Object.keys(mine).every((name) => token[name] === mine[name]));
-    failures.clear();
-    onChange();
+    if (login && wanted(login)) cancel();
+    drop(wanted);
+    const problems = [...failures.keys()].filter((id) => {
+      const [collectionId, environmentId, owner] = JSON.parse(id); // See idOf.
+      return wanted({ collectionId, environmentId, owner });
+    });
+    for (const id of problems) failures.delete(id);
+    const gone = store.list().filter(wanted);
+    gone.forEach(retire);
+    const removing = store.remove((token) => gone.includes(token));
+    if (gone.length || problems.length) onChange();
+    await removing;
   }
   return {
     load: () => store.load(),
-    authorize, obtain, refresh, clear, cancel, status,
+    authorize, obtain, refresh, clear, forget, cancel, status,
     signingIn: () => !!login,
-    async forgetCollections(exists) {
-      await store.load();
-      await store.remove(({ collectionId }) => !exists(collectionId));
-    },
     // What has to stay hidden, for the places that hide secrets.
-    secrets: (collectionId) => store.list().filter((token) => collectionId === undefined || token.collectionId === collectionId)
-      .flatMap(({ accessToken, refreshToken }) => [accessToken, refreshToken].filter(Boolean)),
+    secrets: (collectionId) => [...new Set([...store.list().flatMap((token) => valuesOf(token).map((value) => ({ collectionId: token.collectionId, value }))), ...over]
+      .filter((item) => collectionId === undefined || item.collectionId === collectionId).map(({ value }) => value))],
   };
 }
 

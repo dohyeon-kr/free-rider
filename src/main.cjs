@@ -30,6 +30,7 @@ const { macMenu } = require("./mac-menu.cjs");
 const { createSender, withHidden } = require("./modules/runner/send.cjs");
 const { EnvironmentFiles } = require("./modules/env/files.cjs");
 const { createOAuth } = require("./modules/auth/oauth.cjs");
+const { hasAuthOwner } = require("./modules/runner/context.cjs");
 const { TokenStore } = require("./modules/auth/token-store.cjs");
 const { createUpdateController } = require("./modules/update/index.cjs");
 const { LanguagePreference } = require("./modules/language.cjs");
@@ -448,9 +449,8 @@ handle("workspace-save", async (value, { seen } = {}) => {
   );
   if (!saved) return { stale: true };
   for (const id of gitRoots.keys()) if (!ids.has(id)) gitRoots.delete(id);
-  // Not those the page has not saved yet: they are in neither.
-  const deleted = new Set((before?.collections || []).map((col) => col.id).filter((id) => !ids.has(id)));
-  if (deleted.size) await oauth.forgetCollections((id) => !deleted.has(id));
+  // Not the tokens of what the page has not saved yet: that is in neither.
+  await oauth.forget((place) => hasAuthOwner(before?.collections, place) && !hasAuthOwner(value.collections, place));
   dirty = false;
   win.setDocumentEdited(false);
   return true;
@@ -651,7 +651,7 @@ app.whenReady().then(async () => {
   }
   await oauth.load(); // MCP hides these tokens from its first answer on.
   const stored = await workspace.load({ peek: true }).catch(() => null);
-  if (stored) await oauth.forgetCollections((id) => stored.collections?.some((col) => col.id === id));
+  if (stored) await oauth.forget((place) => !hasAuthOwner(stored.collections, place));
   // Initialize before loading the renderer: its first update-state IPC call
   // must never see the temporary "initializing" fallback.
   updater = createUpdateController({

@@ -35,18 +35,21 @@ export function oauthFields(value, change) {
   );
 }
 
-const time = (at) => new Date(at).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const time = (at) => new Date(at).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+  ...(new Date(at).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) });
 const isPlain = (address) => /^http:\/\/(?!localhost[:/]|127\.|\[::1\])/i.test(String(address || "").trim());
 
 // The token of `place()` ({ request, environment, collection }) and its buttons.
 // Hidden while no OAuth settings count there.
 export function oauthToken(place, value = null) {
   const root = el("div", { class: "oauth-token", hidden: true, role: "group", "aria-label": tr("OAuth 2.0 토큰") });
-  let round = 0, failed = "", busy = false;
+  let round = 0, failed = "", busy = false, pressed = "";
+  const focusedAction = () => root.contains(document.activeElement) ? document.activeElement.dataset.oauthAction : "";
   const act = (name) => async () => {
     failed = "";
     busy = name !== "oauth-obtain";
     const wait = api[name](place()).catch((error) => { failed = error.message; }).finally(() => { busy = false; });
+    if (busy) pressed = focusedAction(); // A button that is turned off loses the focus.
     if (busy) for (const item of root.querySelectorAll("button")) item.disabled = true;
     await wait;
     await draw();
@@ -57,9 +60,10 @@ export function oauthToken(place, value = null) {
 
   function parts(status) {
     const login = status.grantType !== "client_credentials";
-    if (status.state === "unset") return { title: tr("토큰을 받을 수 없어요"), text: status.problem, buttons: [] };
-    if (status.waitingUntil) return { title: tr("브라우저에서 로그인을 기다리고 있어요"), text: tr`${time(status.waitingUntil)}까지 기다려요.`,
+    if (status.waitingUntil) return { title: tr("브라우저에서 로그인을 기다리고 있어요"),
+      text: status.waitingOther ? tr("그사이 설정이 바뀌었어요. 취소하고 다시 로그인해요.") : tr`${time(status.waitingUntil)}까지 기다려요.`,
       buttons: [button(tr("취소"), () => api["oauth-cancel"](), { "data-oauth-action": "cancel" })] };
+    if (status.state === "unset") return { title: tr("토큰을 받을 수 없어요"), text: status.problem, buttons: [] };
     const renews = login ? tr("만료되면 요청을 보내기 전에 새로 받아요.") : tr("요청을 보낼 때 자동으로 받아요.");
     if (status.state === "none") return { title: tr("토큰이 없어요"), text: login ? tr("기본 브라우저에서 로그인하고 돌아와요.") : renews, buttons: [get(tr("토큰 받기"))] };
     const can = !login || status.canRefresh, ended = status.state === "expired";
@@ -79,7 +83,8 @@ export function oauthToken(place, value = null) {
     root.hidden = !status;
     if (!status) return root.replaceChildren();
     const { title, text, buttons } = parts(status), problem = status.state !== "unset" && !status.waitingUntil && (status.problem || failed);
-    const focused = root.contains(document.activeElement) ? document.activeElement.dataset.oauthAction : "";
+    const focused = focusedAction() || (document.activeElement === document.body ? pressed : "");
+    pressed = "";
     root.replaceChildren(
       el("div", { class: "oauth-state", role: "status" },
         el("strong", { text: title }), el("p", { class: "hint", text }),

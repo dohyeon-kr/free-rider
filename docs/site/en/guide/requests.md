@@ -77,12 +77,13 @@ Free Rider gets a token, sends it in a `Bearer` header, and fetches a new one wh
 Implicit and Password are not supported because they are [no longer recommended](https://www.rfc-editor.org/rfc/rfc9700.html).
 
 1. Choose **OAuth 2.0** as the **Auth type** and fill in the Auth URL, Access Token URL and Client ID. Enter a Client Secret only if you have one.
-2. Register the Callback URL with the login server. If you leave it empty it is `http://127.0.0.1/callback`, with a free port for each login. If your server needs the exact port, choose one, such as `http://127.0.0.1:8765/callback`, and enter the same address in both places.
+2. Register the Callback URL with the login server. If you leave it empty it is `http://127.0.0.1/callback`, with a free port for each login. If your server needs the exact port, choose one, such as `http://127.0.0.1:8765/callback`, and enter the same address in both places. It is sent exactly as you type it, including a final `/`.
 3. Press **Get token** and log in with the browser. The login stops after 5 minutes, or when you press **Cancel**.
 
 - **Expiry**: from one minute before the end, a new token is fetched before a request is sent. Rides do the same. If that fails, the request is not sent and you see why.
 - **When you have to log in again**: sending a request or running a Ride never opens the browser by itself. Log in from the Auth tab.
-- **Clear**: removes the token from this computer only. It does not log you out at the server.
+- **When the server ends a token early**: the response is 401 and the log says why. Get a new token in the Auth tab.
+- **Clear**: removes the token from this computer only. It does not log you out at the server. Deleting a collection, folder, request or environment and saving also removes its tokens.
 - **Extra parameters**: if your server takes more values, add them to the Auth URL, such as `?prompt=consent`.
 
 Tokens are encrypted in a file separate from your collections, so they never reach a Git repository, an exported file, Track or an AI tool. The Client Secret follows the same [sharing rules](./git.md#values-excluded-from-shared-files) as a password. In a collection you share with your team, write it as a variable such as <code v-pre>{{CLIENT_SECRET}}</code>.

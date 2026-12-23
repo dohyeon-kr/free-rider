@@ -9,6 +9,7 @@ const { createOAuth } = require("../src/modules/auth/oauth.cjs");
 const { TokenStore } = require("../src/modules/auth/token-store.cjs");
 const { callbackAddress, waitForCallback } = require("../src/modules/auth/loopback.cjs");
 const { mergeAuth, switchAuth } = require("../src/modules/auth/config.mjs");
+const { hasAuthOwner } = require("../src/modules/runner/context.cjs");
 const { createLoginServer, openBrowser } = require("../src/oauth-smoke.cjs");
 
 const codec = { isEncryptionAvailable: () => true, encryptString: (text) => Buffer.from(text).reverse(), decryptString: (bytes) => Buffer.from(bytes).reverse().toString() };
@@ -242,6 +243,171 @@ test("the callback is on this computer only, and a taken port says so", async (t
   await assert.rejects(local.code, /done/);
 });
 
+test("the Callback URL goes out the way it was typed", async (t) => {
+  const port = await new Promise((resolve) => { const probe = net.createServer().listen(0, "127.0.0.1", () => { const { port } = probe.address(); probe.close(() => resolve(port)); }); });
+  const { server, oauth, target } = await setup(t);
+  for (const callbackUrl of [`http://127.0.0.1:${port}`, `http://127.0.0.1:${port}/`, `http://127.0.0.1:${port}/Call%20back/x`]) {
+    await oauth.obtain(target({ callbackUrl }));
+    assert.equal(server.requests("/authorize").at(-1).query.redirect_uri, callbackUrl);
+    assert.equal(server.requests("/token").at(-1).form.redirect_uri, callbackUrl);
+  }
+  await oauth.obtain(target({ callbackUrl: "http://LocalHost" }));
+  assert.match(server.requests("/authorize").at(-1).query.redirect_uri, /^http:\/\/LocalHost:\d+$/, "a free port is put in, and nothing else");
+});
+
+test("port 80 in the Callback URL is port 80", async () => {
+  const address = callbackAddress("http://127.0.0.1:80/callback");
+  assert.equal(address.port, 80);
+  assert.equal(address.redirectUri(80), "http://127.0.0.1:80/callback");
+  assert.deepEqual(address.hosts(80), ["127.0.0.1", "127.0.0.1:80"], "a browser leaves :80 out");
+  assert.deepEqual(address.hosts(8765), ["127.0.0.1:8765"]);
+  // Taken or not allowed on most computers. Never another port without a word.
+  const opened = await waitForCallback({ callbackUrl: "http://127.0.0.1:80/callback", state: "s", timeoutMs: 1000 }).catch((error) => error);
+  if (opened instanceof Error) assert.match(opened.message, /80번 포트.*포트를 바꿔요/);
+  else { assert.equal(opened.redirectUri, "http://127.0.0.1:80/callback"); opened.close(Error("done")); }
+});
+
+// The token server answers only after `release`.
+function hold(server) {
+  let release;
+  server.change.wait = new Promise((resolve) => { release = () => { server.change.wait = null; resolve(); }; });
+  return release;
+}
+const asked = async (server, count) => { while (server.requests("/token").length < count) await new Promise((resolve) => setTimeout(resolve, 5)); };
+
+test("a token that comes after the login was stopped is not kept", async (t) => {
+  const { server, oauth, target } = await setup(t);
+  const release = hold(server);
+  const said = assert.rejects(oauth.obtain(target()), /취소/);
+  await asked(server, 1);
+  assert.ok((await oauth.status(target())).waitingUntil > 0);
+  oauth.cancel();
+  await said;
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const { state, problem } = await oauth.status(target());
+  assert.deepEqual([state, problem], ["none", ""]);
+});
+
+test("a token that comes after it was deleted is not kept", async (t) => {
+  const { server, clock, oauth, target } = await setup(t);
+  await oauth.obtain(target());
+  clock.now += 3600 * 1000;
+  const release = hold(server), sending = oauth.authorize(target());
+  await asked(server, 2);
+  await oauth.clear(target());
+  release();
+  const { token } = await sending;
+  assert.ok(server.accessTokens.has(token.accessToken), "the request that waited for it still goes out");
+  assert.equal((await oauth.status(target())).state, "none");
+  assert.ok(oauth.secrets("c").includes(token.accessToken), "and it stays hidden");
+  // The same for Client Credentials, where there may be no token before.
+  const auth = { grantType: "client_credentials" }, again = hold(server), first = oauth.authorize(target(auth));
+  await asked(server, 3);
+  await oauth.clear(target(auth));
+  again();
+  await first;
+  assert.equal((await oauth.status(target(auth))).state, "none");
+  assert.equal((await oauth.authorize(target(auth))).renewed, true);
+  assert.equal((await oauth.status(target(auth))).state, "ready");
+});
+
+test("a renewal that ends late does not replace a newer login", async (t) => {
+  const { server, clock, oauth, target } = await setup(t);
+  await oauth.obtain(target());
+  clock.now += 3600 * 1000;
+  const release = hold(server), sending = oauth.authorize(target());
+  await asked(server, 2);
+  server.change.wait = null; // The login after it is quicker.
+  await oauth.obtain(target());
+  const { token } = await oauth.authorize(target());
+  release();
+  assert.equal((await sending).token.accessToken, token.accessToken, "the waiting request uses the newer one");
+  assert.equal((await oauth.authorize(target())).token.accessToken, token.accessToken);
+  // Many servers end the old refresh token at a new login, so the late answer is a no.
+  clock.now += 3600 * 1000;
+  const late = hold(server), waiting = oauth.authorize(target());
+  await asked(server, 4);
+  server.change.wait = null;
+  server.refreshTokens.clear();
+  await oauth.obtain(target());
+  late();
+  assert.ok((await waiting).token.expiresAt > clock.now);
+  assert.equal((await oauth.status(target())).problem, "");
+});
+
+test("a login can still be stopped after its settings were changed", async (t) => {
+  let url = "";
+  const { oauth, target } = await setup(t, { openBrowser: async (value) => { url = value; } });
+  const said = assert.rejects(oauth.obtain(target()), /취소/);
+  while (!url) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal((await oauth.status(target())).waitingOther, false);
+  for (const change of [{ scope: "other" }, { clientId: "" }]) {
+    const status = await oauth.status(target(change));
+    assert.ok(status.waitingUntil > 0, JSON.stringify(change));
+    assert.equal(status.waitingOther, true);
+  }
+  assert.equal((await oauth.status({ ...target(), owner: "request:x" })).waitingUntil, 0, "the login of another request");
+  oauth.cancel();
+  await said;
+  assert.equal((await oauth.status(target({ scope: "other" }))).waitingUntil, 0);
+});
+
+test("replaced tokens stay hidden, but only the latest of them", async (t) => {
+  const { server, oauth, target } = await setup(t);
+  await oauth.obtain(target());
+  const [first] = server.accessTokens;
+  await oauth.refresh(target());
+  assert.ok(oauth.secrets("c").includes(first));
+  assert.ok(!oauth.secrets("other").includes(first));
+  let count = 0;
+  server.change.token = (req, res) => res.writeHead(200, { "Content-Type": "application/json" })
+    .end(JSON.stringify({ access_token: `long-${count += 1}-`.padEnd(8000, "x"), refresh_token: "refresh-" + count, expires_in: 300 }));
+  for (let i = 0; i < 140; i += 1) await oauth.refresh(target());
+  const secrets = oauth.secrets();
+  assert.ok(secrets.join("").length < 100 * 1024, String(secrets.join("").length));
+  assert.ok(!secrets.includes(first));
+  for (const name of ["long-140-", "long-139-", "long-134-"]) assert.ok(secrets.some((value) => value.startsWith(name)), name);
+});
+
+test("tokens of deleted requests, folders and environments are forgotten", async (t) => {
+  const { oauth, target } = await setup(t);
+  const collection = { id: "c", requests: [{ id: "r" }, { id: "gone" }], folders: [{ path: "in" }], environments: [{ id: "e" }] };
+  const places = [["c", "e", "collection"], ["c", "e", "request:r"], ["c", "e", "folder:in"], ["c", "default", "collection"]];
+  const deleted = [["c", "e", "request:gone"], ["c", "e", "folder:old"], ["c", "other", "collection"], ["x", "e", "collection"]];
+  const place = ([collectionId, environmentId, owner]) => ({ ...target({ grantType: "client_credentials" }), collectionId, environmentId, owner });
+  for (const item of [...places, ...deleted]) await oauth.obtain(place(item));
+  const after = [{ ...collection, requests: [{ id: "r" }] }];
+  await oauth.forget((token) => !hasAuthOwner(after, token));
+  for (const item of places) assert.equal((await oauth.status(place(item))).state, "ready", item.join());
+  for (const item of deleted) assert.equal((await oauth.status(place(item))).state, "none", item.join());
+});
+
+test("saving does not take away why a login failed", async (t) => {
+  let changes = 0;
+  const { server, oauth, target } = await setup(t, { onChange: () => { changes += 1; } });
+  server.change.deny = true;
+  await assert.rejects(oauth.obtain(target()), /access_denied/);
+  changes = 0;
+  await oauth.forget(({ owner }) => owner === "request:gone");
+  assert.match((await oauth.status(target())).problem, /access_denied/);
+  assert.equal(changes, 0, "and the screen has nothing to draw");
+  await oauth.clear(target());
+  assert.equal((await oauth.status(target())).problem, "");
+  assert.equal(changes, 1);
+});
+
+test("an end that no calendar has is no problem", async (t) => {
+  const { server, oauth, target } = await setup(t);
+  for (const expiresIn of [1e15, Number.MAX_VALUE, "99999999999999999999"]) {
+    server.change.expiresIn = expiresIn;
+    await oauth.obtain(target());
+    const { state, expiresAt } = await oauth.status(target());
+    assert.equal(state, "ready");
+    assert.ok(new Date(expiresAt).toISOString() > "2030");
+  }
+});
+
 test("tokens stay in their own encrypted file, and leave it when they are deleted", async (t) => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "oauth-"));
   t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
@@ -259,7 +425,7 @@ test("tokens stay in their own encrypted file, and leave it when they are delete
   await second.clear(target());
   assert.equal((await open().status(target())).state, "none");
   await second.obtain(target());
-  await second.forgetCollections((id) => id !== "c");
+  await second.forget(({ collectionId }) => collectionId === "c");
   assert.equal((await open().status(target())).state, "none");
   fs.writeFileSync(file, "broken");
   const error = console.error; console.error = () => {};

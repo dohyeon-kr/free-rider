@@ -751,8 +751,11 @@ function createMcpServer(options) {
   const calls = new AsyncLocalStorage();
   const created = createOwn(() => calls.getStore());
   // Everything that was secret at any time since the app started stays hidden,
-  // also after a key was replaced.
+  // also after a key was replaced. OAuth tokens change every few minutes, so only
+  // those the login still knows are looked for: no record holds one (runner/send.cjs).
   const secrets = new Map();
+  let tokens = new Map();
+  const isKnown = (value) => secrets.has(value) || tokens.has(value);
   let masker = createMasker([]);
   // Values an AI tool made up itself. It could guess at a secret that way, and see
   // from what gets hidden whether it was right (masker.cjs), so they are marked.
@@ -761,7 +764,7 @@ function createMcpServer(options) {
   const typed = new Set(), written = { sent: [], saved: new Map() };
   const MOST_SENT = 20, MOST_WRITTEN = 20 * 1024 * 1024;
   const typedBy = (collections) => {
-    for (const { value } of workspaceSecrets({ collections })) if (!secrets.has(value)) typed.add(value);
+    for (const { value } of workspaceSecrets({ collections })) if (!isKnown(value)) typed.add(value);
   };
   let line = Promise.resolve();
   let round = 0;
@@ -852,13 +855,14 @@ function createMcpServer(options) {
   }
 
   async function refreshMask() {
-    const fresh = workspaceSecrets(await loadWorkspace(), { captured: capturedValues(), cookies: await cookies(), tokens: oauthSecrets() })
-      .filter(({ value }) => !secrets.has(value));
-    if (fresh.length) {
+    const found = workspaceSecrets(await loadWorkspace(), { captured: capturedValues(), cookies: await cookies(), tokens: oauthSecrets() });
+    const fresh = found.filter(({ value }) => !isKnown(value)), before = tokens;
+    for (const { value, label, kind } of found) if (kind !== "token" && !secrets.has(value)) secrets.set(value, label);
+    tokens = new Map(found.filter(({ kind, value }) => kind === "token" && !secrets.has(value)).map(({ value, label }) => [value, label]));
+    if (fresh.length || tokens.size !== before.size) {
       const back = fresh.filter(({ kind, value }) => ["captured", "cookie", "token"].includes(kind) && !typed.has(value)).map(({ value }) => value);
       if (back.length) for (const value of valuesIn(back, [...written.sent, ...written.saved.values()])) typed.add(value);
-      for (const { value, label } of fresh) if (!secrets.has(value)) secrets.set(value, label);
-      masker = createMasker([...secrets].map(([value, label]) => ({ value, label, typed: typed.has(value) })));
+      masker = createMasker([...secrets, ...tokens].map(([value, label]) => ({ value, label, typed: typed.has(value) })));
       masker.isTyped = (value) => typed.has(value);
     }
     calls.getStore().mask = masker;

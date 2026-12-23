@@ -104,10 +104,26 @@ async function run({ js, poll, win, screenshot }) {
     await press("obtain");
     await state("브라우저에서 로그인을 기다리고 있어요");
     await screenshot("oauth-waiting");
+    await type("[data-oauth=scope]", "other");
+    await until(`$('.oauth-token .hint').textContent.includes('설정이 바뀌었어요')`);
+    assert.equal(await read(`!!$('[data-oauth-action=cancel]')`), true, "the login can still be stopped");
+    await screenshot("oauth-waiting-changed");
+    await type("[data-oauth=scope]", scope);
     await press("cancel");
     await state("토큰이 없어요");
     assert.equal(await read(`!!$('.oauth-token .error')`), false, "stopping is not an error");
     away = false;
+    // The login is done, but the token comes only after it was stopped.
+    let release;
+    server.change.wait = new Promise((resolve) => { release = resolve; });
+    await press("obtain");
+    await poll(() => server.requests("/token").length === 1);
+    await press("cancel");
+    await state("토큰이 없어요");
+    server.change.wait = null;
+    release();
+    await js(`new Promise(resolve=>setTimeout(resolve,300))`);
+    assert.equal(await read(`$('.oauth-token strong').textContent`), "토큰이 없어요", "a token that comes too late is not kept");
     server.change.deny = true;
     await press("obtain");
     await until(`$('.oauth-token .error')?.textContent.includes('access_denied')`);
@@ -126,9 +142,12 @@ async function run({ js, poll, win, screenshot }) {
     }
     win.setContentSize(width, height);
     // 90 seconds are over soon, so the next request gets a new one first.
+    const focused = (name) => until(`document.activeElement.dataset.oauthAction===${JSON.stringify(name)}`);
+    await js(`document.querySelector('[data-oauth-action=refresh]').focus()`);
     await press("refresh");
     await poll(() => server.requests("/token").some(({ form }) => form.grant_type === "refresh_token"));
     await state("토큰을 받았어요");
+    await focused("refresh");
     const secrets = [...server.accessTokens, ...server.refreshTokens];
     assert.ok(secrets.length >= 3);
     const seen = await js(`(async()=>JSON.stringify([document.documentElement.innerHTML, await window.client['workspace-load'](), await window.client['network-history']()]))()`);
@@ -138,8 +157,10 @@ async function run({ js, poll, win, screenshot }) {
     await type("#authType", "oauth2");
     await until(`$('[data-oauth=clientId]')?.value===${JSON.stringify(clientId)}`);
     await state("토큰을 받았어요");
+    await js(`document.querySelector('[data-oauth-action=clear]').focus()`);
     await press("clear");
     await state("토큰이 없어요");
+    await focused("obtain");
     await type("[data-oauth=grantType]", "client_credentials");
     await until(`!$('[data-oauth=authUrl]')`);
     await js(`document.querySelector('#sendRequest').click()`);

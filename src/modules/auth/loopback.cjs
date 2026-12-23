@@ -11,12 +11,19 @@ const { DEFAULT_CALLBACK } = require("./config.mjs");
 const HOSTS = { "127.0.0.1": ["127.0.0.1"], "[::1]": ["::1"], localhost: ["127.0.0.1", "::1"] };
 const TRIES = 5;
 
+// Servers compare this address letter by letter (RFC 6749, 3.1.2.3), so it goes
+// out as it was typed, and not as URL would write it: without ":80", with a "/".
 function callbackAddress(value) {
-  let url;
-  try { url = new URL(String(value || "").trim() || DEFAULT_CALLBACK); } catch { url = null; }
-  if (!url || url.protocol !== "http:" || !Object.hasOwn(HOSTS, url.hostname) || url.username || url.password || url.search || url.hash)
-    throw Error(tr`Callback URL은 ${DEFAULT_CALLBACK}처럼 이 컴퓨터의 주소여야 해요.`);
-  return { name: url.hostname, addresses: HOSTS[url.hostname], port: Number(url.port) || 0, path: url.pathname };
+  const typed = String(value || "").trim() || DEFAULT_CALLBACK;
+  const [, start, port = "", path = ""] = /^(http:\/\/(?:127\.0\.0\.1|\[::1\]|localhost))(?::(\d+))?(\/[^\s?#\\]*)?$/i.exec(typed) || [];
+  if (!start || !URL.canParse(typed)) throw Error(tr`Callback URL은 ${DEFAULT_CALLBACK}처럼 이 컴퓨터의 주소여야 해요.`);
+  const url = new URL(typed), chosen = Number(port);
+  return {
+    addresses: HOSTS[url.hostname], port: chosen, path: url.pathname,
+    redirectUri: (opened) => chosen ? typed : `${start}:${opened}${path}`,
+    // What a browser calls this address. It leaves the usual port out.
+    hosts: (opened) => [...(opened === 80 ? [url.hostname] : []), `${url.hostname}:${opened}`],
+  };
 }
 
 const same = (a, b) => {
@@ -63,6 +70,7 @@ async function openPorts({ addresses, port }, handler) {
       return { servers, port: chosen };
     } catch (error) {
       shut(servers);
+      if (error.code === "EACCES") throw Error(tr`${chosen}번 포트를 열 권한이 없어요. Callback URL의 포트를 바꿔요.`, { cause: error });
       if (error.code !== "EADDRINUSE") throw error;
       if (port || time >= TRIES) throw Error(tr`${chosen}번 포트를 다른 프로그램이 쓰고 있어요. Callback URL의 포트를 바꿔요.`, { cause: error });
     }
@@ -73,7 +81,7 @@ async function openPorts({ addresses, port }, handler) {
 // port is closed by then, whatever ended the login.
 async function waitForCallback({ callbackUrl, state, timeoutMs }) {
   const address = callbackAddress(callbackUrl);
-  let settle, timer, servers = [], host = "";
+  let settle, timer, servers = [], hosts = [];
   const code = new Promise((resolve, reject) => { settle = { resolve, reject }; });
   code.catch(() => {}); // It may end before anybody waits for it.
   const finish = (how, value) => {
@@ -88,7 +96,7 @@ async function waitForCallback({ callbackUrl, state, timeoutMs }) {
     let url;
     try { url = new URL(req.url, "http://callback"); } catch { return res.writeHead(400, { Connection: "close" }).end(); }
     const refuse = (status) => answer(res, status, tr("로그인 주소가 아니에요"), tr("Free Rider에서 로그인을 다시 시작해요."));
-    if (!settle || req.headers.host !== host || url.pathname !== address.path) return refuse(404);
+    if (!settle || !hosts.includes(req.headers.host) || url.pathname !== address.path) return refuse(404);
     if (req.method !== "GET") return refuse(405);
     const one = (name) => { const all = url.searchParams.getAll(name); return all.length === 1 ? all[0] : ""; };
     // Not the answer to this login. Another page may have sent it, so it does not end the login either.
@@ -102,9 +110,9 @@ async function waitForCallback({ callbackUrl, state, timeoutMs }) {
   };
   const opened = await openPorts(address, handler);
   servers = opened.servers;
-  host = `${address.name}:${opened.port}`;
+  hosts = address.hosts(opened.port);
   timer = setTimeout(() => finish("reject", Error(tr`${Math.round(timeoutMs / 60000)}분 안에 로그인하지 않아서 그만뒀어요.`)), timeoutMs);
-  return { redirectUri: `http://${host}${address.path}`, code, close: (reason) => finish("reject", reason) };
+  return { redirectUri: address.redirectUri(opened.port), code, close: (reason) => finish("reject", reason) };
 }
 
 module.exports = { callbackAddress, waitForCallback };
