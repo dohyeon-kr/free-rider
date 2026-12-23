@@ -1687,12 +1687,6 @@ function realtimeRequestView(col, r) {
             "data-role": "realtime-message",
             "aria-label": tr("WebSocket 메시지"),
             placeholder: '{ "type": "subscribe" }',
-            onKeydown: (event) => {
-              if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-                event.preventDefault();
-                action(() => sendRealtimeMessage(col, r));
-              }
-            },
           },
         ),
         button(
@@ -3560,11 +3554,12 @@ function handleAppShortcut(shortcut) {
     selectTab(numberedTabIndex(state.tabs.length, Number(shortcut.slice(-1))));
   else if (shortcut === "search") $("search").focus();
   else if (shortcut === "settings" && api.language) showSettings();
-  else if (shortcut === "send-request" && active()?.kind === "request")
-    sendRequest(
-      c(),
-      c().requests.find((r) => r.id === active().id),
-    );
+  else if (shortcut === "send-request" && active()?.kind === "request") {
+    const col = c(), request = col.requests.find((r) => r.id === active().id);
+    // In the message box the same keys send the message, not the connection button.
+    if (document.activeElement?.dataset.role === "realtime-message") action(() => sendRealtimeMessage(col, request));
+    else sendRequest(col, request);
+  }
 }
 api.onShortcut(handleAppShortcut);
 api.onSaveBeforeClose?.(() =>
