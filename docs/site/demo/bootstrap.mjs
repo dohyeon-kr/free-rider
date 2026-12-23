@@ -1,7 +1,20 @@
-import { createDemoClient, SCENARIOS } from './client.mjs';
+import { createDemoClient, SCENARIOS, VIEWS } from './client.mjs';
+import { createFlight } from './flight.mjs';
+import { fillEnglishGaps } from './english-gaps.mjs';
+
+// The app makes its ids with crypto.randomUUID, which browsers leave out on plain http previews.
+if (!crypto.randomUUID) crypto.randomUUID = () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = bytes[6] & 15 | 64; bytes[8] = bytes[8] & 63 | 128;
+  return [...bytes].map((byte, i) => ([4, 6, 8, 10].includes(i) ? '-' : '') + byte.toString(16).padStart(2, '0')).join('');
+};
 
 const channel = 'free-rider-demo';
-const locale = new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'ko';
+const query = new URLSearchParams(location.search);
+const locale = query.get('lang') === 'en' ? 'en' : 'ko';
+const view = VIEWS.includes(query.get('view')) ? query.get('view') : 'request';
+// Side by side needs room for both halves; the app's own toggle still switches it.
+const layout = innerWidth >= 1200 ? 'horizontal' : 'vertical';
 const text = locale === 'en' ? {
   ready: 'Sample workspace · Nothing leaves this demo',
   missing: 'This sample request was removed. Reset the demo to restore it.',
@@ -34,22 +47,61 @@ function selectScenario(id, focus = false) {
   return true;
 }
 
+/** Opens a dialog for show: no focus grab from the page around the demo. */
+function withoutFocus(run) {
+  const dialog = document.getElementById('dialog'), { focus } = HTMLElement.prototype;
+  dialog.showModal = () => dialog.setAttribute('open', '');
+  HTMLElement.prototype.focus = () => {};
+  run();
+  setTimeout(() => { delete dialog.showModal; HTMLElement.prototype.focus = focus; }, 120);
+}
+/** The main step of each screen, pressed once when the screen comes into view. */
+function play() {
+  if (view === 'request') document.getElementById('sendRequest')?.click();
+  if (view === 'ride') {
+    document.getElementById('runSelected')?.click();
+    // On a phone the steps are below the fold, so the results would arrive unseen.
+    const scroller = document.getElementById('view');
+    if (innerWidth < 761) scroller.scrollTo({ top: scroller.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+  if (view === 'git') withoutFocus(() => document.getElementById('gitCommit')?.click());
+  if (view === 'spec') {
+    document.querySelector('[data-view="spec"] .primary')?.click();
+    setTimeout(() => {
+      document.querySelector('.sync-change')?.setAttribute('open', '');
+      // Scrolls this screen only: scrollIntoView would move the page around it too.
+      const review = document.querySelector('.sync-review'), scroller = document.getElementById('view');
+      if (review) scroller.scrollTop += review.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 20;
+    }, 60);
+  }
+}
+
 export async function startDemo(scripts) {
   try {
     document.documentElement.lang = locale;
+    document.documentElement.dataset.demoView = view;
+    const flight = view === 'request' ? createFlight() : null;
+    const samples = ['spec', 'git'].includes(view) ? (await import('./samples.mjs')).default : null;
     window.client = createDemoClient({
-      onEvent: post,
+      view, layout, samples, delay: view === 'request' ? 620 : 420,
+      onEvent: event => {
+        if (event.type === 'request-start') flight?.send();
+        else if (event.type === 'response') flight?.land();
+        else if (event.type === 'cancelled') flight?.stop();
+        post(event);
+      },
       copy: navigator.clipboard ? text => navigator.clipboard.writeText(text) : undefined,
     });
     // Installing the adapter BEFORE evaluating app.js is essential: it captures window.client.
     for (const script of scripts) await import(script);
     await window.appReady;
-    selectScenario('login');
+    if (locale === 'en') fillEnglishGaps();
+    if (view === 'request') selectScenario('login');
     document.getElementById('appVersion').textContent = 'BROWSER DEMO';
     document.getElementById('status').textContent = text.ready;
     document.getElementById('saveWorkspace').title = locale === 'en'
       ? 'Save in this session only. Reset clears all changes.' : '현재 세션에만 저장합니다. 초기화하면 변경 내용이 지워집니다.';
-    let selected = null;
+    let selected = null, played = false;
     const syncSelection = () => {
       document.getElementById('requestUrl')?.setAttribute('aria-label', 'Request URL');
       const name = document.querySelector('.request-heading strong')?.textContent;
@@ -64,6 +116,9 @@ export async function startDemo(scripts) {
       if (event.source !== parent || event.origin !== location.origin || event.data?.channel !== channel) return;
       if (event.data.type === 'select' && SCENARIOS.some(s => s.id === event.data.scenario)) {
         selectScenario(event.data.scenario);
+      } else if (event.data.type === 'play' && !played) {
+        played = true;
+        play();
       }
     };
     window.addEventListener('message', receive);

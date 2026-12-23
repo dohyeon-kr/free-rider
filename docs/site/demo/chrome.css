@@ -16,6 +16,9 @@
 [data-free-rider-demo] .toolbar-actions { min-width: 0; }
 [data-free-rider-demo] :is(#gitButton, #runnerButton, #envButton, #mcpButton, #updateButton, #announcementButton, #announcementPanel, #shortcuts, #branchStatus) { display: none; }
 [data-free-rider-demo] :is(button, input, textarea, select) { border-radius: 7px; }
+/* Tabs are drawn as an underline, and the address bar is three controls side by side. */
+[data-free-rider-demo] .subtabs button { border-radius: 0; }
+[data-free-rider-demo] .urlbar, [data-free-rider-demo] .urlbar:focus-within { background: none; box-shadow: none; border-radius: 0; }
 [data-free-rider-demo] :is(input, textarea, select):focus { border-color: var(--gold); outline: 1px solid color-mix(in srgb, var(--gold) 20%, transparent); }
 [data-free-rider-demo] button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 [data-free-rider-demo] #sendRequest { color: #151c0c; background: var(--gold); border-color: var(--gold); font-weight: 750; min-width: 76px; }
@@ -25,6 +28,8 @@
 [data-free-rider-demo] .tree-row.selected { background: color-mix(in srgb, var(--gold) 6%, transparent); }
 [data-free-rider-demo] .request-content { min-width: 0; }
 [data-free-rider-demo] .response-body { font-size: 12px; line-height: 1.75; color: #ccdace; }
+/* A long body scrolls; its last line fades instead of being cut through. */
+[data-free-rider-demo] .response-pane { mask-image: linear-gradient(#000 calc(100% - 22px), transparent); }
 [data-free-rider-demo] .empty-response { color: #a6afa9; font-size: 12px; }
 [data-free-rider-demo] .response-toolbar { gap: 8px; }
 [data-free-rider-demo] .response-tools { flex-shrink: 0; }
@@ -32,6 +37,26 @@
 [data-free-rider-demo] #status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 [data-free-rider-demo] #appVersion { color: #a2b38e; font-size: 11px; white-space: nowrap; }
 [data-free-rider-demo] dialog { width: min(640px, calc(100vw - 24px)); max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); }
+/* The letters in flight (flight.mjs). The real text stays in place under them. */
+.demo-flight { position: fixed; inset: 0; z-index: 5; width: 100%; height: 100%; pointer-events: none; }
+[data-flight="send"] .response-pane.waiting > :not(.response-toolbar) { opacity: 0; }
+[data-flight="land"] .response-pane :is(.metrics, .response-body) { opacity: 0; }
+/* The commit dialog opened for show, without taking focus from the page around the demo. */
+[data-demo-view="git"] dialog[open]:not(:modal) { position: fixed; inset: 0; z-index: 4; height: fit-content; margin: auto; box-shadow: 0 0 0 100vmax #0b0d0e99, 0 24px 60px #0008; }
+/* Above and below, the request takes the height its fields need and the response takes the rest. */
+@media (max-width: 1199px) {
+  [data-free-rider-demo] .request-split.vertical .request-pane { flex: 0 0 auto; }
+  [data-free-rider-demo] .request-split.vertical .response-pane { min-height: 190px; }
+  [data-free-rider-demo] .request-split.vertical .request-content textarea { height: auto; min-height: calc(4lh + 20px); max-height: calc(9lh + 20px); field-sizing: content; resize: none; }
+}
+@media (min-width: 561px) and (max-width: 900px) {
+  [data-free-rider-demo] .urlbar { flex-wrap: nowrap; }
+  [data-free-rider-demo] .urlbar > #requestUrl { order: 0; flex: 1 1 0; min-width: 0; }
+}
+@media (min-width: 761px) and (max-width: 900px) {
+  [data-free-rider-demo] { --sidebar: 184px; }
+  [data-free-rider-demo] .request-view { padding-inline: 18px; }
+}
 @media (max-width: 760px) {
   [data-free-rider-demo] .workspace { grid-template-columns: minmax(0, 1fr); }
   [data-free-rider-demo] .workspace > aside,
@@ -43,7 +68,9 @@
   [data-free-rider-demo] .request-split.horizontal { flex-direction: column; }
   [data-free-rider-demo] .request-pane .tabs,
   [data-free-rider-demo] .response-pane .tabs { min-width: 0; overflow-x: auto; white-space: nowrap; }
-  [data-free-rider-demo] .request-view { padding-inline: 16px; }
+  [data-free-rider-demo] .request-view { padding-inline: 14px; }
+  [data-free-rider-demo] .request-heading { padding: 4px 0 12px; }
+  [data-free-rider-demo] .request-content textarea { padding-inline: 4px; }
   [data-free-rider-demo] .response-toolbar .subtabs { gap: 12px; }
   [data-free-rider-demo] .response-tools button:not(:last-child) { display: none; }
   [data-free-rider-demo] .body-toolbar { padding-top: 8px; }
@@ -52,10 +79,24 @@
   [data-free-rider-demo] #appVersion { display: none; }
 }
 @media (max-width: 560px) {
-  /* The address gets a row of its own; a phone cannot show it between two buttons. */
-  [data-free-rider-demo] .urlbar { flex-wrap: wrap; height: auto; justify-content: space-between; }
-  [data-free-rider-demo] #requestUrl { order: 3; flex: 1 0 100%; }
+  /* The commit dialog fits a short screen: the diff scrolls, its buttons stay in view. */
+  [data-demo-view="git"] dialog[open] pre { max-height: 250px; }
+  /* A step shows its request and its result; reordering and deleting need a wider screen. */
+  [data-free-rider-demo] .ride-step > button:not(.text-button, :last-child) { display: none; }
+  [data-free-rider-demo] .ride-step > .text-button { flex: 1; text-align: left; }
+  [data-free-rider-demo] .ride-step > .result { white-space: nowrap; }
+  [data-free-rider-demo] #workTabs .work-tab { padding-inline: 7px; }
+  [data-free-rider-demo] #workTabs .work-tab .label { max-width: 6em; }
+  /* Method and address on one row, Send under them: a phone cannot show the address between two buttons. */
+  [data-free-rider-demo] .urlbar { flex-wrap: wrap; height: auto; gap: 8px; }
+  [data-free-rider-demo] .urlbar > .method-picker { flex: 0 0 74px; width: 74px; height: 42px; }
+  [data-free-rider-demo] .urlbar #httpMethod { width: 74px; padding-inline: 10px; }
+  [data-free-rider-demo] .urlbar > #requestUrl { order: 0; flex: 1 1 0; min-width: 0; height: 42px; padding-inline: 10px; }
+  [data-free-rider-demo] .urlbar > #sendRequest { flex: 1 0 100%; height: 44px; margin: 0; border-radius: 6px; }
   [data-free-rider-demo] .request-pane .subtabs { gap: 0; justify-content: space-between; }
+  [data-free-rider-demo] .response-toolbar .subtabs { gap: 11px; }
+  [data-free-rider-demo] .response-toolbar .subtabs button { font-size: 12px; }
+  [data-free-rider-demo] .response-tools button { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   [data-free-rider-demo] *, [data-free-rider-demo] *::before, [data-free-rider-demo] *::after {

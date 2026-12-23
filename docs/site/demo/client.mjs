@@ -14,7 +14,12 @@ const sampleOrders = [
 const clone = value => structuredClone(value);
 const rows = value => Array.isArray(value) ? value : Object.entries(value || {}).map(([key, value]) => ({ key, value, enabled: true }));
 
-export function createWorkspace() {
+/** Screens the landing can open. Each one is the app's own view, seeded with sample data. */
+export const VIEWS = Object.freeze(['request', 'spec', 'git', 'ride']);
+const COURSE = { id: 'smoke', name: 'Smoke test', stopOnFailure: true,
+  steps: SCENARIOS.map(({ id }) => ({ id: `step-${id}`, requestId: id })) };
+
+export function createWorkspace({ view = 'request', layout = 'vertical', samples = null } = {}) {
   const requests = SCENARIOS.map(scenario => ({
     ...scenario, url: `{{baseUrl}}${scenario.path}`, group: scenario.id === 'orders' ? 'Commerce' : 'Authentication',
     description: 'Sample data only. Nothing is sent to an external API.',
@@ -25,19 +30,23 @@ export function createWorkspace() {
     extract: scenario.id === 'login' ? { authToken: '$.token' } : {},
     assertions: [], manual: true,
   }));
+  const spec = view === 'spec' ? samples?.openapi : null;
+  const tab = view === 'request' ? null : { cid: 'demo-store', kind: view === 'ride' ? 'runner' : view, id: null };
   return {
     collections: [{
-      id: 'demo-store', version: 2, title: 'Store API', source: '',
+      id: 'demo-store', version: 2, title: 'Store API', source: spec?.source || '',
       description: 'Free Rider · Interactive sample workspace',
-      requests, folders: [], vars: [], headers: [], authConfig: { type: 'none' },
+      requests: spec ? clone(spec.requests) : requests,
+      ...(view === 'ride' ? { rides: [clone(COURSE)], activeRideId: COURSE.id } : {}),
+      folders: [], vars: [], headers: [], authConfig: { type: 'none' },
       interceptors: { enabled: false, before: '', after: '' },
       environments: [{ id: 'demo-env', name: 'Sandbox', values: { baseUrl: ORIGIN } }],
       defaultEnvironment: 'demo-env',
     }],
     activeCollection: 'demo-store',
-    tabs: SCENARIOS.map(({ id }) => ({ cid: 'demo-store', kind: 'request', id })),
-    activeTab: 'demo-store|request|login', selectedEnvironments: { 'demo-store': 'demo-env' },
-    layout: 'vertical', collapsed: [],
+    tabs: tab ? [tab] : SCENARIOS.map(({ id }) => ({ cid: 'demo-store', kind: 'request', id })),
+    activeTab: tab ? `demo-store|${tab.kind}|` : 'demo-store|request|login', selectedEnvironments: { 'demo-store': 'demo-env' },
+    layout, collapsed: [],
   };
 }
 
@@ -57,8 +66,8 @@ function pause(delay, signal) {
 }
 
 /** The signature matches preload.cjs / app.js, but intentionally not the desktop executor. */
-export function createDemoClient({ delay = 420, onEvent = () => {}, copy } = {}) {
-  let workspace = createWorkspace();
+export function createDemoClient({ delay = 420, onEvent = () => {}, copy, view = 'request', layout, samples = null } = {}) {
+  let workspace = createWorkspace({ view, layout, samples });
   let pending = null;
   let profile = { id: 'user_demo', name: 'Rider', email: 'rider@example.test', plan: 'free' };
   const runtime = Object.create(null);
@@ -166,5 +175,25 @@ export function createDemoClient({ delay = 420, onEvent = () => {}, copy } = {})
     'announcement-open', 'docs-reference-get', 'docs-reference-open',
     'update-state', 'update-check', 'update-install',
   ]) api[name] = desktopOnly;
+  // Read once from the app's own parser and a real Git repository. See build-samples.mjs.
+  if (view === 'spec' && samples) {
+    api['sync-spec'] = async source => {
+      if (source !== samples.openapi.source) return desktopOnly();
+      const { generated, title, baseUrl } = samples.openapi;
+      return clone({ generated, title, baseUrl });
+    };
+  }
+  if (view === 'git' && samples) {
+    let committed = null;
+    const info = () => clone(committed || samples.git.info);
+    api['git-reconnect'] = async () => info();
+    api['git-status'] = async () => info();
+    api['git-diff'] = async () => committed ? '' : samples.git.diff;
+    api['git-commit'] = async (id, message) => {
+      const [latest, ...older] = samples.git.committed.commits;
+      committed = { ...samples.git.committed, commits: [{ ...latest, message: String(message) }, ...older] };
+      return info();
+    };
+  }
   return api;
 }

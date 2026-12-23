@@ -58,11 +58,11 @@ export default defineConfig({
       description: '모든 기능을 무료로 공개하는 오픈소스 로컬 우선 API 클라이언트',
       themeConfig: {
         nav: [
-          { text: '사용 방법', link: '/guide/getting-started' },
-          { text: 'API 레퍼런스', link: '/reference/script-api' },
-          { text: '개발', link: '/development' },
-          { text: '오픈소스', link: '/license' },
-          { text: '릴리스', link: 'https://github.com/dohyeon-kr/free-rider/releases' }
+          { text: 'Guide', link: '/guide/getting-started' },
+          { text: 'API Reference', link: '/reference/script-api' },
+          { text: 'Development', link: '/development' },
+          { text: 'Open Source', link: '/license' },
+          { text: 'Releases', link: 'https://github.com/dohyeon-kr/free-rider/releases' }
         ],
         sidebar: {
           '/guide/': [

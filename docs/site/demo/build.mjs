@@ -62,9 +62,12 @@ export async function buildDemo({
     }
   }
   for (const asset of [...styles, ...scripts, ...images]) await copyAsset(asset);
-  for (const name of ['client.mjs', 'bootstrap.mjs', 'chrome.css']) {
+  for (const name of ['client.mjs', 'bootstrap.mjs', 'flight.mjs', 'english-gaps.mjs', 'chrome.css']) {
     await copyFile(join(demoDir, name), join(outDir, name));
   }
+  // The page's CSP blocks fetch, so the sample data travels as a module.
+  const samples = JSON.parse(await readFile(join(demoDir, 'samples.json'), 'utf8'));
+  await writeFile(join(outDir, 'samples.mjs'), `export default ${JSON.stringify(samples)};\n`);
   const html = original
     .replace('<html ', '<html data-free-rider-demo ')
     .replace(/<title>[^<]*<\/title>/, '<title>Free Rider — Interactive demo</title>')

@@ -1,5 +1,5 @@
-// Keep every CSS timeline on the same clock. Suspending never resets its phase.
-export function watchRailActivity(element, onChange, {
+// Motion runs only while its element is on screen, the tab is visible and motion is welcome.
+export function watchActivity(element, onChange, {
   doc = globalThis.document,
   Observer = globalThis.IntersectionObserver,
   matchMedia = globalThis.matchMedia?.bind(globalThis)
