@@ -4,7 +4,7 @@ Free Rider runs a local HTTP server that returns OpenAPI-based mock JSON for sel
 
 ## Getting started
 
-1. Open a collection and select **Mock** in the toolbar.
+1. Open a collection and select **Mock**.
 2. **Upstream URL** defaults to <code v-pre>{{baseUrl}}</code>, resolved from the currently selected environment. You may enter a custom HTTP(S) URL to override it, or clear it to disable Proxy forwarding.
 3. Switch endpoints to **Mock** or keep them as **Proxy**.
 4. Select **Generated from schema**, **OpenAPI example** or **Custom** as the response mode, then check it with **Preview and validate response**.
@@ -15,7 +15,7 @@ Endpoints without explicit rules proxy by default. Changing the active environme
 
 ## Quick Mocking from a request
 
-Each HTTP request editor has a **Mocking** button in its header. Click it to create a default Mock rule and jump directly to that operation in the Mock Server tab. If the default rule already exists, it is reused (and switched from Proxy to Mock when necessary) without deleting conditional responses or named scenario overrides.
+Each HTTP request editor has a **Mocking** button. Click it to create a default Mock rule and jump directly to that operation in the Mock Server tab. If the default rule already exists, it is reused (and switched from Proxy to Mock when necessary) without deleting conditional responses or named scenario overrides.
 
 An OpenAPI JSON schema uses **Generated from schema**; endpoints without one begin in **Custom** mode. Unsaved edits to that request are saved before creating the rule. Save the workspace to persist subsequent Mock changes. If the Mock server is already running for this collection, Free Rider attempts to refresh it immediately.
 

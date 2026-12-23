@@ -66,7 +66,7 @@ Variable names are case-sensitive. Missing values cause an error before the requ
 
 ## Change the display language
 
-Open `Settings` at the bottom of the window, or press <kbd>Cmd</kbd> + <kbd>,</kbd>, and choose `Use system language`, `한국어`, or `English`. It applies at once. Saved collections and the names you typed do not change.
+Open `Settings`, or press <kbd>Cmd</kbd> + <kbd>,</kbd>, and choose `Use system language`, `한국어`, or `English`. It applies at once. Saved collections and the names you typed do not change.
 
 If you updated from an earlier version, the app stays in Korean until you change this setting.
 
