@@ -11,7 +11,7 @@
 | Params | URL query parameter |
 | Headers | 요청 헤더 |
 | Body | 문자열, form-urlencoded 또는 multipart 본문 |
-| Auth | Bearer / Basic 인증 |
+| Auth | Bearer / Basic / OAuth 2.0 인증 |
 | Vars | 요청 범위 변수 |
 | Docs | 요청 설명 |
 
@@ -64,6 +64,31 @@ Bearer {{accessToken}}
 ### Basic
 
 사용자명과 비밀번호를 합쳐 Base64 Basic Authorization 헤더를 생성합니다. Auth 값에도 변수를 사용할 수 있습니다.
+
+### OAuth 2.0 {#oauth}
+
+앱이 토큰을 받아 `Bearer` 헤더로 보내고, 만료되면 새로 받습니다. 컬렉션이나 폴더에 설정하면 그 아래 요청이 토큰 하나를 같이 씁니다. 토큰은 환경마다 따로 둡니다.
+
+| Grant Type | 쓰는 때 | 토큰을 받는 방법 |
+| --- | --- | --- |
+| Authorization Code (PKCE) | 사용자가 로그인하는 API | **토큰 받기**를 누르면 기본 브라우저에서 로그인 |
+| Client Credentials | 서버끼리 쓰는 API | 요청을 보낼 때 자동으로 |
+
+Implicit과 Password 방식은 [더 이상 권장하지 않는 방식](https://www.rfc-editor.org/rfc/rfc9700.html)이라 지원하지 않습니다.
+
+1. **인증 방식**에서 **OAuth 2.0**을 고르고 Auth URL, Access Token URL, Client ID를 채웁니다. Client Secret은 있을 때만 적습니다.
+2. 로그인 서버에 Callback URL을 등록합니다. 비워 두면 `http://127.0.0.1/callback`이고, 로그인할 때마다 빈 포트를 씁니다. 서버가 포트까지 같아야 한다고 하면 `http://127.0.0.1:8765/callback`처럼 포트를 정해 양쪽에 똑같이 적습니다. 끝의 `/`까지 적은 그대로 보냅니다.
+3. **토큰 받기**를 누르고 브라우저에서 로그인합니다. 5분 안에 끝내지 않거나 **취소**를 누르면 그만둡니다.
+
+- **만료**: 끝나기 1분 전부터는 요청을 보내기 전에 토큰을 새로 받습니다. Ride에서도 같습니다. 새로 받지 못하면 요청을 보내지 않고 까닭을 보여 줍니다.
+- **다시 로그인이 필요할 때**: 요청이나 Ride를 실행해도 브라우저를 저절로 열지 않습니다. Auth 탭에서 직접 로그인합니다.
+- **서버가 토큰을 먼저 끝냈을 때**: 응답이 401이고 로그에 까닭이 나옵니다. Auth 탭에서 토큰을 새로 받습니다.
+- **지우기**: 이 컴퓨터에 있는 토큰만 지웁니다. 서버에서 로그아웃하지는 않습니다. 컬렉션, 폴더, 요청, 환경을 지우고 저장하면 그 토큰도 지웁니다.
+- **추가 항목**: 서버가 다른 값을 더 받으면 Auth URL 뒤에 `?prompt=consent`처럼 붙입니다.
+
+토큰은 컬렉션과 다른 파일에 암호화해서 보관합니다. 그래서 Git 저장소, 내보낸 파일, Track 기록, AI 도구에 나가지 않습니다. Client Secret은 비밀번호와 같은 [공유 규칙](./git.md#shared-values)을 따릅니다. 팀과 공유하는 컬렉션이면 <code v-pre>{{CLIENT_SECRET}}</code>처럼 변수로 적으세요.
+
+폴더 이름을 바꾸거나 주소, Client ID, Scope를 고치면 다시 로그인해야 합니다. WebSocket에는 헤더를 넣을 수 없어서 토큰도 보내지 않습니다.
 
 ## SSE와 WebSocket
 

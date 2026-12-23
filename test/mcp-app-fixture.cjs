@@ -5,6 +5,8 @@ const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { createSender, withHidden } = require("../src/modules/runner/send.cjs");
+const { createOAuth } = require("../src/modules/auth/oauth.cjs");
+const { TokenStore } = require("../src/modules/auth/token-store.cjs");
 const { EnvironmentStore } = require("../src/modules/env/index.cjs");
 const { applyChanges } = require("../src/modules/workspace/changes.cjs");
 const { createMockServer } = require("../src/modules/mock/server.cjs");
@@ -82,11 +84,12 @@ function workspace(baseUrl) {
   };
 }
 
-async function openApp(t, { baseUrl, state = workspace(baseUrl), answer = () => true, usual = [baseUrl], waitMs, folder = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-app-")), history = [], beforeSave = null } = {}) {
+async function openApp(t, { baseUrl, state = workspace(baseUrl), answer = () => true, usual = [baseUrl], waitMs, folder = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-app-")), history = [], beforeSave = null, openBrowser = async () => {} } = {}) {
   let stored = JSON.stringify(state), dirty = false, revision = 0, door = null;
   const runtime = new EnvironmentStore(), asked = [], states = [], sends = [];
+  const oauth = createOAuth({ store: new TokenStore(), openBrowser });
   const mock = createMockServer({
-    onEntry: (entry, collection) => history.unshift(withHidden(entry, { collection, runtime })),
+    onEntry: (entry, collection) => history.unshift(withHidden(entry, { collection, runtime, tokens: oauth.secrets(collection?.id) })),
     beforeForward: (target) => door.forward(target),
   });
   // Addresses the person used before, as Track of an earlier version remembers them.
@@ -94,12 +97,17 @@ async function openApp(t, { baseUrl, state = workspace(baseUrl), answer = () => 
     for (const collectionId of ["shop", "other"])
       history.push({ id: `user-${index}-${collectionId}`, at: 1, collectionId, requestId: "", name: "by hand", request: { method: "GET", url: url + "/x", headers: {} }, response: { status: 200, headers: {}, body: "" }, cookies: {} });
   const sender = createSender({
-    runtime, door: () => door, cookies: async () => [{ name: "sid", value: SECRETS.cookie }], fetcher: fetch, publish: (entry) => history.unshift(entry),
+    runtime, door: () => door, cookies: async () => [{ name: "sid", value: SECRETS.cookie }], fetcher: fetch, publish: (entry) => history.unshift(entry), oauth,
   });
   const main = {
     window: () => ({ isDestroyed: () => false }),
     isDirty: () => dirty,
     capturedValues: () => runtime.captured(),
+    oauthSecrets: () => oauth.secrets(),
+    oauthStatus: (sent, environment, collection) => {
+      const place = { request: sent, environment, collection };
+      return sender.oauthTarget(place) ? sender.oauthActions(place).status() : null;
+    },
     networkEntries: () => history,
     mockStatus: () => mock.status(),
     mockTarget: (sent) => mock.target(sent),
@@ -107,12 +115,12 @@ async function openApp(t, { baseUrl, state = workspace(baseUrl), answer = () => 
     gitFor: () => app.repository || null,
     apiSession: () => ({ cookies: { get: async () => [{ name: "sid", value: SECRETS.cookie }] } }),
     stopAgentRequests() {},
-    async sendForAgent(sent, environment, collection, interceptors, beforeSend) {
-      const result = await sender.send({ request: sent, environment, collection, interceptors, agent: { beforeSend } });
+    async sendForAgent(sent, environment, collection, interceptors, agent) {
+      const result = await sender.send({ request: sent, environment, collection, interceptors, agent });
       sends.push(result.request);
       return result;
     },
-    prepareRealtimeForAgent: (sent, environment, collection) => sender.prepareRealtime(sent, environment, collection, { agent: true }),
+    prepareRealtimeForAgent: (sent, environment, collection, agent) => sender.prepareRealtime(sent, environment, collection, { agent }),
     async saveForAgent(changes) {
       await beforeSave?.(app);
       const value = JSON.parse(stored);
@@ -123,6 +131,11 @@ async function openApp(t, { baseUrl, state = workspace(baseUrl), answer = () => 
   };
   // What the person does in the app: the same sender, without an agent.
   const person = {
+    oauth(requestId, { collectionId = "shop", environmentId } = {}) {
+      const collection = JSON.parse(stored).collections.find((item) => item.id === collectionId);
+      return sender.oauthActions({ request: collection.requests.find((item) => item.id === requestId), collection,
+        environment: collection.environments.find((item) => item.id === environmentId) || collection.environments[0] });
+    },
     send(requestId, { collectionId = "shop", environmentId, change = {} } = {}) {
       const value = JSON.parse(stored), collection = value.collections.find((item) => item.id === collectionId);
       const wanted = environmentId || value.selectedEnvironments?.[collectionId];
@@ -181,7 +194,7 @@ async function openApp(t, { baseUrl, state = workspace(baseUrl), answer = () => 
     return JSON.parse(text);
   }
   return Object.defineProperties(app, Object.getOwnPropertyDescriptors({
-    mcp, call, raw, rpc, asked, sends, states, folder, person, mock, runtime,
+    mcp, call, raw, rpc, asked, sends, states, folder, person, mock, runtime, oauth,
     get saved() { return JSON.parse(stored); },
     set saved(value) { stored = JSON.stringify(value); },
     get reloads() { return revision; },

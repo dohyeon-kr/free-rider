@@ -131,11 +131,14 @@ function encodeForm(form, variables) {
 // The Auth tab wins over a manual header of any letter case. Sending both makes
 // fetch join them into one invalid "Bearer a, Bearer b" value.
 function applyAuth(headers, auth, variables) {
-  if (!["bearer", "basic"].includes(auth?.type)) return;
+  if (!["bearer", "basic", "oauth2"].includes(auth?.type)) return;
+  // send.cjs gets the token first. It is used as it came: {{names}} in it mean nothing.
+  if (auth.type === "oauth2" && !auth.accessToken) throw Error(tr("OAuth 2.0 토큰이 없어요. Auth 탭에서 토큰 받기를 눌러 로그인해요."));
   for (const key of Object.keys(headers))
     if (key.toLowerCase() === "authorization") delete headers[key];
-  headers.Authorization =
-    auth.type === "bearer"
+  headers.Authorization = auth.type === "oauth2"
+    ? "Bearer " + auth.accessToken
+    : auth.type === "bearer"
       ? "Bearer " + interpolate(auth.token || "{{token}}", variables)
       : "Basic " +
         Buffer.from(

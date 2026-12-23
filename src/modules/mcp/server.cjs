@@ -9,6 +9,7 @@ const {
 const {requireConfig} = require("../mock/server.cjs");
 const { resolveRideUpstream, routeRideThroughMockProxy } = require("../../ui/ride-proxy.mjs");
 const { mockUpstreamSetting } = require("../../ui/mock-upstream.mjs");
+const { mergeAuth } = require("../auth/config.mjs");
 const { refusal } = require("./access.cjs");
 const { annotate, readsOnly } = require("./annotations.cjs");
 const { createHistoryTools, historyToolDefinitions, maxBodyChars, ruleContent } = require("./history-tools.cjs");
@@ -21,7 +22,7 @@ const { REDACTED, TOO_MUCH_SECRET, createMasker, redactHeaders, redactNetworkEnt
 const { bodyLimit, redactEvents, sentView } = require("./responses.cjs");
 const { changesOf } = require("../workspace/changes.cjs");
 const { usedVariables } = require("./variables.cjs");
-const { createWorkspaceTools, exported, workspaceToolDefinitions } = require("./workspace-tools.cjs");
+const { AUTH_HINT, authPatch, createWorkspaceTools, exported, workspaceToolDefinitions } = require("./workspace-tools.cjs");
 
 function mockConfigForWorkspace(state,col){
   return {
@@ -94,7 +95,6 @@ function interceptorPatch(args = {}) {
 
 const REQUEST_TYPES = new Set(["http", "sse", "websocket"]);
 const BODY_TYPES = new Set(["json", "text", "none", "multipart", "form-urlencoded"]);
-const AUTH_TYPES = new Set(["inherit", "none", "bearer", "basic"]);
 const REQUEST_PATCH_FIELDS = [
   "name",
   "group",
@@ -205,10 +205,7 @@ function requestPatch(args = {}, { allowEmpty = false } = {}) {
     }
 
     if (name === "authConfig") {
-      const next = cloneObject(value, name);
-      if (hasOwn(next, "type") && !AUTH_TYPES.has(next.type))
-        throw Error("authConfig.type must be one of inherit, none, bearer, or basic.");
-      patch.authConfig = next;
+      patch.authConfig = authPatch(value);
       continue;
     }
 
@@ -250,7 +247,8 @@ function requestPatch(args = {}, { allowEmpty = false } = {}) {
 
 function applyRequestPatch(request, patch) {
   const next = { ...request, ...patch };
-  for (const name of ["authConfig", "sse", "websocket"]) {
+  if (patch.authConfig) next.authConfig = mergeAuth(request?.authConfig, patch.authConfig);
+  for (const name of ["sse", "websocket"]) {
     if (!hasOwn(patch, name)) continue;
     next[name] = {
       ...(request?.[name] && typeof request[name] === "object" ? request[name] : {}),
@@ -496,7 +494,7 @@ function toolDefinitions() {
             anyOf: [{ type: "array" }, { type: "object" }],
             description: "form-urlencoded fields as [{ key, value, enabled }] or { key: value }. Store raw values; do not pre-encode.",
           },
-          authConfig: { type: "object", description: 'For example {"type":"bearer","token":"{{accessToken}}"}, {"type":"basic","username":"a","password":"{{PASSWORD}}"} or {"type":"inherit"}.' },
+          authConfig: { type: "object", description: AUTH_HINT },
           extract: { type: "object", description: 'Values to save from a 2xx response for later requests, for example {"accessToken":"$.data.accessToken"}. Use them as {{accessToken}}.' },
           description: { type: "string" },
           sse: { type: "object" },
@@ -738,6 +736,8 @@ function createMcpServer(options) {
     approve: askUser,
     activity,
     capturedValues = () => [],
+    oauthSecrets = () => [], // Tokens of OAuth logins.
+    oauthStatus = async () => null,
     cookies = async () => [],
     door = closedDoor,
     listen,
@@ -751,8 +751,11 @@ function createMcpServer(options) {
   const calls = new AsyncLocalStorage();
   const created = createOwn(() => calls.getStore());
   // Everything that was secret at any time since the app started stays hidden,
-  // also after a key was replaced.
+  // also after a key was replaced. OAuth tokens change every few minutes, so only
+  // those the login still knows are looked for: no record holds one (runner/send.cjs).
   const secrets = new Map();
+  let tokens = new Map();
+  const isKnown = (value) => secrets.has(value) || tokens.has(value);
   let masker = createMasker([]);
   // Values an AI tool made up itself. It could guess at a secret that way, and see
   // from what gets hidden whether it was right (masker.cjs), so they are marked.
@@ -761,7 +764,7 @@ function createMcpServer(options) {
   const typed = new Set(), written = { sent: [], saved: new Map() };
   const MOST_SENT = 20, MOST_WRITTEN = 20 * 1024 * 1024;
   const typedBy = (collections) => {
-    for (const { value } of workspaceSecrets({ collections })) if (!secrets.has(value)) typed.add(value);
+    for (const { value } of workspaceSecrets({ collections })) if (!isKnown(value)) typed.add(value);
   };
   let line = Promise.resolve();
   let round = 0;
@@ -776,7 +779,7 @@ function createMcpServer(options) {
     "Run several requests in order: set extract with set_request, then set_course and ride_course. " +
     "Build a collection from code or a document: set_collection, review_openapi with document, apply_openapi_review with selectedIds [\"*\"]. " +
     "Secrets are never returned. [REDACTED] and {{NAME}} stand for hidden values; write {{NAME}} to use one. " +
-    "Some actions ask the user in the app: replacing their content or a variable's value, and every time deleting, committing, changing scripts, changing where their requests go or sending to a server this collection has not used. If a tool says approval is needed, tell the user and wait. " +
+    "Some actions ask the user in the app: replacing their content or a variable's value, and every time deleting, committing, changing scripts, changing where their requests go, opening an OAuth login in their browser or sending to a server this collection has not used. If a tool says approval is needed, tell the user and wait. " +
     "Changes need a saved workspace: if there are unsaved edits, ask the user to press Save all. " +
     "The prompts diagnose_request, build_ride and collection_from_code describe whole jobs, and the resource free-rider://guide explains variables, scripts and Mock rules.";
 
@@ -852,13 +855,14 @@ function createMcpServer(options) {
   }
 
   async function refreshMask() {
-    const fresh = workspaceSecrets(await loadWorkspace(), { captured: capturedValues(), cookies: await cookies() })
-      .filter(({ value }) => !secrets.has(value));
-    if (fresh.length) {
-      const back = fresh.filter(({ kind, value }) => ["captured", "cookie"].includes(kind) && !typed.has(value)).map(({ value }) => value);
+    const found = workspaceSecrets(await loadWorkspace(), { captured: capturedValues(), cookies: await cookies(), tokens: oauthSecrets() });
+    const fresh = found.filter(({ value }) => !isKnown(value)), before = tokens;
+    for (const { value, label, kind } of found) if (kind !== "token" && !secrets.has(value)) secrets.set(value, label);
+    tokens = new Map(found.filter(({ kind, value }) => kind === "token" && !secrets.has(value)).map(({ value, label }) => [value, label]));
+    if (fresh.length || tokens.size !== before.size) {
+      const back = fresh.filter(({ kind, value }) => ["captured", "cookie", "token"].includes(kind) && !typed.has(value)).map(({ value }) => value);
       if (back.length) for (const value of valuesIn(back, [...written.sent, ...written.saved.values()])) typed.add(value);
-      for (const { value, label } of fresh) if (!secrets.has(value)) secrets.set(value, label);
-      masker = createMasker([...secrets].map(([value, label]) => ({ value, label, typed: typed.has(value) })));
+      masker = createMasker([...secrets, ...tokens].map(([value, label]) => ({ value, label, typed: typed.has(value) })));
       masker.isTyped = (value) => typed.has(value);
     }
     calls.getStore().mask = masker;
@@ -894,7 +898,8 @@ function createMcpServer(options) {
     .filter((item) => item.scope === `${collection.id}:${environment?.id}`).map((item) => item.name);
 
   // The check on where a request goes, for the request of this tool call.
-  const checkFor = (collection, request) => (sent) => {
+  const checkFor = (collection, request) => async (sent) => {
+    await refreshMask(); // An OAuth token may have come in just before this.
     const { mask } = calls.getStore();
     const headers = Object.entries(redactHeaders(mask(sent.headers || {}))).map(([key, value]) => `${key}: ${value}`);
     const body = typeof sent.body === "string" ? sent.body : sent.body ? JSON.stringify(sent.body) : "";
@@ -905,10 +910,18 @@ function createMcpServer(options) {
       detail: [`${sent.method || ""} ${redactUrl(mask(sent.url))}`.trim(), ...headers, ...(body ? ["", longText(redactText(mask(mask.cut(body, 4000))))] : [])].join("\n"),
     });
   };
+  // The login window of an OAuth server belongs to the person, so it is asked about every time.
+  const loginFor = (collection, request) => ({ address }) => approve({
+    kind: "login", title: tr("브라우저에서 로그인을 시작할까요?"), address,
+    lines: [
+      tr("허용하면 기본 브라우저에 로그인 화면이 열려요. 받은 토큰은 AI 도구에 보여 주지 않아요."),
+      tr`컬렉션: ${short(collection.title)}`, tr`요청: ${short(request.name || request.url)}`,
+    ],
+  });
   // Sends one request the way the app does.
   const send = (collection, request, environmentId, change) => runSavedRequest(
     { collectionId: collection.id, requestId: request.id, environmentId },
-    { request: change, beforeSend: checkFor(collection, change || request) },
+    { request: change, beforeSend: checkFor(collection, change || request), login: loginFor(collection, change || request) },
   );
 
   async function syncMock(state, collection) {
@@ -992,12 +1005,14 @@ function createMcpServer(options) {
       const request = requestById(collection, requiredString(args, "requestId"));
       const environment = environmentFor(state, collection);
       const { baseline, ...shown } = redactSettings(request);
+      const oauth = await oauthStatus(request, environment, collection);
       return {
         ...shown,
         // Without its own setting a request inherits, except one whose spec asks
         // for auth: the app sends {{token}} with it.
         authConfig: shown.authConfig || (request.auth === true ? { type: "bearer", token: "{{token}}" } : { type: "inherit" }),
         environment: environment?.name || "",
+        ...(oauth ? { oauthToken: { state: oauth.state, ...(oauth.expiresAt ? { expiresAt: new Date(oauth.expiresAt).toISOString() } : {}), ...(oauth.problem ? { problem: oauth.problem } : {}) } } : {}),
         usedVariables: usedVariables(collection, request, environment, capturedFor(collection, environment)),
       };
     }
@@ -1227,7 +1242,7 @@ function createMcpServer(options) {
           throw Error("messages must be an array of strings.");
         const result = await listen({
           state, collection, request: change || request, environment: environmentFor(state, collection, environmentId),
-          beforeSend: checkFor(collection, change || request), listenMs, messages,
+          beforeSend: checkFor(collection, change || request), login: loginFor(collection, change || request), listenMs, messages,
         });
         await refreshMask();
         return redactEvents(result, calls.getStore().mask, limit);
