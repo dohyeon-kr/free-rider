@@ -68,6 +68,15 @@ test('build fails loudly if the required renderer entry disappears', async t => 
   await assert.rejects(buildDemo(options), /ENOENT/);
 });
 
+test('a worker the renderer starts is copied with what it imports', async t => {
+  const options = await fixture(t);
+  await writeFile(join(options.sourceDir, 'ui/app.js'), `new Worker(new URL("./worker.mjs", import.meta.url), { type: "module" });`);
+  await writeFile(join(options.sourceDir, 'ui/worker.mjs'), `import '../modules/value.mjs';`);
+  await buildDemo(options);
+  assert.match(await readFile(join(options.outDir, 'ui/worker.mjs'), 'utf8'), /value\.mjs/);
+  assert.match(await readFile(join(options.outDir, 'modules/value.mjs'), 'utf8'), /42/);
+});
+
 test('clean output removes stale demo assets on repeat builds', async t => {
   const options = await fixture(t);
   await buildDemo(options);

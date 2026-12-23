@@ -1,13 +1,13 @@
 const clone = (value) => structuredClone(value);
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 
-// Undo belongs to the request being edited. A search box, dialog or message
-// composer keeps the browser's own text undo.
+// Undo belongs to the request being edited. A search box, dialog, message composer
+// or a field of the response area keeps the browser's own text undo.
 export function undoesRequestEdit(node) {
   const editable =
     ["INPUT", "TEXTAREA", "SELECT"].includes(node?.tagName) || node?.isContentEditable === true;
   if (!editable) return true;
-  return !!node.closest(".request-view") && !node.closest(".realtime-composer");
+  return !!node.closest(".request-view") && !node.closest(".realtime-composer") && !node.closest(".response-pane");
 }
 
 export class RequestHistory {

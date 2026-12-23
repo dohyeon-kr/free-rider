@@ -67,3 +67,26 @@ test("a read for MCP does not cancel the backup of an unreadable file", async (t
   assert.equal(kept.length, 1);
   assert.match(await fs.readFile(path.join(dir, kept[0]), "utf8"), /only copy/);
 });
+
+test("the file before the last save is kept, unless only a few fields change", async (t) => {
+  const { dir, file } = await setup(t);
+  const store = new WorkspaceStore(file, codec, { backup: true });
+  await store.save({ collections: ["first"] });
+  assert.deepEqual(await fs.readdir(dir), ["workspace.enc"], "there is nothing to keep yet");
+  await store.save({ collections: ["second"] });
+  await store.patch((value) => { value.selected = 1; });
+  const kept = await fs.readFile(file + ".bak");
+  assert.ok(kept.toString().startsWith("enc:"));
+  assert.deepEqual(JSON.parse(codec.decryptString(kept)).collections, ["first"]);
+  assert.deepEqual((await fs.readdir(dir)).sort(), ["workspace.enc", "workspace.enc.bak"]);
+});
+
+test("a screen that could not show the file keeps the original before saving", async (t) => {
+  const { dir, file } = await setup(t);
+  const store = new WorkspaceStore(file, codec);
+  await store.save({ collections: "not a list" });
+  await store.load();
+  store.keepOriginal();
+  await store.save({ collections: [] });
+  assert.equal((await fs.readdir(dir)).filter((name) => name.includes(".unreadable-")).length, 1);
+});

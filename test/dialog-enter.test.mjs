@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { setLanguage } from "../src/i18n.mjs";
-import { shouldConfirmDialogOnEnter } from "../src/ui/dialog-enter.mjs";
+import { isHeldPress, shouldConfirmDialogOnEnter } from "../src/ui/dialog-enter.mjs";
 
 test("Enter confirms reversible text input dialogs", (t) => {
   setLanguage("en");
@@ -78,4 +78,15 @@ test("Enter does not hijack textarea or IME composition", () => {
     }),
     false,
   );
+});
+
+test("a key held since before the dialog opened presses nothing in it", () => {
+  const held = (key, tagName, type) => isHeldPress({ key, repeat: true, tagName, type });
+  for (const [tag, type] of [["BUTTON", "button"], ["INPUT", "text"], ["INPUT", "checkbox"], ["SELECT", ""]]) assert.equal(held("Enter", tag, type), true, tag);
+  assert.equal(held(" ", "BUTTON"), true);
+  assert.equal(held(" ", "INPUT", "checkbox"), true);
+  assert.equal(held(" ", "INPUT", "text"), false, "spaces in a name");
+  assert.equal(held("Enter", "TEXTAREA"), false, "new lines in a text");
+  assert.equal(held("a", "INPUT", "text"), false);
+  assert.equal(isHeldPress({ key: "Enter", repeat: false, tagName: "BUTTON" }), false);
 });

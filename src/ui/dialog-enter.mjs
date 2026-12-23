@@ -53,4 +53,32 @@ export function installDialogEnterConfirm(documentRef = document) {
   });
 }
 
-if (typeof document !== "undefined") installDialogEnterConfirm(document);
+// A key held down since before a dialog or a menu opened must not press what it finds
+// there. A text area keeps Enter for new lines, and text fields keep the space bar.
+export function isHeldPress({ key, repeat = false, tagName = "", type = "" }) {
+  if (!repeat) return false;
+  const tag = tagName.toUpperCase();
+  if (key === "Enter") return tag !== "TEXTAREA";
+  return key === " " && tag !== "TEXTAREA" && (tag !== "INPUT" || NON_TEXT_INPUT_TYPES.has(type.toLowerCase()));
+}
+export function installHeldKeyGuard(documentRef = document) {
+  const surface = (event) => event.target?.closest?.("dialog, .menu") || null;
+  const block = (event) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  let pressedIn = null;
+  documentRef.addEventListener("keydown", (event) => {
+    if (!event.repeat) pressedIn = surface(event);
+    if (surface(event) && isHeldPress({ key: event.key, repeat: event.repeat, tagName: event.target.tagName, type: event.target.type })) block(event);
+  }, true);
+  // The second half of the press that opened it.
+  documentRef.addEventListener("keypress", (event) => {
+    if (event.key === "Enter" && surface(event) && surface(event) !== pressedIn) block(event);
+  }, true);
+}
+
+if (typeof document !== "undefined") {
+  installDialogEnterConfirm(document);
+  installHeldKeyGuard(document);
+}

@@ -125,6 +125,17 @@ test('response messages do not send bodies, credentials, or runtime tokens to th
   assert.doesNotMatch(JSON.stringify(events), /private-pass|private@example|demo-token/);
 });
 
+test('the second environment answers a little differently', async () => {
+  const { client, collection, send } = setup();
+  await send('login');
+  const profile = collection.requests.find(request => request.id === 'profile');
+  const answers = [];
+  for (const environment of collection.environments)
+    answers.push(JSON.parse((await client.send(profile, environment, collection, collection.interceptors)).body));
+  assert.deepEqual(answers.map(({ plan }) => plan), ['free', 'pro']);
+  assert.equal(answers[0].id, answers[1].id);
+});
+
 test('a switched-off environment variable is explained instead of sent', async () => {
   const { send, environment } = setup();
   environment.disabled = ['baseUrl'];
