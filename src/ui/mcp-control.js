@@ -122,6 +122,8 @@ function statusPart() {
       el("input", { id: "mcpEnabled", type: "checkbox", checked: state.enabled, onChange: (event) => toggle(event.target.checked) }),
       tr("MCP 켜기")),
     el("p", { class: "hint", text: tr("켜 두면 앱을 열 때마다 저절로 켜져요. 끄면 다시 켤 때까지 꺼져 있어요.") }));
+  if (state.unreadable)
+    root.append(el("p", { class: "error", id: "mcpUnreadable", text: tr("설정 파일을 읽지 못해서 MCP를 꺼 두었어요. 쓰려면 다시 켜요.") }));
   if (state.enabled && state.problem)
     root.append(el("div", { class: "mcp-problem" },
       el("p", { class: "error", role: "alert", text: state.problem }),
@@ -144,8 +146,8 @@ function connectPart() {
 function safetyPart() {
   return el("section", {},
     el("h3", { text: tr("앱에서 먼저 묻는 일") }),
-    el("p", { class: "hint", text: tr("지우기, 커밋, 스크립트 바꾸기, 비밀값을 새 주소로 보내기는 할 때마다 물어요. 직접 만든 것을 바꿀 때도 물어요.") }),
-    el("p", { class: "hint", text: tr("이 컴퓨터의 프로그램만 연결할 수 있고 웹페이지는 막아요. 인증값, 환경 값, 쿠키는 가려서 보내요.") }),
+    el("p", { class: "hint", text: tr("지우기, 커밋, 스크립트 바꾸기, 요청이 가는 주소 바꾸기는 할 때마다 물어요. 컬렉션에서 처음 쓰는 주소로 보낼 때와 직접 만든 것이나 변수 값을 바꿀 때도 물어요.") }),
+    el("p", { class: "hint", text: tr("이 컴퓨터의 프로그램만 연결할 수 있고 웹페이지는 막아요. 저장한 인증값, 환경 값, 쿠키는 찾아서 가려요. 서버나 스크립트가 다른 모양으로 바꾼 값과 아주 짧은 값은 못 가릴 수 있어요.") }),
     state.remembered.length ? el("div", { class: "mcp-remembered" },
       el("p", { class: "hint", text: tr`앱을 끌 때까지 묻지 않는 일: ${state.remembered.map(kindLabel).join(", ")}` }),
       button(tr("다시 묻기"), () => change(() => api["mcp-forget"]()), { class: "text-button", id: "mcpForget" })) : null);
@@ -227,11 +229,14 @@ function drawApproval() {
     id: "mcpAllow", disabled: true, class: request.kind === "delete" ? "danger-fill" : "",
   });
   const refuse = button(tr("거절"), () => answer(false), { id: "mcpRefuse" });
+  // The address, the buttons and the question stay in sight; the rest scrolls.
   node = el("dialog", { id: "mcpApproval", "aria-labelledby": "mcpApprovalTitle" },
-    el("p", { class: "hint", text: tr`${request.client || tr("AI 도구")}에서 허용을 기다려요` }),
+    el("p", { class: "hint", text: request.kind === "moved" ? tr("보내기 전에 확인해요") : tr`${request.client || tr("AI 도구")}에서 허용을 기다려요` }),
     el("h2", { id: "mcpApprovalTitle", text: request.title }),
-    el("div", { class: "mcp-approval-lines" }, request.lines.map((text) => el("p", { text }))),
-    request.detail ? el("pre", { class: "code-block", tabIndex: 0, text: request.detail }) : null,
+    request.address ? el("p", { id: "mcpApprovalAddress", dir: "ltr", text: request.address }) : null,
+    el("div", { class: "mcp-approval-more", tabIndex: 0 },
+      el("div", { class: "mcp-approval-lines" }, request.lines.map((text) => el("p", { text }))),
+      request.detail ? el("pre", { class: "code-block", text: request.detail }) : null),
     request.remember ? el("label", {}, remember, tr`앱을 끌 때까지 "${kindLabel(request.kind)}"는 묻지 않기`) : null,
     el("p", { class: "hint", text: tr`${Math.max(1, Math.round((request.until - Date.now()) / 1000))}초 안에 답하지 않으면 거절해요.` }),
     el("div", { class: "dialog-actions" }, refuse, allow));

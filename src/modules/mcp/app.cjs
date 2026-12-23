@@ -7,9 +7,10 @@ const { createActivity } = require("./activity.cjs");
 const { createApprovals } = require("./approvals.cjs");
 const { createMcpControl } = require("./control.cjs");
 const { McpPreference } = require("./preference.cjs");
-const { usedByPerson } = require("./send-guard.cjs");
+const { createDestinations } = require("./destinations.cjs");
 const { createLocalMcpHttpServer, createMcpServer } = require("./server.cjs");
 const { createRealtimeManager } = require("../realtime/index.cjs");
+const { redactUrl } = require("./redact.cjs");
 const { readyToSend } = require("../runner/ready.mjs");
 const { shareCollection } = require("../workspace/share.mjs");
 
@@ -20,7 +21,7 @@ const MAX_EVENTS = 200;
 // decides what an agent may ask of it.
 // callApp(channel, ...args): the app's own handler, as if the page had called it.
 // notify(state): tells the page; attention(): the window should be noticed.
-function createMcpApp({ version, folder, port, main, callApp, notify, reload, attention, fetcher }) {
+function createMcpApp({ version, folder, port, main, callApp, notify, attention, fetcher }) {
   const preference = new McpPreference(folder);
   const activity = createActivity({ onChange: changed });
   const approvals = createApprovals({ show(request) {
@@ -30,6 +31,18 @@ function createMcpApp({ version, folder, port, main, callApp, notify, reload, at
     }
     changed();
   } });
+  // Every request of an AI tool passes here, and so do the person's own after
+  // an AI tool changed something. main.cjs asks it right before sending.
+  const door = createDestinations({
+    preference,
+    history: () => main.networkEntries(),
+    ask: (question) => approvals.ask(question),
+    mock() {
+      const url = main.mockStatus().url;
+      return url ? { url, collectionId: main.mockStatus().collectionId, target: (sent) => main.mockTarget(sent) } : null;
+    },
+  });
+  main.useDoor(door);
   let control = null, waiting = null;
 
   function state() {
@@ -72,9 +85,9 @@ function createMcpApp({ version, folder, port, main, callApp, notify, reload, at
   // Opens an SSE or WebSocket request for a while and returns what came in.
   async function listen({ collection, request, environment, beforeSend, listenMs, messages }) {
     const kind = request.type;
-    const prepared = await callApp("realtime-prepare", request, environment, collection);
+    const prepared = main.prepareRealtimeForAgent(request, environment, collection);
     const headers = kind === "sse" ? prepared.headers : {}; // WebSocket cannot carry headers here either.
-    await beforeSend({ url: prepared.url, headers, body: messages.join("\n") });
+    await beforeSend({ url: prepared.url, method: "GET", headers, body: messages.join("\n") });
     const events = [];
     let finish, manager, id, dropped = 0;
     const done = new Promise((resolve) => { finish = resolve; });
@@ -100,63 +113,63 @@ function createMcpApp({ version, folder, port, main, callApp, notify, reload, at
     status: async (id) => main.gitFor(id)?.status() || null,
     diff: (id) => main.gitFor(id).diff(),
     commit: (id, message) => main.gitFor(id).commit(message),
-    // Returns how to put the file back when the person does not want the commit.
+    // Writes the file and returns how to put it back. That is only done, and only
+    // committed, while the file is still the one written here.
     async save(collection) {
       const repository = main.gitFor(collection.id);
-      const file = path.join((await repository.status()).root, COLLECTION_FILE);
-      const before = await fs.readFile(file).catch(() => null);
+      const { root, status } = await repository.status();
+      const file = path.join(root, COLLECTION_FILE);
+      const read = () => fs.readFile(file).catch((error) => { if (error.code === "ENOENT") return null; throw error; });
+      const equal = (a, b) => a === null || b === null ? a === b : a.equals(b);
+      const before = await read();
       await repository.save(shareCollection(collection));
-      return () => before === null ? fs.rm(file, { force: true }) : fs.writeFile(file, before);
+      const written = await read();
+      const unchanged = async () => equal(await read(), written);
+      return {
+        unchanged,
+        replacedEdits: JSON.stringify(status || "").includes(COLLECTION_FILE) && before !== null && !equal(before, written),
+        async putBack() {
+          if (!await unchanged()) return;
+          if (before === null) await fs.rm(file, { force: true });
+          else await fs.writeFile(file, before);
+        },
+      };
     },
   };
 
-  const reloadWorkspace = async () => reload();
   const rpc = createMcpServer({
     name: "free-rider",
     version,
     loadWorkspace,
     runSavedRequest,
     listen,
-    loadNetworkHistory: () => callApp("network-history"),
+    loadNetworkHistory: async () => main.networkEntries(),
     mockState: () => callApp("mock-state"),
-    mockUpstream: () => main.mockUpstream(),
     mockStart: (config) => callApp("mock-start", config),
     mockStop: () => callApp("mock-stop"),
     mockSelectScenario: (id) => callApp("mock-scenario-select", id),
     mockAcquireScenario: (id) => callApp("mock-scenario-acquire", id),
     mockReleaseScenario: (token) => callApp("mock-scenario-release", token),
     mockUpdate: (config) => callApp("mock-update", config),
-    async saveCollectionInterceptors({ collectionId, interceptors }) {
-      const state = await loadWorkspace();
-      const collection = state.collections.find((item) => item.id === collectionId);
-      if (!collection) throw Error(`Collection not found: ${collectionId}`);
-      if (main.isDirty()) throw Error("Save the Free Rider workspace before changing interceptors through MCP.");
-      collection.interceptors = structuredClone(interceptors);
-      await callApp("workspace-save", state);
-      reload();
-      return collection.interceptors;
-    },
-    async loadGeneratedSpec({ collection }) {
+    async loadGeneratedSpec({ collection, approve }) {
       if (collection.sourceFile) {
         const result = await callApp("sync-spec-file", collection.sourceFile);
         return { generated: result.requests || [], title: result.title || collection.title || "", baseUrl: result.baseUrl || "" };
       }
-      if (String(collection.source || "").trim())
-        return callApp("sync-spec", collection.source, collection.requests || [], { type: "swagger" });
+      const source = String(collection.source || "").trim();
+      if (source) {
+        await door.agent({ collection, name: tr("OpenAPI 명세 읽기"), url: source, method: "GET", approve, detail: "GET " + redactUrl(source) });
+        return callApp("sync-spec", source, collection.requests || [], { type: "swagger" });
+      }
       throw Error("This collection has no linked OpenAPI spec. Link one with set_openapi_source, or pass document to review_openapi.");
     },
-    saveWorkspace: (state) => callApp("workspace-save", state),
+    saveWorkspace: (_state, changes) => main.saveForAgent(changes),
     hasUnsavedChanges: () => main.isDirty(),
-    reloadWorkspace,
     approve: (question) => approvals.ask(question),
     activity,
     capturedValues: () => main.capturedValues(),
     cookies: () => main.apiSession().cookies.get({}),
-    async isUsualAddress(collectionId, origin) {
-      return preference.allowed(collectionId, origin) ||
-        usedByPerson(await callApp("network-history"), collectionId, origin);
-    },
-    allowAddress: (collectionId, origin) => preference.allow(collectionId, origin),
+    door,
     git,
   });
 
@@ -173,6 +186,7 @@ function createMcpApp({ version, folder, port, main, callApp, notify, reload, at
 
   return {
     state,
+    door,
     launch: () => control.launch(),
     async toggle(enabled) {
       await control.toggle(enabled);
@@ -189,10 +203,12 @@ function createMcpApp({ version, folder, port, main, callApp, notify, reload, at
     },
     async undo(id) {
       if (main.isDirty()) throw Error(tr("저장하지 않은 변경이 있어요. 저장한 뒤에 되돌려요."));
-      const next = activity.undone(String(id), await loadWorkspace());
-      await callApp("workspace-save", next);
+      try {
+        await main.saveForAgent(activity.undoing(String(id)));
+      } catch (error) {
+        throw error.changedMeanwhile ? Error(tr("그 뒤에 같은 컬렉션이 또 바뀌었어요. 나중에 바뀐 것부터 되돌려요.")) : error;
+      }
       activity.markUndone(String(id));
-      reload();
       return state();
     },
     async stop() {

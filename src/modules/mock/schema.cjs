@@ -1,5 +1,7 @@
 "use strict";
 
+const vm = require("node:vm");
+
 // OpenAPI response contracts have already had local $refs expanded during sync.
 // Do not silently accept unresolved refs or unsatisfied generation constraints.
 const MAX_DEPTH = 18;
@@ -12,11 +14,27 @@ function matchesType(value, type) {
   if (type === "number") return typeof value === "number" && Number.isFinite(value);
   return typeOf(value) === type;
 }
+// A value that must not be described, only its type: MCP uses this for secrets.
+// Whether it fits a pattern or a constant would give it away piece by piece.
+class Hidden { constructor(value) { this.type = typeOf(value); this.whole = Number.isInteger(value); } }
+function fitsType(hidden, type) {
+  if (Array.isArray(type)) return type.some(t => fitsType(hidden,t));
+  return type === "integer" ? hidden.whole : type === hidden.type;
+}
+// A pattern comes from a document; a bad one must not stop the app.
+let sandbox = null;
+function fitsPattern(pattern, value) {
+  sandbox ||= vm.createContext({});
+  Object.assign(sandbox,{pattern,value});
+  return vm.runInContext('new RegExp(pattern,"u").test(value)',sandbox,{timeout:100});
+}
 function validate(schema, value, path="$", depth=0) {
   if (depth > MAX_DEPTH) return [error(path,"schema depth exceeded")];
   if (!schema || typeof schema !== "object") return [];
   if (schema.$ref) return [error(path,"unresolved $ref: " + schema.$ref)];
   if (schema.nullable === true && value === null) return [];
+  if (value instanceof Hidden) return schema.type && !fitsType(value,schema.type)
+    ? [error(path,"expected " + JSON.stringify(schema.type) + ", got " + value.type)] : [];
   let problems = [];
   if (schema.type && !matchesType(value,schema.type))
     return [error(path,"expected " + JSON.stringify(schema.type) + ", got " + typeOf(value))];
@@ -32,7 +50,7 @@ function validate(schema, value, path="$", depth=0) {
     if (schema.maxLength !== undefined && value.length > schema.maxLength) problems.push(error(path,"above maxLength"));
     if (schema.pattern) {
       try {
-        if (schema.pattern.length > 200 || value.length > 4000 || !new RegExp(schema.pattern,"u").test(value))
+        if (schema.pattern.length > 200 || value.length > 4000 || !fitsPattern(schema.pattern,value))
           problems.push(error(path,"pattern mismatch/unsupported"));
       } catch { problems.push(error(path,"invalid pattern")); }
     }
@@ -148,4 +166,4 @@ function responseFor(request, rule) {
   }
   return {status:Number(status),mediaType,body:JSON.stringify(body),headers:rule.headers||{}};
 }
-module.exports={validate,generate,responseFor};
+module.exports={Hidden,validate,generate,responseFor};

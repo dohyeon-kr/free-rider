@@ -60,11 +60,43 @@ async function run({ js, poll, win, screenshot }) {
   assert.equal(made.error, undefined);
   await until(`all('#tree .tree-label').some(node=>node.textContent.includes('Made by an agent'))`);
 
+  // Typing at different moments of an agent's save: the typing and what the
+  // agent made both stay, on screen and in the file after "Save all".
+  await js(`[...document.querySelectorAll('#tree .tree-label')].find(node=>node.textContent.includes('Made by an agent')).click()`);
+  const typed = `($('#requestUrl')?.value ?? $('#requestUrl')?.textContent ?? '')`;
+  for (let round = 0; round < 12; round += 1) {
+    await until(`${typed}.includes('/me')`);
+    await js(`document.querySelector('#requestUrl').focus()`);
+    const name = `During typing ${round}`, mark = `T${round}E`;
+    const saving = tool("set_request", { collectionId, name, url: "{{baseUrl}}/w" });
+    await new Promise((resolve) => setTimeout(resolve, round * 2));
+    for (const letter of mark) win.webContents.sendInputEvent({ type: "char", keyCode: letter });
+    // Refused when the typing came first, which is fine: then nothing was promised.
+    const { error } = await saving;
+    if (error) assert.match(error, /unsaved|Save/i);
+    await until(`${typed}.includes('${mark}')`);
+    await click("#saveWorkspace");
+    await poll(() => js(`window.client["workspace-load"]({peek:true}).then(({collections:[{requests}]})=>
+      requests.some(({url})=>url.includes('${mark}')) && (${!!error} || requests.some(({name})=>name===${JSON.stringify(name)})))`))
+      .catch(() => { throw Error(`Lost in round ${round}`); });
+    await until(`${typed}.includes('${mark}') && (${!!error} || all('#tree .tree-label').some(node=>node.textContent.includes('${name}')))`);
+  }
+
   // Changing what the person made waits for them. Refusing keeps it.
   const change = (name) => tool("set_request", { collectionId, requestId: "me", name, url: "{{baseUrl}}/me?by=" + name });
   let waiting = change("first");
   await until(`$('#mcpApproval')?.open && !$('#mcpAllow').disabled`);
   await screenshot("mcp-approval");
+  // A shortcut must not reach the request behind the question.
+  const sent = (await tool("list_network_history")).length;
+  for (const modifiers of [["control"], ["meta"]]) {
+    await js(`document.querySelector('#mcpApprovalTitle').tabIndex=-1; document.querySelector('#mcpApprovalTitle').focus()`);
+    win.webContents.sendInputEvent({ type: "keyDown", keyCode: "Enter", modifiers });
+    win.webContents.sendInputEvent({ type: "keyUp", keyCode: "Enter", modifiers });
+  }
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal((await tool("list_network_history")).length, sent);
+  assert.equal(await read(`$('#mcpApproval')?.open`), true);
   await click("#mcpRefuse");
   assert.match((await waiting).error, /refused/i);
   await until(`!$('#mcpApproval')`);
@@ -101,6 +133,17 @@ async function run({ js, poll, win, screenshot }) {
   await click("[data-undo]");
   await until(`all('#tree .tree-label').some(node=>node.textContent.includes('first'))`);
   assert.equal(await js(`window.stillTheSamePage===true`), true); // The page was never reloaded.
+
+  // A very long name does not push the address or the buttons out of sight.
+  const long = await tool("set_request", { collectionId, name: "N".repeat(6000), url: "{{baseUrl}}/long", authConfig: { type: "none" } });
+  waiting = tool("send_request", { collectionId, requestId: long.id, overrides: { url: "http://new-server.example/" } });
+  await until(`$('#mcpApproval')?.open && !$('#mcpAllow').disabled`);
+  assert.equal(await read(`$('#mcpApprovalAddress').textContent`), "http://new-server.example");
+  assert.equal(await read(`['#mcpApprovalAddress','#mcpAllow'].every(id=>{const box=$(id).getBoundingClientRect();return box.top>=0&&box.bottom<=innerHeight&&box.height>0;})`), true);
+  await screenshot("mcp-approval-address");
+  await click("#mcpRefuse");
+  assert.match((await waiting).error, /refused/i);
+  await until(`!$('#mcpApproval')`);
 
   // Off closes the door at once; on opens it again.
   await click("#mcpEnabled");

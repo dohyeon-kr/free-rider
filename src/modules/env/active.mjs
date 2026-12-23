@@ -3,6 +3,10 @@
 // save every value. The list stays on this computer; share.mjs does not copy it.
 import { tr } from "../../i18n.mjs";
 
+// {{name}} in a request. `\s*([^{}]+?)\s*` would take minutes for "{{" and many
+// spaces, so the spaces are trimmed off the name afterwards.
+export const VARIABLE = /\{\{([^{}]+)\}\}/g;
+
 export function isOff(environment, key) {
   return Array.isArray(environment?.disabled) && environment.disabled.includes(key);
 }
@@ -35,7 +39,7 @@ export function explainOff(error, environment) {
 export function offVariablesUsed(environment, request, interceptors) {
   const template = JSON.stringify(request ?? "");
   const scripts = interceptors?.enabled ? `${interceptors.before}\n${interceptors.after}` : "";
-  const templateNames = new Set([...template.matchAll(/\{\{\s*([^{}]+?)\s*\}\}/g)].map((match) => match[1]));
+  const templateNames = new Set([...template.matchAll(VARIABLE)].map((match) => match[1].trim()));
   return (Array.isArray(environment?.disabled) ? environment.disabled : []).filter((key) =>
     templateNames.has(key) || ['"', "'", "`"].some((quote) => scripts.includes(quote + key + quote)));
 }

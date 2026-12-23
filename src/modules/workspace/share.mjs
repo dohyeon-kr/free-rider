@@ -25,7 +25,7 @@ export function literal(value, kind) {
   let text = String(value ?? "");
   if (!/\{\{[^{}]+\}\}/.test(text)) return text.trim() !== "";
   // "Bearer {{token}}" and "sid={{sid}}" hold no secret themselves.
-  if (kind === "headers") text = text.replace(/^\s*[A-Za-z-]+\s+/, "").replace(/[\w.-]+=(?="?\{\{)/g, "");
+  if (kind === "headers") text = text.replace(/^\s*[A-Za-z-]+\s+/, "").replace(/(?<![\w.-])[\w.-]+=(?="?\{\{)/g, "");
   return /[\p{L}\p{N}]/u.test(text.replace(/\{\{[^{}]+\}\}/g, " "));
 }
 

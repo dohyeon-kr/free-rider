@@ -43,6 +43,7 @@ for (const name of [
   "git-sync-commit",
   "workspace-load",
   "workspace-save",
+  "workspace-revision",
   "workspace-environment",
   "close-after-save",
   "set-dirty",

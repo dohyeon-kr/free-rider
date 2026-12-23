@@ -4,7 +4,7 @@ const { tr } = require("../../i18n.mjs");
 const http = require("node:http");
 const { randomUUID } = require("node:crypto");
 const { responseFor } = require("./schema.cjs");
-const { pickRule, validateBehavior } = require("./conditions.cjs");
+const { conditionCount, pickRule, validateBehavior } = require("./conditions.cjs");
 const { interpolate } = require("../runner/request.cjs");
 const { activeValues, explainOff } = require("../env/active.mjs");
 const { setTimeout: wait } = require("node:timers/promises");
@@ -160,7 +160,8 @@ function findRequest(collection,method,path,rule) {
     (r.openapi?.path===rule?.path||r.openapi?.path===path||
       (r.url||"").replace(/^\{\{baseUrl\}\}/,"")===rule?.path));
 }
-function createMockServer({onEntry=()=>{},fetchImpl=fetch}={}) {
+// beforeForward({collection,url}) may refuse a call before it leaves for the Upstream.
+function createMockServer({onEntry=()=>{},fetchImpl=fetch,beforeForward=null}={}) {
   let config=null,server=null,activePort=null,scenarioId="",scenarioLease=null;
   function status(){return {enabled:!!server,host:HOST,port:activePort??config?.port??DEFAULT_PORT,
     url:server?"http://"+HOST+":"+activePort:"",collectionId:config?.collection.id||"",scenarioId,scenarioLocked:!!scenarioLease};}
@@ -247,6 +248,7 @@ function createMockServer({onEntry=()=>{},fetchImpl=fetch}={}) {
         const headers={};
         for(const [name,value] of Object.entries(req.headers))
           if(!HOP.has(name)&&name!=="accept-encoding")headers[name]=value;
+        await beforeForward?.({collection:current.collection,url:target.href});
         const upstream=await fetchImpl(target,{method,headers,
           body:["GET","HEAD"].includes(method)?undefined:requestBody,
           signal:AbortSignal.timeout(30000),redirect:"manual"});
@@ -276,7 +278,7 @@ function createMockServer({onEntry=()=>{},fetchImpl=fetch}={}) {
             bodyTruncated:responseBody.length>MAX_CAPTURE,bytes:responseBody.length,
             elapsed:Date.now()-started,error:failureReason||(statusCode>=500?"HTTP "+statusCode:"")},
           cookies:{request:[],current:[],setCookie:[]},
-          timing:{total:Date.now()-started,waiting:0,download:0}});
+          timing:{total:Date.now()-started,waiting:0,download:0}},current.collection);
       }catch{}
     }
   }
@@ -305,6 +307,16 @@ function createMockServer({onEntry=()=>{},fetchImpl=fetch}={}) {
   }
   // Where unanswered calls go. Kept out of status(), which the page and agents see.
   const upstream=()=>server?config?.upstream||"":"";
-  return {start,stop,configure,status,upstream,selectScenario,acquireScenario,releaseScenario};
+  // Where a call would go on to, "" when a rule surely answers it. A rule with
+  // conditions may not match what really arrives, so it does not count as sure.
+  function target({method="GET",url}) {
+    if(!upstream())return "";
+    const {pathname}=new URL(url), verb=String(method).toUpperCase();
+    const rules=(config.collection.mock?.rules||[]).filter(rule=>rule.enabled!==false&&rule.method===verb&&
+      (!rule.scenarioId||rule.scenarioId===scenarioId)&&routePattern(rule.path).test(pathname));
+    if(rules.length&&rules.every(rule=>rule.mode==="mock")&&rules.some(rule=>!conditionCount(rule.when)))return "";
+    return upstreamUrl(config.upstream,url).href;
+  }
+  return {start,stop,configure,status,upstream,target,selectScenario,acquireScenario,releaseScenario};
 }
 module.exports={createMockServer,matchRule,upstreamUrl,safeHeaders,safeBody,safeUrl,requireConfig};

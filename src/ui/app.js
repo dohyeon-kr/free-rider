@@ -38,6 +38,7 @@ const requestHistory = new RequestHistory();
 import { isCurl, parseCurl } from "../modules/curl/index.mjs";
 import { $, el, button, icon, input, select, textarea, field, table } from "./dom.js";
 import { action, modal, showError, status } from "./dialog.js";
+import { mergeObject, mergeSaved } from "./merge-saved.mjs";
 import { shareNotice } from "./share-notice.mjs";
 import { folderContents, movedPath, parentPath, removeFolder } from "./folders.mjs";
 import { binaryType } from "./response-text.mjs";
@@ -78,6 +79,7 @@ let state = {
   },
   dirty = new Set(),
   savedCollections = new Map(),
+  savedSelection = {},
   collapsed = new Set(),
   responses = new Map(),
   executionLogs = new Map(),
@@ -138,9 +140,10 @@ function mark(col = c(), { history: trackHistory = true } = {}) {
   renderTabs();
 }
 // Mock server settings live outside the collection but are saved with it.
-const savedForm = (col) => JSON.stringify([col, state.mockServer]);
-function rememberSaved() {
-  savedCollections = new Map(state.collections.map((col) => [col.id, savedForm(col)]));
+const savedForm = (col, from = state) => JSON.stringify([col, from.mockServer]);
+function rememberSaved(from = state) {
+  savedCollections = new Map(from.collections.map((col) => [col.id, savedForm(col, from)]));
+  savedSelection = structuredClone(from.selectedEnvironments || {});
 }
 // Discarding or undoing the last edit leaves nothing to save.
 function refreshDirty(col) {
@@ -2606,17 +2609,21 @@ function beginSyncReview(col, result) {
   status(tr("변경 검토 후 반영할 엔드포인트를 선택하세요."));
 }
 async function saveCollectionTransaction(col,next) {
-  const snapshot=structuredClone(state);
-  snapshot.collections=snapshot.collections.map(c=>c.id===col.id?next:c);
-  snapshot.collapsed=[...collapsed];
-  snapshot.tabs=snapshot.tabs.filter(t=>t.cid!==col.id || t.kind!=="request" || next.requests.some(r=>r.id===t.id));
-  const workspace=document.querySelector(".workspace");workspace.inert=true;
-  try {await api["workspace-save"](snapshot);}
-  finally {workspace.inert=false;}
-  for(const key of Object.keys(col)) delete col[key];
-  Object.assign(col,next);state.tabs=snapshot.tabs;
-  requestHistory.discardCollection(col.id);
-  await markSaved();
+  const before=structuredClone(col);
+  await inTurn(async()=>{
+    const snapshot=await storeWorkspace(()=>{
+      const value=structuredClone(state);
+      // An AI tool may have changed this collection since `next` was made from it.
+      if(JSON.stringify(col)!==JSON.stringify(before)) mergeObject(next,before,structuredClone(col));
+      value.collections=value.collections.map(c=>c.id===col.id?structuredClone(next):c);
+      value.tabs=value.tabs.filter(t=>t.cid!==col.id || t.kind!=="request" || next.requests.some(r=>r.id===t.id));
+      return value;
+    });
+    for(const key of Object.keys(col)) delete col[key];
+    Object.assign(col,next);state.tabs=snapshot.tabs;
+    requestHistory.discardCollection(col.id);
+    await markSaved(snapshot);
+  });
 }
 async function applySync(col, result, selected) {
   const next=structuredClone(col);
@@ -3244,30 +3251,60 @@ function applyRequestHistory(direction) {
   status(direction === "redo" ? tr("변경을 다시 적용했습니다.") : tr("변경을 되돌렸습니다."));
   return true;
 }
-async function persist(only = null) {
-  const snapshot = drafts.snapshot(state, only);
-  snapshot.collapsed = [...collapsed];
-  const workspace=document.querySelector(".workspace");workspace.inert=true;
-  try {await api["workspace-save"](snapshot);} finally {workspace.inert=false;}
-  // Commit only after durable storage succeeds; preserve object references used by views.
-  for (const col of state.collections) {
-    const saved = snapshot.collections.find(c => c.id === col.id);
-    for (const request of col.requests) {
-      if (only && (only.cid !== col.id || (only.id && only.id !== request.id))) continue;
-      const next = saved.requests.find(r => r.id === request.id);
-      for (const name of Object.keys(request)) delete request[name];
-      Object.assign(request, next);
-    }
-  }
-  await markSaved();
-  renderTabs();
+// Saves, and taking over what an AI tool saved, wait for each other.
+let turn = Promise.resolve();
+function inTurn(run) {
+  const task = turn.then(run);
+  turn = task.catch(() => {});
+  return task;
 }
-// Everything except open request drafts has just reached the disk.
-async function markSaved() {
-  rememberSaved();
+// How many writes of AI tools the page has taken over; main.cjs counts them. It
+// refuses a save that has not seen the last one, because that save would put an
+// older copy over it. `build` makes the workspace again after taking it over.
+let seenRevision;
+async function storeWorkspace(build) {
+  const workspace = document.querySelector(".workspace");
+  workspace.inert = true;
+  try {
+    for (;;) {
+      const snapshot = build();
+      snapshot.collapsed = [...collapsed];
+      const result = await api["workspace-save"](snapshot, { seen: seenRevision });
+      if (!result?.stale) return snapshot;
+      await mergeFromFile();
+    }
+  } finally {
+    workspace.inert = false;
+  }
+}
+function persist(only = null) {
+  return inTurn(async () => {
+    const snapshot = await storeWorkspace(() => drafts.snapshot(state, only));
+    // Commit only after durable storage succeeds; preserve object references used by views.
+    for (const col of state.collections) {
+      const saved = snapshot.collections.find(c => c.id === col.id);
+      if (!saved) continue; // Added in the meantime, so it is not in the file.
+      for (const request of col.requests) {
+        if (only && (only.cid !== col.id || (only.id && only.id !== request.id))) continue;
+        const next = saved.requests.find(r => r.id === request.id);
+        if (!next) continue;
+        for (const name of Object.keys(request)) delete request[name];
+        Object.assign(request, structuredClone(next));
+      }
+    }
+    await markSaved(snapshot);
+    renderTabs();
+  });
+}
+// `snapshot` is what has just reached the disk. Anything else is still unsaved.
+async function markSaved(snapshot) {
+  rememberSaved(snapshot);
+  await countUnsaved();
+}
+async function countUnsaved() {
   dirty.clear();
   for (const col of state.collections)
-    if (col.requests.some(r => drafts.changed(col.id, r))) dirty.add(col.id);
+    if (savedCollections.get(col.id) !== savedForm(col) || col.requests.some(r => drafts.changed(col.id, r))) dirty.add(col.id);
   await api["set-dirty"](dirty.size > 0);
 }
 async function saveRequest(tab = active()) {
@@ -3526,8 +3563,10 @@ window.addEventListener("free-rider:language", () => {
   status(tr("화면 언어를 바꿨습니다."));
   showSettings();
 });
+// Behind an open dialog, a question of an AI tool included, nothing may change.
+const dialogOpen = () => !!document.querySelector("dialog[open]");
 function handleAppShortcut(shortcut) {
-  if ($("dialog").open) return;
+  if (dialogOpen()) return;
   closeMenus(); // What a menu was opened for may be gone after the shortcut.
   if (shortcut === "save-request") void saveRequest();
   else if (shortcut === "save-workspace") void save();
@@ -3558,7 +3597,7 @@ api.onSaveBeforeClose?.(() =>
   }),
 );
 document.addEventListener("keydown", (e) => {
-  if ($("dialog").open) return;
+  if (dialogOpen()) return;
   if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "z" && active()?.kind === "request") {
     if (!undoesRequestEdit(document.activeElement)) return;
     e.preventDefault();
@@ -3771,6 +3810,7 @@ function showLoadError(error) {
 }
 async function loadWorkspace() {
   let loadError = null;
+  seenRevision = await api["workspace-revision"]?.();
   const saved = await api["workspace-load"]().catch((e) => {
     loadError = e;
     return null;
@@ -3802,34 +3842,28 @@ async function loadWorkspace() {
   if (loadError) showLoadError(loadError);
   else void reconnectRepositories();
 }
-// An agent changed the saved workspace through MCP. Take it over in place, so
-// open tabs, responses and the place on screen stay.
-const replaceIn = (target, next) => {
-  for (const name of Object.keys(target)) if (!Object.hasOwn(next, name)) delete target[name];
-  return Object.assign(target, next);
-};
-const keepItems = (list, next) => next.map((item) => {
-  const old = list?.find((other) => other.id === item.id);
-  return old ? replaceIn(old, item) : item;
-});
-async function takeSavedWorkspace() {
-  // An edit began in the same moment. Reloading asks what to do with it.
-  if (dirty.size) return location.reload();
+// An AI tool changed the saved workspace. What it changed is put into the one on
+// screen; what the person changed or is typing stays (merge-saved.mjs).
+let composing = false;
+document.addEventListener("compositionstart", () => { composing = true; });
+document.addEventListener("compositionend", () => { composing = false; });
+async function mergeFromFile() {
+  const revision = await api["workspace-revision"]();
   const saved = await api["workspace-load"]();
-  if (!Array.isArray(saved?.collections)) return;
-  const collections = saved.collections.map(normalize);
-  for (const next of collections) {
-    const old = state.collections.find((item) => item.id === next.id);
-    if (!old || JSON.stringify(old) === JSON.stringify(next)) continue;
-    for (const request of old.requests) drafts.discard(old.id, request.id);
-    requestHistory.discardCollection(old.id);
-    syncReviews.delete(old.id);
-    next.requests = keepItems(old.requests, next.requests);
-    next.environments = keepItems(old.environments, next.environments);
-  }
-  state.collections = keepItems(state.collections, collections);
-  state.selectedEnvironments = saved.selectedEnvironments || {};
-  if (saved.mockServer) state.mockServer = saved.mockServer;
+  if (!Array.isArray(saved?.collections)) throw Error(tr("저장된 작업 공간을 다시 읽지 못했어요."));
+  const theirs = saved.collections.map(normalize);
+  // Drawing the page again would end a Korean letter that is still being put together.
+  while (composing) await new Promise((resolve) => document.addEventListener("compositionend", resolve, { once: true }));
+  const parts = [...savedCollections].map(([id, text]) => [id, JSON.parse(text)]);
+  // From here to the end nothing waits, so no key can fall in between.
+  const changed = mergeSaved({ state, drafts, base: new Map(parts.map(([id, [col]]) => [id, col])), theirs });
+  for (const id of changed.requests) requestHistory.discard(...JSON.parse(id));
+  for (const id of [...changed.collections, ...changed.removed]) syncReviews.delete(id);
+  const selected = JSON.stringify(state.selectedEnvironments);
+  mergeObject(state.selectedEnvironments, savedSelection, saved.selectedEnvironments || {});
+  const mockServer = parts.length ? parts[0][1][1] ?? undefined : state.mockServer;
+  rememberSaved({ collections: theirs, mockServer, selectedEnvironments: saved.selectedEnvironments });
+  seenRevision = revision;
   const exists = (tab) => {
     const col = state.collections.find((item) => item.id === tab.cid);
     return col && (tab.kind !== "request" || col.requests.some((item) => item.id === tab.id));
@@ -3837,9 +3871,17 @@ async function takeSavedWorkspace() {
   state.tabs = state.tabs.filter(exists);
   if (!state.collections.some((col) => col.id === state.activeCollection)) state.activeCollection = state.collections[0]?.id || null;
   if (!active()) state.activeTab = state.tabs.length ? key(state.tabs.at(-1)) : null;
-  rememberSaved();
+  const marked = countUnsaved();
   if (!state.activeTab && c()) open("overview");
-  else render();
+  else if (changed.any || selected !== JSON.stringify(state.selectedEnvironments)) render();
+  await marked;
+  return changed;
+}
+async function takeSavedWorkspace() {
+  const changed = await inTurn(async () =>
+    await api["workspace-revision"]() === seenRevision ? null : mergeFromFile());
+  if (!changed) return;
+  if (changed.added.size) void reconnectRepositories();
   const running = await api["mock-state"]();
   const mocked = running.enabled && state.collections.find((col) => col.id === running.collectionId);
   if (mocked && !running.scenarioLocked) await syncRunningMockEnvironment(mocked);

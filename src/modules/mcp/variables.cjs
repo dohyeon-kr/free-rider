@@ -1,9 +1,8 @@
 "use strict";
 
 const { effectiveRequest } = require("../runner/context.cjs");
-const { isOff } = require("../env/active.mjs");
+const { isOff, VARIABLE } = require("../env/active.mjs");
 
-const NAME = /\{\{\s*([^{}]+?)\s*\}\}/g;
 const rows = (value) => Array.isArray(value) ? value.filter((row) => row?.enabled !== false && row?.key)
   : Object.entries(value || {}).map(([key, item]) => ({ key, value: item }));
 
@@ -15,7 +14,7 @@ function usedVariables(col, request, environment, captured = []) {
   const used = [ready.url, ...rows(ready.query).map((row) => row.value), ...Object.values(ready.headers || {}),
     ready.bodyType === "none" ? "" : ready.body, ...(ready.bodyType === "form-urlencoded" ? rows(ready.form).map((row) => row.value) : []),
     ...(auth.type === "bearer" ? [auth.token] : auth.type === "basic" ? [auth.username, auth.password] : [])];
-  const names = new Set(used.flatMap((text) => [...String(text ?? "").matchAll(NAME)].map((match) => match[1])));
+  const names = new Set(used.flatMap((text) => [...String(text ?? "").matchAll(VARIABLE)].map((match) => match[1].trim())));
   const has = (scope, name) => rows(scope?.vars).some((row) => row.key === name);
   const folders = (col.folders || []).filter((folder) => request.group === folder.path || request.group?.startsWith(folder.path + "/"));
   const parameters = new Map(rows(request.query).map((row) => [row.key, row.value]));

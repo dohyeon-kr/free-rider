@@ -6,7 +6,10 @@
 // 2. Values this workspace keeps secret are replaced wherever they turn up,
 //    also in bodies, logs and error messages. An environment value turns into
 //    the {{NAME}} it came from, so an agent still sees which variable was used.
+// Nothing here may take longer than the text is long: the app waits for it.
 const { directSecretValues, literal, secretName } = require("../workspace/share.mjs");
+const { createMasker } = require("./masker.cjs");
+const { mapJson, mapPairs, mapScript } = require("./scan.cjs");
 
 const REDACTED = "[REDACTED]";
 const SENSITIVE_HEADERS = new Set([
@@ -16,9 +19,20 @@ const SENSITIVE_HEADERS = new Set([
 const SENSITIVE_FIELD =
   /(^|[_-])(password|passwd|token|secret|api[_-]?key|authorization|credential|signature|session[_-]?id|otp|pin)s?([_-]|$)/i;
 const PLAIN_TOKEN = /(?:^|[_-])(?:page|next|prev|previous|continuation|pagination|cursor|sync)[_-]?token$/i;
-// Credentials that can be recognised without knowing their field name.
-const TOKEN_TEXT =
-  /\bBearer\s+(?!\{\{)[^\s"',}]{6,}|\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{12,}|\bgh[pousr]_[A-Za-z0-9]{20,}|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g;
+// Credentials that can be recognised without knowing their field name. A run of
+// token characters is taken whole first, so no pattern starts over inside it.
+const RUN = /(?<![\w-])[\w-]+(?:\.[\w-]*)*/g;
+const CUT_TEXTS = 4000; // Track shortens logs and bodies, so the last token may be half of one.
+const BEARER = /\bBearer\s{1,20}(?!\{\{)[^\s"',}\\]{6,}/g;
+const PREFIX = /(?:^|[-.])(?:(?:sk|pk|rk)[-_]|gh[pousr]_|github_pat_|glpat-|npm_|xox[abeoprs]-|AKIA|AIza)/;
+function tokenStart(run, cut) {
+  const enough = (at, size) => at >= 0 && (run.length - at >= size || cut);
+  const jwt = run.indexOf("eyJ");
+  if (enough(jwt, 13) && (run.indexOf(".", jwt) - jwt >= 13 || cut)) return jwt;
+  const known = PREFIX.exec(run);
+  const at = known ? known.index + (/^[-.]/.test(known[0]) ? 1 : 0) : -1;
+  return enough(at, 15) ? at : -1;
+}
 
 const words = (name) => String(name || "").replace(/([a-z0-9])([A-Z])/g, "$1_$2");
 function sensitiveField(name, value, kind) {
@@ -27,8 +41,10 @@ function sensitiveField(name, value, kind) {
   if (kind === "headers" && SENSITIVE_HEADERS.has(String(name).toLowerCase())) return true;
   return SENSITIVE_FIELD.test(text) || secretName(name, value, kind);
 }
-const maskTokens = (text) => text.replace(TOKEN_TEXT, (found) =>
-  /^Bearer\s/.test(found) ? "Bearer " + REDACTED : REDACTED);
+const maskTokens = (text) => text.replace(BEARER, "Bearer " + REDACTED).replace(RUN, (run, index) => {
+  const at = tokenStart(run, text.length >= CUT_TEXTS && index + run.length === text.length);
+  return at < 0 ? run : run.slice(0, at) + REDACTED;
+});
 
 // ---- Rule 1: by place ----
 
@@ -40,86 +56,119 @@ function redactHeaders(headers) {
   return Object.fromEntries(Object.entries(headers).map(([name, value]) =>
     [name, sensitiveField(name, value, "headers") ? REDACTED : value]));
 }
-function redactObject(value, depth = 0) {
+// `hidden` is set below a name that says "secret": {"tokens": ["abc"]}. A schema
+// there ({"password": {"type": "string"}}) describes the value and holds none.
+const describesValue = (value) => !Array.isArray(value) && ["type", "$ref", "schema", "format"].some((key) => Object.hasOwn(value, key));
+function redactObject(value, depth = 0, hidden = false) {
   if (depth > 60) return REDACTED;
-  if (Array.isArray(value)) return value.map((item) => redactObject(item, depth + 1));
-  if (typeof value === "string") return maskTokens(value);
+  if (typeof value === "string") return hidden && literal(value) ? REDACTED : redactText(value);
   if (!value || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [
-    key,
+  if (Array.isArray(value)) return value.map((item) => redactObject(item, depth + 1, hidden));
+  const row = value.key ?? value.name;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => {
+    const secret = sensitiveField(key, item) || (key === "value" && typeof row === "string" && sensitiveField(row, item));
+    if (!secret || item === null || item === "" || typeof item === "boolean") return [key, redactObject(item, depth + 1, hidden)];
     // {"token": null} and {"token": {...}} tell an agent about the shape, not the secret.
-    sensitiveField(key, item) && item !== null && typeof item !== "object" && item !== ""
-      ? REDACTED : redactObject(item, depth + 1),
-  ]));
+    if (typeof item === "object") return [key, redactObject(item, depth + 1, hidden || !describesValue(item))];
+    return [key, literal(item) ? REDACTED : item];
+  }));
 }
-function redactBody(body) {
-  if (body && typeof body === "object") return redactObject(body);
-  if (typeof body !== "string") return body;
-  const start = body.trimStart()[0];
-  if (start === "{" || start === "[") {
-    try {
-      return JSON.stringify(redactObject(JSON.parse(body)), null, 2);
-    } catch {}
-  }
-  return maskText(body);
-}
-function maskPairs(text, kind) {
-  // Values typed as {{variables}} say nothing secret and stay readable.
-  return text.replace(/([?&]|^)([^=&#?\s]+)=([^&#\s]*)/g, (all, before, name, value) => {
-    let plain = name;
-    try { plain = decodeURIComponent(name); } catch {}
-    return value && literal(value) && sensitiveField(plain, value, kind)
-      ? `${before}${name}=${REDACTED}` : all;
-  });
-}
+const redactBody = (body) => body && typeof body === "object" ? redactObject(body)
+  : typeof body === "string" ? redactText(body) : body;
+// Values typed as {{variables}} say nothing secret and stay readable.
+const hide = (kind) => ({ name, value }) => literal(value, kind) && sensitiveField(name, value, kind) ? REDACTED : undefined;
+const holdsSecret = (name) => sensitiveField(name, "");
 function redactUrl(value) {
   const text = String(value || "").replace(/^([a-z][a-z\d+.-]*:\/\/)[^/?#@]*@/i, `$1${REDACTED}@`);
   const at = text.indexOf("?");
-  return maskTokens(at < 0 ? text : text.slice(0, at) + maskPairs(text.slice(at), "query"));
+  return maskTokens(at < 0 ? text : text.slice(0, at) + mapPairs(text.slice(at), hide("query")));
 }
-// JSON-like text that need not parse, such as a body with {{variables}} in it.
-const JSON_PAIR = /("((?:[^"\\]|\\.)*)"\s*:\s*)("(?:[^"\\]|\\.)*"|-?\d[\w.+-]*)/g;
-function maskText(text) {
-  const masked = String(text).replace(JSON_PAIR, (all, before, name, value) => {
-    const plain = value[0] === '"' ? value.slice(1, -1) : value;
-    return literal(plain) && sensitiveField(name, plain) ? `${before}"${REDACTED}"` : all;
-  });
-  return maskTokens(/^[^\s=&{[<]+=/.test(masked) ? maskPairs(masked) : masked);
+// Any text: a JSON body, also one that does not parse, a form, a log line.
+const ASSIGNED = /(?<![\w-])([\w-]{1,64})=([^\s&"',;<>()[\]{}]{3,})/g;
+function redactText(value) {
+  const text = mapJson(String(value ?? ""), hide(), holdsSecret);
+  return maskTokens(text.replace(ASSIGNED, (all, name, item) =>
+    hide()({ name, value: item }) === undefined ? all : `${name}=${REDACTED}`));
 }
 // Script source: a credential written straight into the code.
-const SCRIPT_VALUE = /((?:\.set\(\s*["'`]([\w-]+)["'`]\s*,|\b([A-Za-z_$][\w$-]*)["']?\s*[:=])\s*)(["'`])((?:(?!\4)[^\\\n]|\\.)*)\4/g;
-const isScriptSecret = (name, value) =>
+const isScriptSecret = ({ name, value }) =>
   literal(value, "headers") && !/^\s*(?:bearer|basic|token|digest)\s*$/i.test(value) && sensitiveField(name, value, "headers");
-function redactScript(source) {
-  return maskTokens(String(source || "").replace(SCRIPT_VALUE, (all, before, key, name, quote, value) =>
-    isScriptSecret(key || name, value) ? `${before}${quote}${REDACTED}${quote}` : all));
-}
+const redactScript = (source) =>
+  maskTokens(mapScript(String(source || ""), (found) => isScriptSecret(found) ? REDACTED : undefined));
 function redactCookies(value) {
   if (!Array.isArray(value)) return [];
   return value.map((cookie) => typeof cookie === "string" ? REDACTED
     : cookie && typeof cookie === "object" ? { ...cookie, value: REDACTED } : cookie);
 }
-function redactNetworkEntry(entry) {
-  const safe = structuredClone(entry || {});
-  safe.request = {
-    ...(safe.request || {}),
-    url: redactUrl(safe.request?.url),
-    headers: redactHeaders(safe.request?.headers),
-    body: redactBody(safe.request?.body),
-  };
-  safe.response = {
-    ...(safe.response || {}),
-    headers: redactHeaders(safe.response?.headers),
-    body: redactBody(safe.response?.body),
-  };
+// Track's records, for an agent. `mask` hides the values that are secret now.
+//
+// A record made by this version keeps the values that were secret when it was
+// made ("hidden", see runner/send.cjs), so they stay hidden after a restart and after
+// a key is replaced. Older records do not say what was secret in them. Those are
+// shown without what only the values could tell: body, script logs, query values
+// and all but a few headers.
+const PLAIN_HEADERS = new Set(["accept", "accept-encoding", "accept-language", "age", "allow", "cache-control", "connection", "content-encoding",
+  "content-language", "content-length", "content-type", "date", "expires", "last-modified", "retry-after", "server", "transfer-encoding", "vary"]);
+const maskers = new Map();
+function maskerOf(hidden) {
+  const key = JSON.stringify(hidden);
+  if (!maskers.has(key)) {
+    if (maskers.size > 50) maskers.clear();
+    maskers.set(key, createMasker(hidden.map(([value, label]) => ({ value, label }))));
+  }
+  return maskers.get(key);
+}
+const isOldRecord = (entry) => !Array.isArray(entry?.hidden);
+const OLD_RECORD = "Recorded before Free Rider kept track of what is secret in a record, so its body and logs are not shown. Send the request again to read them.";
+function strictUrl(value) {
+  let url;
+  try { url = new URL(redactUrl(value)); } catch { return ""; }
+  const path = url.pathname.split("/").map((part) => part.length < 20 && !/%/.test(part) ? part : REDACTED).join("/");
+  const names = [...url.searchParams.keys()].map((name) => `${name.length < 20 ? name : REDACTED}=${REDACTED}`);
+  return url.origin + path + (names.length ? "?" + names.join("&") : "");
+}
+function redactNetworkEntry(entry, mask = (value) => value) {
+  const { hidden, ...safe } = structuredClone(entry || {});
+  const old = isOldRecord(entry), request = safe.request || {}, response = safe.response || {};
+  const headers = (value) => old
+    ? Object.fromEntries(Object.entries(value || {}).map(([name, item]) => [name, PLAIN_HEADERS.has(name.toLowerCase()) ? item : REDACTED]))
+    : redactHeaders(value);
+  const own = old ? (value) => value : maskerOf(hidden);
+  // The values are hidden first: a place that looks harmless may hold one too.
+  const clean = (value) => mask(own(value));
+  safe.request = { ...request, url: clean(old ? strictUrl(request.url) : redactUrl(request.url)),
+    headers: clean(headers(request.headers)), body: old ? "" : redactBody(clean(request.body)) };
+  safe.response = { ...response, headers: clean(headers(response.headers)), body: old ? "" : redactBody(clean(response.body)),
+    ...(response.error ? { error: old ? REDACTED : redactText(clean(response.error)) } : {}) };
+  safe.name = clean(old && /:\/\//.test(safe.name || "") ? strictUrl(safe.name) : redactUrl(safe.name));
   safe.cookies = {
     request: redactCookies(safe.cookies?.request),
     current: redactCookies(safe.cookies?.current),
     setCookie: redactCookies(safe.cookies?.setCookie),
   };
-  if (safe.logs) safe.logs = safe.logs.map((line) => maskText(line));
+  if (safe.logs) safe.logs = old ? [] : safe.logs.map((line) => redactText(clean(line)));
+  if (safe.scriptError) safe.scriptError = old ? REDACTED : redactText(clean(safe.scriptError));
+  if (old) safe.note = OLD_RECORD;
   safe.sensitiveFieldsRedacted = true;
   return safe;
+}
+
+// A Git diff also shows what was committed long ago, and nothing tells which of
+// that was secret. Only lines of fields that never hold a value are shown whole.
+const DIFF_FIELDS = new Set(["id", "version", "title", "name", "path", "group", "method", "type", "bodyType", "key", "in", "mode", "status",
+  "enabled", "required", "requestId", "responseMode", "contentType", "scenarioId", "stopOnFailure", "summary", "operationId"]);
+function redactDiff(diff) {
+  return String(diff || "").split("\n").map((line) => {
+    if (/^(?:diff --git |index |--- |\+\+\+ |new file|deleted file|similarity|rename |Binary |\\ )/.test(line)) return line;
+    if (line.startsWith("@@")) return line.slice(0, line.indexOf("@@", 2) + 2);
+    if (line.length > 20000) return line[0] + " " + REDACTED;
+    const [, before, name, value, comma] = /^([ +-]\s*)"((?:[^"\\]|\\.)*)":\s(.*?)(,?)$/.exec(line) || [];
+    if (name === undefined) return /^[ +-]?[\s[\]{},]*$/.test(line) ? line : line.slice(0, 1) + line.slice(1).replace(/\S.*/, REDACTED);
+    if (/^[[{][\]}]?$|^(?:true|false|null)$/.test(value)) return line;
+    if (DIFF_FIELDS.has(name) && value.length < 200) return before + `"${name}": ` + maskTokens(value) + comma;
+    if (name === "url" && value[0] === '"') return before + `"url": "${redactUrl(value.slice(1, -1)).replace(/[^/]{20,}/g, (part) => /\{\{/.test(part) ? part : REDACTED)}"` + comma;
+    return before + `"${name}": ${literal(value.replace(/^"|"$/g, "")) ? `"${REDACTED}"` : value}` + comma;
+  }).join("\n");
 }
 
 // ---- What an agent reads and writes back ----
@@ -138,7 +187,7 @@ function redactSettings(target) {
   for (const key of ["token", "password"])
     if (safe.authConfig && literal(safe.authConfig[key])) safe.authConfig[key] = REDACTED;
   if (typeof safe.url === "string") safe.url = redactUrl(safe.url);
-  if (typeof safe.body === "string") safe.body = maskText(safe.body);
+  if (typeof safe.body === "string") safe.body = redactText(safe.body);
   if (safe.baseline) safe.baseline = redactSettings(safe.baseline);
   return safe;
 }
@@ -177,14 +226,12 @@ function restoreSettings(patch, saved = {}) {
   return patch;
 }
 function restoreBody(next, saved) {
-  if (next === maskText(saved)) return saved;
+  if (next === redactText(saved)) return saved;
   const hidden = new Map();
-  for (const [, , name, value] of saved.matchAll(JSON_PAIR)) {
-    const plain = value[0] === '"' ? value.slice(1, -1) : value;
-    if (literal(plain) && sensitiveField(name, plain)) hidden.set(name, [...(hidden.get(name) || []), value]);
-  }
-  return next.replace(JSON_PAIR, (all, before, name, value) =>
-    value === `"${REDACTED}"` && hidden.get(name)?.length ? before + hidden.get(name).shift() : all);
+  mapJson(saved, (found) => {
+    if (hide()(found) !== undefined) hidden.set(found.name, [...(hidden.get(found.name) || []), found.value]);
+  }, holdsSecret);
+  return mapJson(next, ({ name, value }) => value === REDACTED ? hidden.get(name)?.shift() : undefined, holdsSecret);
 }
 
 // ---- Rule 2: by value ----
@@ -205,8 +252,11 @@ function hiddenValue(name, raw) {
   // make every response unreadable.
   return value.length >= 6 && !/^-?[\d.,]+$/.test(value) ? value : "";
 }
-const tokenLike = (value) => /^[^\s]{20,}$/.test(value) || new RegExp(TOKEN_TEXT.source).test(value);
 
+const plainText = (value) => {
+  if (!value.includes("\\")) return value;
+  try { return JSON.parse(`"${value}"`); } catch { return value; }
+};
 // Credentials typed straight into requests, folders and scripts, by the same
 // rules that hide them in place: once known, a value is hidden everywhere.
 function typedSecrets(collection) {
@@ -216,14 +266,10 @@ function typedSecrets(collection) {
       for (const { key, value } of Array.isArray(target[kind]) ? target[kind].filter(Boolean)
         : Object.entries(target[kind] || {}).map(([key, value]) => ({ key, value })))
         if (hideRow(kind, key, value) === REDACTED && value !== REDACTED) found.add(value);
-    for (const [, , name, value] of String(target.body || "").matchAll(JSON_PAIR)) {
-      const plain = value[0] === '"' ? value.slice(1, -1) : value;
-      if (literal(plain) && sensitiveField(name, plain)) found.add(plain);
-    }
+    mapJson(String(target.body || ""), (item) => { if (hide()(item) !== undefined) found.add(plainText(item.value)); }, holdsSecret);
   }
   for (const source of [collection.interceptors?.before, collection.interceptors?.after])
-    for (const [, , key, name, , value] of String(source || "").matchAll(SCRIPT_VALUE))
-      if (isScriptSecret(key || name, value)) found.add(value);
+    mapScript(String(source || ""), (item) => { if (isScriptSecret(item)) found.add(item.value); });
   return found;
 }
 // [{ value, label, name }] for everything this workspace keeps secret.
@@ -241,56 +287,27 @@ function workspaceSecrets(state, { captured = [], cookies = [] } = {}) {
         if (part.length >= 3 && !part.includes("{{")) add(part, REDACTED, { kind: "literal" });
     }
   }
-  for (const { name, value, origin } of captured)
-    if (String(value).length >= 3 && (sensitiveField(name, value) || tokenLike(String(value))))
-      add(String(value), `{{${name}}}`, { kind: "captured", origin });
+  for (const { name, value } of captured) add(hiddenValue(name, value), `{{${name}}}`, { kind: "captured" });
   for (const cookie of cookies)
     if (String(cookie?.value || "").length >= 8) add(String(cookie.value), REDACTED, { kind: "cookie" });
   return secrets;
 }
-// The forms a value takes on its way: in a URL, in JSON, in Basic Auth.
-function forms(value) {
-  const base64 = Buffer.from(value).toString("base64");
-  return [value, encodeURIComponent(value), encodeURIComponent(value).replace(/%20/g, "+"),
-    JSON.stringify(value).slice(1, -1), ...(value.length >= 6 ? [base64, base64.replace(/=+$/, ""),
-      base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")] : [])];
-}
-function createMasker(secrets) {
-  const needles = new Map();
-  for (const { value, label } of secrets)
-    for (const form of forms(value)) if (!needles.has(form)) needles.set(form, label);
-  const list = [...needles].sort((a, b) => b[0].length - a[0].length);
-  const text = (value) => {
-    let next = value;
-    for (const [needle, label] of list) if (next.includes(needle)) next = next.split(needle).join(label);
-    return next;
-  };
-  const mask = (value) => {
-    if (typeof value === "string") return text(value);
-    if (Array.isArray(value)) return value.map(mask);
-    if (!value || typeof value !== "object") return value;
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [text(key), mask(item)]));
-  };
-  return mask;
-}
-function secretsIn(text, secrets) {
-  return secrets.filter(({ value }) => forms(value).some((form) => text.includes(form)));
-}
-
 module.exports = {
   REDACTED,
+  isOldRecord,
   sensitiveField,
   redactHeaders,
   redactBody,
+  redactText,
   redactUrl,
   redactCookies,
+  redactDiff,
   redactNetworkEntry,
   redactSettings,
   restoreSettings,
-  maskText,
   redactScript,
   plainAddress,
+  hiddenValue,
   workspaceSecrets,
   createMasker,
-  secretsIn,
 };

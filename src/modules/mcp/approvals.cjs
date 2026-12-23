@@ -6,8 +6,23 @@ const { tr } = require("../../i18n.mjs");
 // Many MCP clients give up on a call after 60 seconds, so answer before that.
 const WAIT_MS = 50 * 1000;
 // These lose or expose something for good, so they are asked about every time.
-const ALWAYS_ASK = new Set(["delete", "commit", "secret", "script"]);
+// "moved" is a request of the person's own to an address AI tools brought in.
+const ALWAYS_ASK = new Set(["delete", "commit", "address", "script", "moved"]);
 const KINDS = new Set([...ALWAYS_ASK, "request", "course", "environment", "collection", "mock", "openapi"]);
+const MAX_LINES = 14, MAX_LINE = 400, MAX_DETAIL = 40000;
+
+// Names come from an AI tool as well. One line, no invisible or direction
+// characters, and never so long that it pushes the rest out of sight.
+const clean = (value) => String(value ?? "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu, " ").trim();
+function short(value, limit = 60) {
+  const text = [...clean(value)];
+  return text.length > limit ? text.slice(0, limit - 1).join("") + "…" : text.join("");
+}
+// A longer text, such as a script, keeps its lines.
+function longText(value, limit = 4000) {
+  const text = String(value ?? "").replace(/[^\P{Cc}\n\t]|\p{Cf}/gu, (char) => char === "\r" ? "" : "\ufffd");
+  return text.length > limit ? text.slice(0, limit) + "\n" + tr`… 뒤에 ${text.length - limit}자가 더 있어요.` : text;
+}
 
 // Asks the person at the app before an agent does something risky.
 function createApprovals({ show, waitMs = WAIT_MS, now = () => Date.now() }) {
@@ -29,11 +44,15 @@ function createApprovals({ show, waitMs = WAIT_MS, now = () => Date.now() }) {
     resolve(answer);
     try { show(null); } catch {} // The window may be gone by now.
   }
-  async function question({ kind, title, lines = [], detail = "", client = "" }) {
+  async function question({ kind, kinds, title, address = "", lines = [], detail = "", client = "" }) {
     const id = randomUUID();
     const answer = await new Promise((resolve) => {
-      const request = { id, kind, client, title, lines, detail, remember: !ALWAYS_ASK.has(kind), until: now() + waitMs };
-      waiting = { id, kind, resolve, request, timer: setTimeout(() => settle("timeout"), waitMs) };
+      const request = {
+        id, kind, client: short(client, 40), title: short(title, 160), address: String(address).slice(0, 300),
+        lines: lines.slice(0, MAX_LINES).map((item) => short(item, MAX_LINE)), detail: longText(detail, MAX_DETAIL),
+        remember: !kinds.some((item) => ALWAYS_ASK.has(item)), until: now() + waitMs,
+      };
+      waiting = { id, kinds, resolve, request, timer: setTimeout(() => settle("timeout"), waitMs) };
       try {
         show(request);
       } catch {
@@ -46,20 +65,23 @@ function createApprovals({ show, waitMs = WAIT_MS, now = () => Date.now() }) {
   return {
     // Resolves to how it was allowed; throws when it was not. `since` is when the
     // agent called: calls that were already waiting when nobody answered the one
-    // before them are not worth another wait.
-    ask({ since = now(), ...request }) {
-      if (!KINDS.has(request.kind)) throw Error("Unknown approval kind.");
+    // before them are not worth another wait. `also`: what else the same answer
+    // allows, for a change that is of more than one kind.
+    ask({ since = now(), also = [], ...request }) {
+      const kinds = [...new Set([request.kind, ...also])];
+      if (kinds.some((kind) => !KINDS.has(kind))) throw Error("Unknown approval kind.");
       const run = line.then(() => {
-        if (session.has(request.kind)) return "session";
+        if (kinds.every((kind) => session.has(kind))) return "session";
         if (since < missedAt) throw failure("timeout");
-        return question(request);
+        return question({ ...request, kinds });
       });
       line = run.catch(() => {});
       return run;
     },
     answer(id, allowed, remember = false) {
       if (waiting?.id !== id) return false;
-      if (allowed === true && remember === true && !ALWAYS_ASK.has(waiting.kind)) session.add(waiting.kind);
+      if (allowed === true && remember === true && waiting.request.remember)
+        for (const kind of waiting.kinds) session.add(kind);
       settle(allowed === true ? "allowed" : "refused");
       return true;
     },
@@ -70,4 +92,4 @@ function createApprovals({ show, waitMs = WAIT_MS, now = () => Date.now() }) {
   };
 }
 
-module.exports = { ALWAYS_ASK, WAIT_MS, createApprovals };
+module.exports = { ALWAYS_ASK, WAIT_MS, createApprovals, longText, short };

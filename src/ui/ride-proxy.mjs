@@ -2,11 +2,12 @@
 // Fail closed for URLs that cannot be safely mapped to the configured upstream.
 // Match the same environment variable rules as the Mock Server for absolute URLs.
 import { tr } from "../i18n.mjs";
-import { activeValues, explainOff, missingVariable } from "../modules/env/active.mjs";
+import { activeValues, explainOff, missingVariable, VARIABLE } from "../modules/env/active.mjs";
 
 export function resolveRideUpstream(template, environment) {
   const values = activeValues(environment);
-  return String(template || "").replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (_match, key) => {
+  return String(template || "").replace(VARIABLE, (_match, name) => {
+    const key=name.trim();
     const alias=key==="baseUrl"?"baseURL":key==="baseURL"?"baseUrl":null;
     const value=Object.hasOwn(values,key)?values[key]:(alias?values[alias]:undefined);
     if(value===undefined||value===null||value==="")

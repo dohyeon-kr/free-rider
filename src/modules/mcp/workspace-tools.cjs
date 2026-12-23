@@ -7,7 +7,8 @@ const { isOff, setOff } = require("../env/active.mjs");
 const { directSecrets, shareCollection } = require("../workspace/share.mjs");
 const { collection: newCollection, request: newRequest } = require("../../ui/model.js");
 const { folderContents, removeFolder } = require("../../ui/folders.mjs");
-const { REDACTED, plainAddress, redactBody, redactHeaders, redactUrl, redactScript, redactSettings, restoreSettings, sensitiveField } = require("./redact.cjs");
+const { short } = require("./approvals.cjs");
+const { REDACTED, hiddenValue, plainAddress, redactBody, redactHeaders, redactUrl, redactScript, redactSettings, restoreSettings, sensitiveField } = require("./redact.cjs");
 
 const id = { type: "string" };
 const rows = (description) => ({
@@ -67,7 +68,7 @@ function workspaceToolDefinitions() {
     },
     {
       name: "set_environment",
-      description: "Create an environment (omit environmentId) or change one: rename it, select it, set variable values, or switch variables on and off. Variables that are not listed stay as they are. Values cannot be read back. Replacing a value the user already had asks the user in the app.",
+      description: "Create an environment (omit environmentId) or change one: rename it, select it, set variable values, or switch variables on and off. Variables that are not listed stay as they are. Values cannot be read back. Replacing or switching off a value the user already had, or selecting another environment, asks the user in the app and shows the change.",
       inputSchema: {
         type: "object",
         properties: {
@@ -158,7 +159,9 @@ function applySettings(target, args) {
   return replaced;
 }
 
-function createWorkspaceTools({ workspace, collectionById, requestById, save, assertSaved, approve, created, capturedValues, syncMock, target = () => {} }) {
+const folderKey = (col, { path, headers, vars, authConfig }) => JSON.stringify([col.id, path, rowList(headers), rowList(vars), authConfig || null]);
+
+function createWorkspaceTools({ workspace, collectionById, requestById, save, assertSaved, created, changeText, mask, capturedValues, syncMock, target = () => {} }) {
   const environmentById = (col, environmentId) => {
     const found = (col.environments || []).find((item) => item.id === environmentId);
     if (!found) throw Error(`Environment not found: ${environmentId}. Use list_environments.`);
@@ -216,7 +219,7 @@ function createWorkspaceTools({ workspace, collectionById, requestById, save, as
     async set_collection(args) {
       assertSaved();
       const state = await workspace();
-      let col;
+      let col, question = null;
       if (args.collectionId === undefined) {
         if (args.title === undefined) throw Error("title is required to create a collection. To change one, pass collectionId.");
         col = newCollection(text(args.title, "title"));
@@ -233,7 +236,7 @@ function createWorkspaceTools({ workspace, collectionById, requestById, save, as
         if (args.baseUrl !== undefined) throw Error("baseUrl only works when creating a collection. Use set_environment to change it.");
         col = collectionById(state, text(args.collectionId, "collectionId"));
         const mine = created.has("collection", col.id);
-        const title = col.title;
+        const title = col.title, before = structuredClone({ title, description: col.description, headers: col.headers, vars: col.vars, authConfig: col.authConfig });
         const replaced = applySettings(col, args);
         if (args.title !== undefined && text(args.title, "title") !== col.title) { replaced.unshift("title"); col.title = args.title.trim(); }
         if (args.description !== undefined && String(args.description) !== (col.description || "")) {
@@ -241,9 +244,10 @@ function createWorkspaceTools({ workspace, collectionById, requestById, save, as
           col.description = String(args.description);
         }
         if (replaced.length && !mine)
-          await approve({ kind: "collection", title: tr`${title} 컬렉션 설정을 바꿀까요?`, lines: [tr`바뀌는 항목: ${replaced.join(", ")}`] });
+          question = { kind: "collection", title: tr`${short(title)} 컬렉션 설정을 바꿀까요?`, lines: [tr`바뀌는 항목: ${replaced.join(", ")}`],
+            detail: changeText(before, col, replaced) };
       }
-      await save(state);
+      await save(state, question);
       target(col.title);
       return collectionView(state, col);
     },
@@ -263,7 +267,12 @@ function createWorkspaceTools({ workspace, collectionById, requestById, save, as
         if (next !== path) {
           if (inside(next, path)) throw Error("A folder cannot move into itself.");
           if (known(next)) throw Error(`A folder already exists at ${next}. Move the requests one by one with set_request and group.`);
-          for (const item of col.folders) if (inside(item.path, path)) item.path = next + item.path.slice(path.length);
+          for (const item of col.folders) {
+            if (!inside(item.path, path)) continue;
+            const mine = created.has("folder", folderKey(col, item));
+            item.path = next + item.path.slice(path.length);
+            if (mine) created.add("folder", folderKey(col, item));
+          }
           for (const request of col.requests || []) if (inside(request.group, path)) request.group = next + request.group.slice(path.length);
           path = next;
           folder = col.folders.find((item) => item.path === path);
@@ -272,12 +281,16 @@ function createWorkspaceTools({ workspace, collectionById, requestById, save, as
       if (!folder) {
         folder = { path, vars: [], headers: [], authConfig: { type: "inherit" } };
         col.folders.push(folder);
-        created.add("folder", col.id + path);
+        created.add("folder", folderKey(col, folder));
       }
+      // Its own work until the person changed it.
+      const before = structuredClone(folder), mine = created.has("folder", folderKey(col, folder));
       const replaced = applySettings(folder, args);
-      if (replaced.length && !created.has("folder", col.id + path))
-        await approve({ kind: "collection", title: tr`${path} 폴더 설정을 바꿀까요?`, lines: [tr`바뀌는 항목: ${replaced.join(", ")}`] });
-      await save(state);
+      if (mine) created.add("folder", folderKey(col, folder));
+      await save(state, replaced.length && !mine ? {
+        kind: "collection", title: tr`${short(path)} 폴더 설정을 바꿀까요?`,
+        lines: [tr`컬렉션: ${short(col.title)}`, tr`바뀌는 항목: ${replaced.join(", ")}`], detail: changeText(before, folder, replaced),
+      } : null);
       return collectionView(state, col).folders.find((item) => item.path === path);
     },
 
@@ -313,7 +326,7 @@ function createWorkspaceTools({ workspace, collectionById, requestById, save, as
           const value = String(variable.value);
           if (value.includes(REDACTED)) throw Error(`The value of ${name} contains ${REDACTED}. Leave out value to keep the saved one.`);
           const old = environment.values[name];
-          if (String(old ?? "") !== "" && old !== value) replaced.push(name);
+          if (String(old ?? "") !== "" && old !== value) replaced.push({ name, old, value });
           environment.values[name] = value;
         } else if (!Object.hasOwn(environment.values, name))
           throw Error(`Variable not found: ${name}. Pass a value to create it.`);
@@ -321,13 +334,13 @@ function createWorkspaceTools({ workspace, collectionById, requestById, save, as
       }
       setOff(environment, [...off]);
       if (args.select === true) state.selectedEnvironments = { ...state.selectedEnvironments, [col.id]: environment.id };
-      if (replaced.length && !created.has("environment", environment.id))
-        await approve({
-          kind: "environment",
-          title: tr`${environment.name} 환경의 값을 바꿀까요?`,
-          lines: [tr`컬렉션: ${col.title}`, tr`바뀌는 변수: ${replaced.join(", ")}`],
-        });
-      await save(state);
+      await save(state, replaced.length && !created.has("environment", environment.id) ? {
+        kind: "environment",
+        title: tr`${short(environment.name)} 환경의 값을 바꿀까요?`,
+        lines: [tr`컬렉션: ${short(col.title)}`, tr`바뀌는 변수: ${replaced.map(({ name }) => short(name)).join(", ")}`],
+        detail: replaced.map(({ name, old, value }) => `${short(name)}\n- ${hiddenValue(name, old) ? "••••••" : short(old, 200)}\n+ ${short(mask(value), 1000)}`).join("\n\n"),
+        shows: replaced.map(({ name }) => name),
+      } : null);
       await syncMock(state, col);
       return environmentView(state, col, environment);
     },
@@ -356,21 +369,22 @@ function createWorkspaceTools({ workspace, collectionById, requestById, save, as
       const type = args.type;
       if (!DELETE_TYPES.includes(type)) throw Error(`type must be one of ${DELETE_TYPES.join(", ")}.`);
       if (type === "collection") {
-        await approve({ kind: "delete", title: tr`${col.title} 컬렉션을 지울까요?`,
-          lines: [tr`요청 ${(col.requests || []).length}개와 환경 ${(col.environments || []).length}개도 함께 지워요.`] });
+        const question = { kind: "delete", title: tr`${short(col.title)} 컬렉션을 지울까요?`,
+          lines: [tr`요청 ${(col.requests || []).length}개와 환경 ${(col.environments || []).length}개도 함께 지워요.`] };
         state.collections = state.collections.filter((item) => item.id !== col.id);
         state.tabs = (state.tabs || []).filter((tab) => tab.cid !== col.id);
         delete state.selectedEnvironments?.[col.id];
         if (state.activeCollection === col.id) state.activeCollection = state.collections[0]?.id || null;
-        await save(state);
+        await save(state, question);
         return { deleted: true, type, id: col.id };
       }
+      let question;
       const target = text(args.id, "id");
       if (type === "request") {
         const request = requestById(col, target);
         const courses = (col.rides || []).filter((ride) => (ride.steps || []).some((step) => (step.requestId ?? step) === target));
-        await approve({ kind: "delete", title: tr`${request.name || request.url} 요청을 지울까요?`,
-          lines: [tr`컬렉션: ${col.title}`, ...(courses.length ? [tr`이 요청을 쓰는 코스에서도 빠져요: ${courses.map((ride) => ride.name).join(", ")}`] : [])] });
+        question = { kind: "delete", title: tr`${short(request.name || request.url)} 요청을 지울까요?`,
+          lines: [tr`컬렉션: ${short(col.title)}`, ...(courses.length ? [tr`이 요청을 쓰는 코스에서도 빠져요: ${courses.map((ride) => short(ride.name)).join(", ")}`] : [])] };
         col.requests = col.requests.filter((item) => item.id !== target);
         for (const ride of courses) ride.steps = ride.steps.filter((step) => (step.requestId ?? step) !== target);
       } else if (type === "folder") {
@@ -378,24 +392,24 @@ function createWorkspaceTools({ workspace, collectionById, requestById, save, as
         col.folders ||= [];
         const { requests, folders } = folderContents(col, path);
         if (!col.folders.some((folder) => folder.path === path) && !requests.length && !folders.length) throw Error(`Folder not found: ${path}`);
-        await approve({ kind: "delete", title: tr`${path} 폴더를 지울까요?`,
-          lines: [tr`안에 있는 요청 ${requests.length}개는 한 단계 위로 옮겨요. 폴더에 설정한 변수, 헤더, 인증은 사라져요.`] });
+        question = { kind: "delete", title: tr`${short(path)} 폴더를 지울까요?`,
+          lines: [tr`안에 있는 요청 ${requests.length}개는 한 단계 위로 옮겨요. 폴더에 설정한 변수, 헤더, 인증은 사라져요.`] };
         removeFolder(col, path);
       } else if (type === "environment") {
         const environment = environmentById(col, target);
         if (col.environments.length === 1) throw Error("A collection needs at least one environment.");
-        await approve({ kind: "delete", title: tr`${environment.name} 환경을 지울까요?`,
-          lines: [tr`컬렉션: ${col.title}`, tr`변수 ${Object.keys(environment.values || {}).length}개와 그 값도 함께 지워요.`] });
+        question = { kind: "delete", title: tr`${short(environment.name)} 환경을 지울까요?`,
+          lines: [tr`컬렉션: ${short(col.title)}`, tr`변수 ${Object.keys(environment.values || {}).length}개와 그 값도 함께 지워요.`] };
         col.environments = col.environments.filter((item) => item !== environment);
       } else {
         const environment = environmentById(col, text(args.environmentId, "environmentId"));
         if (environment.file) throw Error(`${environment.name} is linked to a .env file. Remove the variable from the file.`);
         if (!Object.hasOwn(environment.values || {}, target)) throw Error(`Variable not found: ${target}`);
-        await approve({ kind: "delete", title: tr`${target} 변수를 지울까요?`, lines: [tr`${environment.name} 환경에 저장한 값도 함께 지워요.`] });
+        question = { kind: "delete", title: tr`${short(target)} 변수를 지울까요?`, lines: [tr`${short(environment.name)} 환경에 저장한 값도 함께 지워요.`] };
         delete environment.values[target];
         setOff(environment, (environment.disabled || []).filter((name) => name !== target));
       }
-      await save(state);
+      await save(state, question);
       await syncMock(state, col);
       return { deleted: true, type, id: target };
     },

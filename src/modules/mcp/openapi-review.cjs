@@ -4,6 +4,8 @@ const { DEFAULT_BASE_URL } = require("../../ui/model.js");
 const { serverUrl } = require("../sync/server.cjs");
 // Loaded when a spec is read: the docs site lists the tools without the app's packages.
 const core = () => require("../../core.cjs");
+const { short } = require("./approvals.cjs");
+const { originOf } = require("./origins.cjs");
 const { REDACTED, redactBody, redactUrl, sensitiveField } = require("./redact.cjs");
 
 const DEFAULT_REVIEW_TTL_MS = 10 * 60 * 1000;
@@ -183,6 +185,8 @@ function createOpenApiReviewTools(options = {}) {
     reviewTtlMs = DEFAULT_REVIEW_TTL_MS,
     approve = async () => { throw Error("This needs the user's approval in the Free Rider app, which is not available."); },
     created = { add() {}, has: () => false },
+    door = { known: () => true, remember() {} },
+    changeText = () => "",
   } = options;
   const reviews = new Map();
   const names = new Set(openApiToolDefinitions().map((tool) => tool.name));
@@ -222,17 +226,23 @@ function createOpenApiReviewTools(options = {}) {
     const candidate = structuredClone(collection);
     candidate.source = source;
     delete candidate.sourceFile;
+    // Asked before the new address is read: both are one question.
+    const linked = openApiConnection(collection), origin = originOf(source);
+    if (linked.linked && String(collection.source || "").trim() !== source.trim()) {
+      const fresh = !!origin && !door.known(collectionId, origin);
+      await approve({
+        kind: fresh ? "address" : "openapi",
+        also: ["openapi"],
+        title: tr`${short(collection.title)} 컬렉션의 OpenAPI 연결을 바꿀까요?`,
+        address: origin,
+        lines: [...(fresh ? [tr("이 컬렉션에서 처음 쓰는 주소예요. 허용하면 이 주소는 다시 묻지 않아요.")] : []),
+          tr`지금: ${linked.source}`, tr`바꾼 뒤: ${redactUrl(source)}`],
+      });
+      if (fresh) door.remember(collectionId, origin);
+    }
     const generated = await requireBridge("loadGeneratedSpec", loadGeneratedSpec)({
       collection: candidate,
     });
-
-    const linked = openApiConnection(collection);
-    if (linked.linked && String(collection.source || "").trim() !== source)
-      await approve({
-        kind: "openapi",
-        title: tr`${collection.title} 컬렉션의 OpenAPI 연결을 바꿀까요?`,
-        lines: [tr`지금: ${linked.source}`, tr`바꾼 뒤: ${redactUrl(source)}`],
-      });
 
     const nextState = structuredClone(state);
     nextState.collections = nextState.collections.map((item) => {
@@ -256,11 +266,11 @@ function createOpenApiReviewTools(options = {}) {
     const collection = collectionById(state, collectionId);
     if (!openApiConnection(collection).linked)
       return generatedSpecSummary(collection);
-    await approve({
+    const question = {
       kind: "openapi",
-      title: tr`${collection.title} 컬렉션의 OpenAPI 연결을 끊을까요?`,
+      title: tr`${short(collection.title)} 컬렉션의 OpenAPI 연결을 끊을까요?`,
       lines: [tr`지금: ${openApiConnection(collection).source}`, tr("저장한 요청은 그대로 남아요.")],
-    });
+    };
 
     const nextState = structuredClone(state);
     nextState.collections = nextState.collections.map((item) => {
@@ -270,7 +280,7 @@ function createOpenApiReviewTools(options = {}) {
       delete next.sourceFile;
       return next;
     });
-    await requireBridge("saveWorkspace", saveWorkspace)(nextState);
+    await requireBridge("saveWorkspace", saveWorkspace)(nextState, question);
     reviews.clear();
     await reloadWorkspace();
     return generatedSpecSummary(collectionById(nextState, collectionId));
@@ -382,16 +392,21 @@ function createOpenApiReviewTools(options = {}) {
 
     const touched = (type) => (stored.review.changes || []).filter((change) => selected.has(change.id) &&
       change.type === type && (type === "removed" || !created.has("request", change.id)));
-    const list = (changes) => changes.map(({ local }) => `${local.method || ""} ${local.name || redactUrl(local.url)}`).join("\n");
-    if (touched("removed").length || touched("updated").length)
-      await approve({
+    const label = (request) => `${request.method || ""} ${short(request.name || redactUrl(request.url), 120)}`;
+    const updated = (change) => {
+      const next = requests.find((request) => request.id === change.id);
+      const fields = [...new Set((change.fields || []).map((field) => field.path[0]))]
+        .filter((name) => JSON.stringify(change.local?.[name]) !== JSON.stringify(next?.[name]));
+      return `~ ${label(change.local)}${next && fields.length ? "\n" + changeText(change.local, next, fields) : ""}`;
+    };
+    const question = !touched("removed").length && !touched("updated").length ? null : {
         kind: touched("removed").length ? "delete" : "openapi",
-        title: tr`${collection.title} 컬렉션에 명세 변경을 반영할까요?`,
+        title: tr`${short(collection.title)} 컬렉션에 명세 변경을 반영할까요?`,
         lines: [tr`추가 ${counts.added}개, 수정 ${counts.updated}개, 삭제 ${counts.removed}개`,
           tr("OpenAPI 화면에서 되돌릴 수 있어요.")],
-        detail: [touched("removed").length ? `- ${tr("삭제")}\n${list(touched("removed"))}` : "",
-          touched("updated").length ? `~ ${tr("수정")}\n${list(touched("updated"))}` : ""].filter(Boolean).join("\n\n"),
-      });
+        detail: [touched("removed").length ? `- ${tr("삭제")}\n${touched("removed").map(({ local }) => label(local)).join("\n")}` : "",
+          touched("updated").length ? `${tr("수정")}\n${touched("updated").map(updated).join("\n\n")}` : ""].filter(Boolean).join("\n\n"),
+      };
 
     const next = structuredClone(collection);
     next.syncUndo = {
@@ -423,9 +438,9 @@ function createOpenApiReviewTools(options = {}) {
     nextState.collections = nextState.collections.map((item) =>
       item.id === collection.id ? next : item,
     );
-    await requireBridge("saveWorkspace", saveWorkspace)(nextState);
     for (const change of stored.review.changes || [])
       if (selected.has(change.id) && change.type === "added") created.add("request", change.id);
+    await requireBridge("saveWorkspace", saveWorkspace)(nextState, question);
     reviews.delete(reviewId);
     await reloadWorkspace();
 

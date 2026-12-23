@@ -4,12 +4,9 @@ const fs = require("node:fs");
 const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
-const { randomUUID } = require("node:crypto");
-const { execute } = require("../src/modules/runner/index.cjs");
-const { effectiveRequest, rows } = require("../src/modules/runner/context.cjs");
-const { applyAuth, interpolate, resolveRequestTarget } = require("../src/modules/runner/request.cjs");
-const { EnvironmentStore, mergeVariableScopes } = require("../src/modules/env/index.cjs");
-const { activeValues } = require("../src/modules/env/active.mjs");
+const { createSender, withHidden } = require("../src/modules/runner/send.cjs");
+const { EnvironmentStore } = require("../src/modules/env/index.cjs");
+const { applyChanges } = require("../src/modules/workspace/changes.cjs");
 const { createMockServer } = require("../src/modules/mock/server.cjs");
 const { createMcpApp } = require("../src/modules/mcp/app.cjs");
 
@@ -85,60 +82,69 @@ function workspace(baseUrl) {
   };
 }
 
-async function openApp(t, { baseUrl, state = workspace(baseUrl), answer = () => true, usual = [baseUrl], waitMs } = {}) {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-app-"));
-  let stored = JSON.stringify(state), dirty = false, reloads = 0, history = [];
+async function openApp(t, { baseUrl, state = workspace(baseUrl), answer = () => true, usual = [baseUrl], waitMs, folder = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-app-")), history = [], beforeSave = null } = {}) {
+  let stored = JSON.stringify(state), dirty = false, revision = 0, door = null;
   const runtime = new EnvironmentStore(), asked = [], states = [], sends = [];
-  const mock = createMockServer({ onEntry: (entry) => history.unshift(entry) });
-  // Addresses the person used before, as Track remembers them.
+  const mock = createMockServer({
+    onEntry: (entry, collection) => history.unshift(withHidden(entry, { collection, runtime })),
+    beforeForward: (target) => door.forward(target),
+  });
+  // Addresses the person used before, as Track of an earlier version remembers them.
   for (const [index, url] of usual.filter(Boolean).entries())
     for (const collectionId of ["shop", "other"])
       history.push({ id: `user-${index}-${collectionId}`, at: 1, collectionId, requestId: "", name: "by hand", request: { method: "GET", url: url + "/x", headers: {} }, response: { status: 200, headers: {}, body: "" }, cookies: {} });
-  const scopeOf = (collection, environment, context) => ({
-    ...environment, id: collection.id + ":" + environment.id,
-    values: mergeVariableScopes(context.vars, activeValues(environment), context.scopedVars),
+  const sender = createSender({
+    runtime, door: () => door, cookies: async () => [{ name: "sid", value: SECRETS.cookie }], fetcher: fetch, publish: (entry) => history.unshift(entry),
   });
   const main = {
     window: () => ({ isDestroyed: () => false }),
     isDirty: () => dirty,
     capturedValues: () => runtime.captured(),
-    mockUpstream: () => mock.upstream(),
+    networkEntries: () => history,
+    mockStatus: () => mock.status(),
+    mockTarget: (sent) => mock.target(sent),
+    useDoor(value) { door = value; },
     gitFor: () => app.repository || null,
     apiSession: () => ({ cookies: { get: async () => [{ name: "sid", value: SECRETS.cookie }] } }),
     stopAgentRequests() {},
     async sendForAgent(sent, environment, collection, interceptors, beforeSend) {
-      const context = effectiveRequest(collection, sent);
-      const scope = scopeOf(collection, environment, context);
-      const entry = { id: randomUUID(), at: Date.now(), via: "mcp", collectionId: collection.id, collectionTitle: collection.title, requestId: sent.id, name: sent.name, cookies: {} };
-      try {
-        const result = await execute(context.request, runtime.resolve(scope), undefined, interceptors, activeValues(environment), undefined, fetch, beforeSend);
-        sends.push(result.request);
-        runtime.capture(scope.id, result.variables, new URL(result.request.url).origin);
-        history.unshift({ ...entry, request: result.request, response: { status: result.status, statusText: result.statusText, headers: result.headers, body: result.body, elapsed: result.elapsed, error: "" }, logs: result.logs, scriptError: result.scriptError || "" });
-        return { ...result, entryId: entry.id, variables: Object.keys(result.variables) };
-      } catch (error) {
-        if (!error.approval) history.unshift({ ...entry, request: { url: sent.url, method: sent.method, headers: {} }, response: { status: 0, headers: {}, body: "", error: error.message } });
-        throw error;
-      }
+      const result = await sender.send({ request: sent, environment, collection, interceptors, agent: { beforeSend } });
+      sends.push(result.request);
+      return result;
+    },
+    prepareRealtimeForAgent: (sent, environment, collection) => sender.prepareRealtime(sent, environment, collection, { agent: true }),
+    async saveForAgent(changes) {
+      await beforeSave?.(app);
+      const value = JSON.parse(stored);
+      applyChanges(value, changes);
+      stored = JSON.stringify(value);
+      revision += 1;
+    },
+  };
+  // What the person does in the app: the same sender, without an agent.
+  const person = {
+    send(requestId, { collectionId = "shop", environmentId, change = {} } = {}) {
+      const value = JSON.parse(stored), collection = value.collections.find((item) => item.id === collectionId);
+      const wanted = environmentId || value.selectedEnvironments?.[collectionId];
+      return sender.send({
+        request: { ...collection.requests.find((item) => item.id === requestId), ...change }, collection,
+        environment: collection.environments.find((item) => item.id === wanted) || collection.environments[0], interceptors: collection.interceptors,
+      });
     },
   };
   const channels = {
     "workspace-load": async () => JSON.parse(stored),
-    "workspace-save": async (value) => { stored = JSON.stringify(value); return true; },
-    "network-history": async () => structuredClone(history),
     "mock-state": async () => mock.status(),
-    "mock-start": async (config) => mock.start(config),
+    "mock-start": async (config) => { door.mockStarted(); return mock.start(config); },
     "mock-stop": async () => mock.stop(),
     "mock-scenario-select": async (id) => mock.selectScenario(id),
     "mock-scenario-acquire": async (id) => mock.acquireScenario(id),
     "mock-scenario-release": async (token) => mock.releaseScenario(token),
     "mock-update": async (config) => mock.configure(config),
-    "realtime-prepare": async (sent, environment, collection) => {
-      const context = effectiveRequest(collection, sent);
-      const target = resolveRequestTarget(context.request, runtime.resolve(scopeOf(collection, environment, context)));
-      const headers = Object.fromEntries(rows(context.request.headers).map(([key, value]) => [key, interpolate(value, target.variables)]));
-      applyAuth(headers, context.request.authConfig, target.variables);
-      return { url: target.url, headers };
+    "sync-spec": async (source) => {
+      const { parseSpec, operations } = require("../src/core.cjs");
+      const doc = parseSpec(await (await fetch(source)).text());
+      return { generated: operations(doc), title: doc.info?.title || "", baseUrl: "" };
     },
   };
   const app = {};
@@ -156,7 +162,7 @@ async function openApp(t, { baseUrl, state = workspace(baseUrl), answer = () => 
       const reply = answer(question);
       if (reply !== undefined) mcp.answer(question.id, reply === true || reply === "session", reply === "session");
     },
-    reload() { reloads += 1; }, attention() {}, fetcher: fetch,
+    attention() {}, fetcher: fetch,
   });
   const { url } = await mcp.launch();
   t.after(async () => { await mcp.stop(); await mock.stop(); fs.rmSync(folder, { recursive: true, force: true }); });
@@ -175,10 +181,10 @@ async function openApp(t, { baseUrl, state = workspace(baseUrl), answer = () => 
     return JSON.parse(text);
   }
   return Object.defineProperties(app, Object.getOwnPropertyDescriptors({
-    mcp, call, raw, rpc, asked, sends, states, folder,
+    mcp, call, raw, rpc, asked, sends, states, folder, person, mock, runtime,
     get saved() { return JSON.parse(stored); },
     set saved(value) { stored = JSON.stringify(value); },
-    get reloads() { return reloads; },
+    get reloads() { return revision; },
     get history() { return history; },
     set dirty(value) { dirty = value; },
     collection: (id = "shop") => JSON.parse(stored).collections.find((item) => item.id === id),

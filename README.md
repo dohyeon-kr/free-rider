@@ -171,8 +171,9 @@ claude mcp add --transport http --scope user free-rider http://127.0.0.1:48173/m
 
 - MCP는 처음부터 켜져 있습니다. 화면 오른쪽 아래 **MCP**에서 끌 수 있고, 한 번 끄면 다시 켤 때까지 꺼져 있습니다.
 - 이 Mac에서만 연결되고 웹페이지의 접속은 막습니다.
-- Auth, 환경 값, 쿠키, 토큰은 가려서 보냅니다.
-- 지우기, 커밋, 스크립트 바꾸기, 비밀값을 새 주소로 보내기는 할 때마다 앱에서 묻습니다.
+- Auth, 환경 값, 쿠키, 토큰은 가려서 보냅니다. [가리지 못하는 경우](https://dohyeon-kr.github.io/free-rider/guide/mcp#secrets)도 확인하세요.
+- 컬렉션에서 처음 쓰는 서버로 보낼 때는 서버마다 한 번 앱에서 묻습니다.
+- 지우기, 커밋, 스크립트 바꾸기, 요청이 가는 주소 바꾸기는 할 때마다 묻습니다.
 
 도구 목록과 다른 AI 도구의 설정은 [MCP 문서](https://dohyeon-kr.github.io/free-rider/guide/mcp)에 있습니다.
 

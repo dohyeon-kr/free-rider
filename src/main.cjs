@@ -14,29 +14,18 @@ const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { pathToFileURL } = require("node:url");
 const { parseSpec, operations, synchronize, parseEnv } = require("./core.cjs");
-const { execute, fetchText } = require("./network.cjs");
+const { fetchText } = require("./network.cjs");
 const { createMockServer } = require("./modules/mock/server.cjs");
 const { serverUrl } = require("./modules/sync/server.cjs");
 const { readSpecSource } = require("./modules/sync/source.cjs");
-const {
-  EnvironmentStore,
-  mergeVariableScopes,
-} = require("./modules/env/index.cjs");
-const { activeValues, explainOff } = require("./modules/env/active.mjs");
+const { EnvironmentStore } = require("./modules/env/index.cjs");
 const { WorkspaceStore } = require("./modules/workspace/index.cjs");
+const { applyChanges } = require("./modules/workspace/changes.cjs");
 const { shareCollection } = require("./modules/workspace/share.mjs");
 const { parseCollectionFile } = require("./modules/workspace/collection-file.cjs");
 const { resolveShortcut } = require("./shortcut-keys.mjs");
 const { macMenu } = require("./mac-menu.cjs");
-const {
-  effectiveRequest,
-  rows,
-} = require("./modules/runner/context.cjs");
-const {
-  applyAuth,
-  interpolate,
-  resolveRequestTarget,
-} = require("./modules/runner/request.cjs");
+const { createSender, withHidden } = require("./modules/runner/send.cjs");
 const { EnvironmentFiles } = require("./modules/env/files.cjs");
 const { createUpdateController } = require("./modules/update/index.cjs");
 const { LanguagePreference } = require("./modules/language.cjs");
@@ -55,7 +44,6 @@ const specFiles = new Set();
 const requestFiles = new Map();
 const MAX_REQUEST_FILE_BYTES = 25 * 1024 * 1024;
 const NETWORK_HISTORY_LIMIT = 200;
-const NETWORK_BODY_LIMIT = 512 * 1024;
 const { GitWorkspace } = require("./modules/git/index.cjs");
 let win,
   controller,
@@ -157,33 +145,6 @@ async function resolveRequestFile(id, part = {}) {
     type: file.type,
   };
 }
-function bodyForHistory(body) {
-  if (body === undefined || body === null) return "";
-  if (typeof body === "string")
-    return body.length > NETWORK_BODY_LIMIT
-      ? body.slice(0, NETWORK_BODY_LIMIT)
-      : body;
-  return body;
-}
-function responseForHistory(result) {
-  const body = String(result.body || "");
-  return {
-    status: result.status || 0,
-    statusText: result.statusText || "",
-    headers: result.headers || {},
-    body:
-      body.length > NETWORK_BODY_LIMIT
-        ? body.slice(0, NETWORK_BODY_LIMIT)
-        : body,
-    bodyTruncated: body.length > NETWORK_BODY_LIMIT,
-    bytes: result.bytes || 0,
-    elapsed: result.elapsed || 0,
-    error: result.error || "",
-  };
-}
-function logsForHistory(logs = []) {
-  return logs.slice(0, 100).map((line) => String(line).slice(0, 4000));
-}
 function persistNetworkHistory() {
   if (!networkStore) return;
   networkStore.save({ entries: networkEntries }).catch((error) =>
@@ -198,10 +159,27 @@ function publishNetworkEntry(entry, replay = null) {
   for (const id of replayRequests.keys())
     if (!keep.has(id)) replayRequests.delete(id);
   persistNetworkHistory();
-  if (win && !win.isDestroyed()) win.webContents.send("network-entry", entry);
+  if (win && !win.isDestroyed()) win.webContents.send("network-entry", forPage(entry));
 }
-const mockServer = createMockServer({ onEntry: entry => publishNetworkEntry(entry) });
+// What is secret in a record matters to MCP only; the page shows the record as it is.
+function forPage({ hidden: _hidden, ...entry }) {
+  return entry;
+}
+const mockServer = createMockServer({
+  onEntry: (entry, collection) => publishNetworkEntry(withHidden(entry, { collection, runtime })),
+  beforeForward: (target) => door?.forward(target),
+});
 const agentControllers = new Set();
+// The check on where a request goes, set by MCP (entry.cjs).
+let door = null;
+const sender = createSender({
+  runtime,
+  resolveFile: resolveRequestFile,
+  cookies: (url) => apiSession.cookies.get({ url }),
+  fetcher: (url, options) => apiSession.fetch(url, { ...options, credentials: "include" }),
+  door: () => door,
+  publish: (entry, replay) => publishNetworkEntry(entry, replay),
+});
 // `agent` is set for MCP: it sends next to the person's own request instead of
 // blocking it, checks the destination first and leaves a mark in Track.
 async function runRequest(request, environment, collection, interceptors, agent = null) {
@@ -209,143 +187,12 @@ async function runRequest(request, environment, collection, interceptors, agent 
   const current = new AbortController();
   if (agent) agentControllers.add(current);
   else controller = current;
-  const via = agent ? { via: "mcp" } : {};
-  const startedAt = Date.now();
-  let requestCookies = [];
-  let preparedRequest = {
-    url: request?.url || "",
-    method: request?.method || "GET",
-    headers: {},
-    body: request?.body || "",
-  };
   try {
-    const context = effectiveRequest(collection || {}, request);
-    const environmentValues = activeValues(environment);
-    const scope = {
-      ...environment,
-      values: mergeVariableScopes(context.vars, environmentValues, context.scopedVars),
-      id: (collection?.id || "default") + ":" + environment.id,
-    };
-    const vars = runtime.resolve(scope);
-    const fetcher = async (url, options) => {
-      requestCookies = await apiSession.cookies.get({ url });
-      return apiSession.fetch(url, { ...options, credentials: "include" });
-    };
-    const r = await execute(
-      context.request,
-      vars,
-      current.signal,
-      interceptors,
-      environmentValues,
-      resolveRequestFile,
-      fetcher,
-      agent?.beforeSend,
-    );
-    preparedRequest = r.request || preparedRequest;
-    runtime.remove(scope.id,r.deleted || []);
-    runtime.capture(scope.id, r.variables, new URL(preparedRequest.url).origin);
-    const entryId = randomUUID();
-    const result = {
-      ...r,
-      entryId,
-      variables: Object.keys(r.variables),
-    };
-    const currentCookies = await apiSession.cookies.get({ url: preparedRequest.url });
-    const entry = {
-      id: entryId,
-      at: startedAt,
-      ...via,
-      collectionId: collection?.id || "",
-      collectionTitle: collection?.title || "",
-      requestId: request?.id || "",
-      name: request?.name || preparedRequest.url,
-      replayable: true,
-      request: {
-        ...preparedRequest,
-        body: bodyForHistory(preparedRequest.body),
-      },
-      response: responseForHistory(result),
-      logs: logsForHistory(result.logs),
-      scriptError: result.scriptError || "",
-      cookies: {
-        request: requestCookies,
-        current: currentCookies,
-        setCookie: result.setCookies || [],
-      },
-      timing: result.timing || { waiting: 0, download: 0, total: result.elapsed || 0 },
-    };
-    publishNetworkEntry(entry, structuredClone({ request, environment, collection, interceptors }));
-    return result;
-  } catch (error) {
-    explainOff(error, environment);
-    // Nothing was sent when the user said no.
-    if (error.approval) throw error;
-    const entry = {
-      id: randomUUID(),
-      at: startedAt,
-      ...via,
-      collectionId: collection?.id || "",
-      collectionTitle: collection?.title || "",
-      requestId: request?.id || "",
-      name: request?.name || preparedRequest.url || "Request",
-      replayable: true,
-      request: {
-        ...preparedRequest,
-        body: bodyForHistory(preparedRequest.body),
-      },
-      response: {
-        status: 0,
-        statusText: "",
-        headers: {},
-        body: "",
-        bodyTruncated: false,
-        bytes: 0,
-        elapsed: Date.now() - startedAt,
-        error: error.message,
-      },
-      cookies: { request: requestCookies, current: [], setCookie: [] },
-      timing: { waiting: 0, download: 0, total: Date.now() - startedAt },
-    };
-    publishNetworkEntry(entry, structuredClone({ request, environment, collection, interceptors }));
-    throw error;
+    return await sender.send({ request, environment, collection, interceptors, signal: current.signal, agent });
   } finally {
     if (agent) agentControllers.delete(current);
     else controller = null;
   }
-}
-function prepareRealtimeRequest(request, environment, collection) {
-  try {
-    return realtimeRequest(request, environment, collection);
-  } catch (error) {
-    throw explainOff(error, environment);
-  }
-}
-function realtimeRequest(request, environment, collection) {
-  const context = effectiveRequest(collection || {}, request || {});
-  const scope = {
-    ...(environment || {}),
-    values: mergeVariableScopes(
-      context.vars,
-      activeValues(environment),
-      context.scopedVars,
-    ),
-    id: (collection?.id || "default") + ":" + (environment?.id || "default"),
-  };
-  const vars = runtime.resolve(scope);
-  const target = resolveRequestTarget(context.request, vars);
-  const scopedVariables = target.variables;
-  const url = new URL(target.url);
-  for (const parameter of target.parameters)
-    if (parameter.location !== "path")
-      url.searchParams.append(parameter.key, parameter.value);
-  const headers = Object.fromEntries(
-    rows(context.request.headers).map(([key, value]) => [
-      key,
-      interpolate(value, scopedVariables),
-    ]),
-  );
-  applyAuth(headers, context.request.authConfig, scopedVariables);
-  return { url: url.toString(), headers };
 }
 
 async function readSpecFile(filename) {
@@ -374,7 +221,7 @@ handle("send", (request, environment, collection, interceptors) =>
   runRequest(request, environment, collection, interceptors || collection?.interceptors || {}),
 );
 handle("realtime-prepare", (request, environment, collection) =>
-  prepareRealtimeRequest(request, environment, collection),
+  sender.prepareRealtime(request, environment, collection),
 );
 handle("network-replay", async (id) => {
   const replay = replayRequests.get(String(id));
@@ -386,7 +233,7 @@ handle("network-replay", async (id) => {
     structuredClone(replay.interceptors || replay.scripts || replay.collection?.interceptors || {}),
   );
 });
-handle("network-history", () => networkEntries);
+handle("network-history", () => networkEntries.map(forPage));
 handle("mock-candidate", id => {
   if(typeof id !== "string"||id.length>128)throw Error("Invalid Network entry ID");
   const entry=networkEntries.find(item=>item.id===id);
@@ -397,7 +244,10 @@ handle("mock-state", () => mockServer.status());
 handle("mock-scenario-select", id => mockServer.selectScenario(id));
 handle("mock-scenario-acquire", id => mockServer.acquireScenario(id));
 handle("mock-scenario-release", token => mockServer.releaseScenario(token));
-handle("mock-start", config => mockServer.start(config));
+handle("mock-start", config => {
+  door?.mockStarted();
+  return mockServer.start(config);
+});
 handle("mock-update", config => mockServer.configure(config));
 handle("mock-stop", () => mockServer.stop());
 handle("mock-preview", (request, rule) => require("./modules/mock/schema.cjs").responseFor(request, rule));
@@ -528,14 +378,40 @@ handle("workspace-load", async (options) => {
     if(typeof root==="string") gitRoots.set(id,root);
   return value;
 });
-handle("workspace-save", async (value) => {
+// How often MCP or "Undo" wrote the workspace. The page says which of those
+// writes it has taken over; without the last one it would save an older copy over it.
+let agentRevision = 0;
+handle("workspace-revision", () => agentRevision);
+handle("workspace-save", async (value, { seen } = {}) => {
   const ids = new Set((value.collections || []).map((col) => col.id));
+  const saved = await workspace.save(
+    { ...value, gitRoots: Object.fromEntries([...gitRoots].filter(([id]) => ids.has(id))) },
+    () => seen === undefined || seen === agentRevision,
+  );
+  if (!saved) return { stale: true };
   for (const id of gitRoots.keys()) if (!ids.has(id)) gitRoots.delete(id);
-  await workspace.save({ ...value, gitRoots: Object.fromEntries(gitRoots) });
   dirty = false;
   win.setDocumentEdited(false);
   return true;
 });
+// Writes what an AI tool changed, and nothing else. What the person is editing
+// stays theirs: the page is told, and puts both together (merge-saved.mjs).
+const forgottenRoots = new Map(); // So that undoing a delete also brings the repository back.
+async function saveForAgent(changes) {
+  const saved = await workspace.patch((value) => {
+    applyChanges(value, changes);
+    for (const { id, before, after } of changes.collections) {
+      if (after === undefined && gitRoots.has(id)) {
+        forgottenRoots.set(id, gitRoots.get(id));
+        gitRoots.delete(id);
+      } else if (before === undefined && forgottenRoots.has(id)) gitRoots.set(id, forgottenRoots.get(id));
+    }
+    value.gitRoots = Object.fromEntries(gitRoots);
+    agentRevision += 1;
+  }, { create: true });
+  if (!saved) throw Error("Free Rider could not read its saved workspace, so nothing was changed. Ask the user to look at the app.");
+  if (win && !win.isDestroyed()) win.webContents.send("workspace-changed", agentRevision);
+}
 // Remember the chosen environment without saving other unsaved edits.
 handle("workspace-environment", (collectionId, environmentId) =>
   workspace.patch((value) => {
@@ -735,7 +611,12 @@ module.exports = {
   window: () => win,
   isDirty: () => dirty,
   capturedValues: () => runtime.captured(),
-  mockUpstream: () => mockServer.upstream(),
+  networkEntries: () => networkEntries,
+  mockStatus: () => mockServer.status(),
+  mockTarget: (sent) => mockServer.target(sent),
+  useDoor: (value) => { door = value; },
+  prepareRealtimeForAgent: (request, environment, collection) => sender.prepareRealtime(request, environment, collection, { agent: true }),
+  saveForAgent,
   gitFor: (id) => git.get(id) || null,
   sendForAgent: (request, environment, collection, interceptors, beforeSend) =>
     runRequest(request, environment, collection, interceptors, { beforeSend }),

@@ -61,9 +61,6 @@ const mcp = createMcpApp({
   main,
   callApp,
   notify: (state) => pageWindow()?.webContents.send("mcp-changed", state),
-  // The page holds the workspace in memory. Without this it would save its old
-  // copy over what the agent wrote.
-  reload: () => pageWindow()?.webContents.send("workspace-changed"),
   attention() {
     const win = pageWindow();
     if (!win || win.isFocused() || smokeTest) return;
@@ -155,12 +152,9 @@ registerHandle("realtime-open", async (event, config) => {
   validateRenderer(event);
   let prepared = config || {};
   if (prepared.request) {
-    const resolved = await callApp(
-      "realtime-prepare",
-      prepared.request,
-      prepared.environment,
-      prepared.collection,
-    );
+    const { request, environment, collection } = prepared;
+    const resolved = await callApp("realtime-prepare", request, environment, collection);
+    await mcp.door.person({ url: resolved.url, collection, request, environment });
     prepared = {
       ...prepared,
       url: resolved.url,

@@ -1,17 +1,13 @@
 const { rows } = require("./context.cjs");
 const { parseJsonExact } = require("./json-text.mjs");
 const { tr } = require("../../i18n.mjs");
-const { missingVariable } = require("../env/active.mjs");
+const { missingVariable, VARIABLE } = require("../env/active.mjs");
 const MULTIPART_MARKER = "__freeRiderMultipart";
 const FORM_URLENCODED = "application/x-www-form-urlencoded";
 
-function variablePattern() {
-  return /\{\{\s*([^{}]+?)\s*\}\}/g;
-}
-
 function interpolateWith(value, resolve) {
-  return String(value).replace(variablePattern(), (_, key) =>
-    String(resolve(key)),
+  return String(value).replace(VARIABLE, (_, key) =>
+    String(resolve(key.trim())),
   );
 }
 function interpolate(value, variables = {}) {
@@ -31,7 +27,7 @@ function parameterLocations(request) {
 function urlTemplateKeys(request) {
   const keys = new Set();
   const target = String(request?.url || "").split(/[?#]/, 1)[0];
-  for (const match of target.matchAll(variablePattern())) keys.add(match[1]);
+  for (const match of target.matchAll(VARIABLE)) keys.add(match[1].trim());
   return keys;
 }
 function resolveRequestVariables(request, variables = {}) {

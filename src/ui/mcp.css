@@ -28,9 +28,14 @@ dialog:has(#mcpDialog) { width: 620px; }
 #mcpActivity time { color: var(--mute); }
 #mcpActivity button { flex: none; }
 
-#mcpApproval { width: 520px; }
+#mcpApproval { width: 520px; max-height: calc(100vh - 48px); }
 #mcpApproval:has(.code-block) { width: 680px; }
-#mcpApproval[open] { display: grid; gap: 12px; }
-#mcpApproval .code-block { max-height: 320px; font-size: var(--small); }
+#mcpApproval[open] { display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+#mcpApproval > * { flex: none; }
+#mcpApproval h2 { overflow-wrap: anywhere; }
+#mcpApprovalAddress { max-width: none; max-height: 30vh; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius);
+  background: var(--field, var(--raised)); color: var(--ink); font-family: var(--mono, monospace); font-size: var(--small); overflow: auto; overflow-wrap: anywhere; }
+#mcpApproval > .mcp-approval-more { display: grid; flex: 0 1 auto; gap: 12px; min-height: 48px; overflow: auto; }
+#mcpApproval .code-block { max-height: none; font-size: var(--small); overflow-wrap: anywhere; white-space: pre-wrap; }
 #mcpApproval .dialog-actions { margin-top: 4px; }
-.mcp-approval-lines { display: grid; gap: 2px; color: var(--soft); }
+.mcp-approval-lines { display: grid; gap: 2px; color: var(--soft); overflow-wrap: anywhere; }

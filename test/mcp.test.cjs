@@ -94,7 +94,6 @@ function server(overrides = {}) {
     loadWorkspace: async () => fixture(),
     loadNetworkHistory: async () => [],
     runSavedRequest: async (value) => ({ status: 200, selected: value }),
-    saveCollectionInterceptors: async ({ interceptors }) => interceptors,
     loadGeneratedSpec: async () => ({ generated: [], title: "Example", baseUrl: "" }),
     saveWorkspace: async () => true,
     hasUnsavedChanges: () => false,
@@ -263,12 +262,9 @@ test("get_collection_interceptors returns the saved collection scripts", async (
 });
 
 test("set_collection_interceptors patches omitted fields and delegates persistence", async () => {
-  let received;
+  let saved;
   const result = await server({
-    saveCollectionInterceptors: async (value) => {
-      received = value;
-      return value.interceptors;
-    },
+    saveWorkspace: async (value) => { saved = value; },
   }).handle({
     jsonrpc: "2.0",
     id: 4,
@@ -282,15 +278,13 @@ test("set_collection_interceptors patches omitted fields and delegates persisten
       },
     },
   });
-  assert.deepEqual(received, {
-    collectionId: "collection-1",
-    interceptors: {
-      enabled: false,
-      before: 'req.headers.set("X-Agent", "1")',
-      after: 'ctx.log("done")',
-    },
+  const { interceptors } = saved.collections.find(({ id }) => id === "collection-1");
+  assert.deepEqual(interceptors, {
+    enabled: false,
+    before: 'req.headers.set("X-Agent", "1")',
+    after: 'ctx.log("done")',
   });
-  assert.deepEqual(JSON.parse(result.result.content[0].text), received.interceptors);
+  assert.deepEqual(JSON.parse(result.result.content[0].text), interceptors);
 });
 
 test("set_collection_interceptors requires at least one interceptor field", async () => {
@@ -578,6 +572,7 @@ test("network history can be filtered and summary URLs redact credential-like qu
   const entries = [
     {
       id: "entry-1",
+      hidden: [],
       at: 2000,
       collectionId: "collection-1",
       collectionTitle: "Example",
@@ -630,6 +625,7 @@ test("network history can be filtered and summary URLs redact credential-like qu
 test("get_network_entry redacts credential headers, cookies, query parameters and JSON credential fields", async () => {
   const entry = {
     id: "entry-secret",
+    hidden: [],
     at: 2000,
     request: {
       method: "POST",
@@ -686,9 +682,9 @@ test("get_network_entry redacts credential headers, cookies, query parameters an
   assert.equal(value.request.headers["X-Trace-Id"], "trace-1");
   assert.equal(value.cookies.request[0].value, "[REDACTED]");
   assert.equal(value.sensitiveFieldsRedacted, true);
-  assert.match(value.request.body, /"username": "dohyeon"/);
-  assert.match(value.request.body, /"password": "\[REDACTED\]"/);
-  assert.match(value.response.body, /"ok": true/);
+  assert.match(value.request.body, /"username":"dohyeon"/);
+  assert.match(value.request.body, /"password":"\[REDACTED\]"/);
+  assert.match(value.response.body, /"ok":true/);
 });
 
 test("review_openapi returns a short-lived three-way diff without saving", async () => {

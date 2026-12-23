@@ -11,11 +11,13 @@ const { resolveRideUpstream, routeRideThroughMockProxy } = require("../../ui/rid
 const { mockUpstreamSetting } = require("../../ui/mock-upstream.mjs");
 const { refusal } = require("./access.cjs");
 const { annotate, readsOnly } = require("./annotations.cjs");
-const { createHistoryTools, historyToolDefinitions, maxBodyChars } = require("./history-tools.cjs");
+const { createHistoryTools, historyToolDefinitions, maxBodyChars, ruleContent } = require("./history-tools.cjs");
 const { GUIDE, GUIDE_URI, getPrompt, promptList } = require("./prompts.cjs");
-const { REDACTED, createMasker, maskText, redactBody, redactNetworkEntry, redactScript, redactSettings, redactUrl, restoreSettings, workspaceSecrets } = require("./redact.cjs");
-const { bodyLimit, sentView } = require("./responses.cjs");
-const { createSendGuard } = require("./send-guard.cjs");
+const { longText, short } = require("./approvals.cjs");
+const { effectsOf, withEffects } = require("./effects.cjs");
+const { REDACTED, createMasker, redactHeaders, redactNetworkEntry, redactScript, redactSettings, redactText, redactUrl, restoreSettings, workspaceSecrets } = require("./redact.cjs");
+const { bodyLimit, redactEvents, sentView } = require("./responses.cjs");
+const { changesOf } = require("../workspace/changes.cjs");
 const { usedVariables } = require("./variables.cjs");
 const { createWorkspaceTools, exported, workspaceToolDefinitions } = require("./workspace-tools.cjs");
 
@@ -347,14 +349,10 @@ function replacedFields(before, after) {
     !(field === "authConfig" && ["inherit", "none"].includes(before.authConfig?.type)) &&
     !(["sse", "websocket"].includes(field) && (before.type || "http") === "http"));
 }
-// Shown to the person at the app: what a field was and what it becomes.
-function changeText(before, after, fields) {
-  const old = redactSettings(before), next = redactSettings(after);
-  const show = (value) => typeof value === "string" ? value : JSON.stringify(value, null, 2);
-  return fields.map((field) => `${field}\n- ${show(old[field]) ?? ""}\n+ ${show(next[field]) ?? ""}`).join("\n\n");
-}
 
-function historyEntries(entries, args = {}) {
+// Filters what an agent would see anyway. Searching the records themselves would
+// tell whether a guessed secret is in there.
+function historyEntries(entries, args = {}, mask) {
   let result = Array.isArray(entries) ? entries : [];
   const collectionId = typeof args.collectionId === "string" ? args.collectionId.trim() : "";
   const requestId = typeof args.requestId === "string" ? args.requestId.trim() : "";
@@ -381,21 +379,44 @@ function historyEntries(entries, args = {}) {
       throw Error("since must be a non-negative timestamp in milliseconds.");
     result = result.filter((entry) => Number(entry.at || 0) >= since);
   }
-  if (search)
-    result = result.filter((entry) =>
-      [
-        entry.name,
-        entry.collectionTitle,
-        entry.collectionId,
-        entry.requestId,
-        entry.request?.url,
-        entry.response?.error,
-      ]
-        .some((value) => String(value || "").toLowerCase().includes(search)),
-    );
-  return result;
+  const shown = (entry) => {
+    const { hidden, via, id, at, name } = entry;
+    const safe = redactNetworkEntry({ hidden, name, request: { url: entry.request?.url }, response: { error: entry.response?.error || "" } }, mask);
+    return {
+      id,
+      at,
+      collectionId: entry.collectionId || "",
+      collectionTitle: mask(entry.collectionTitle || ""),
+      requestId: entry.requestId || "",
+      name: safe.name || "",
+      method: entry.request?.method || "",
+      url: safe.request.url,
+      status: entry.response?.status || 0,
+      elapsed: entry.response?.elapsed || entry.timing?.total || 0,
+      error: safe.response.error || "",
+      ...(via === "mcp" ? { sentBy: "agent" } : {}),
+    };
+  };
+  const limit = optionalLimit(args), found = [];
+  for (const entry of result) {
+    if (found.length >= limit) break;
+    const item = shown(entry);
+    if (!search || [item.name, item.collectionTitle, item.collectionId, item.requestId, item.url, item.error]
+      .some((value) => String(value).toLowerCase().includes(search))) found.push(item);
+  }
+  return found;
 }
 
+// Shown to the person at the app: what a field was and what it becomes. The new
+// value is shown as the agent wrote it, because that is what is being allowed;
+// `mask` hides only what was secret before.
+const showValue = (value) => value === undefined || value === "" ? tr("(없음)")
+  : typeof value === "string" ? longText(value) : longText(JSON.stringify(value, null, 2));
+function changeText(before, after, fields, mask) {
+  const old = mask(redactSettings(before)), next = mask(after);
+  return (fields || Object.keys(after)).map((field) => `${field}\n- ${showValue(old[field])}\n+ ${showValue(next[field])}`).join("\n\n");
+}
+const showRule = (rule) => showValue(rule);
 const COLLECTION_URI = "free-rider://collections/";
 const STEP_BODY = 2000;
 const MAX_LISTEN_MS = 30000;
@@ -452,7 +473,7 @@ function toolDefinitions() {
     },
     {
       name: "set_request",
-      description: "Create a saved request (omit requestId) or change one (pass requestId). Omitted fields stay as they are; query, headers, vars and form replace the whole list. To hand a value to later requests, set extract. Use {{VARIABLES}} for secrets; a field you read as [REDACTED] can be left out or sent back unchanged. Replacing the user's own content asks the user in the app. To try a change without saving, use send_request with overrides.",
+      description: "Create a saved request (omit requestId) or change one (pass requestId). Omitted fields stay as they are; query, headers, vars and form replace the whole list. To hand a value to later requests, set extract. Use {{VARIABLES}} for secrets; a field you read as [REDACTED] can be left out or sent back unchanged. Replacing the user's own content, or changing where a request goes, asks the user in the app. To try a change without saving, use send_request with overrides.",
       inputSchema: {
         type: "object",
         properties: {
@@ -586,7 +607,7 @@ function toolDefinitions() {
     },
     {
       name: "send_request",
-      description: "Send one saved request and return status, headers, body, saved variable names, script logs and the OpenAPI check. overrides changes fields for this one send without saving, which is the way to try a fix. This reaches a real server: be careful with POST, PUT, PATCH and DELETE. Sending a secret to an address this collection has not used before asks the user in the app. For SSE and WebSocket requests it listens for listenMs and returns the events.",
+      description: "Send one saved request and return status, headers, body, saved variable names, script logs and the OpenAPI check. overrides changes fields for this one send without saving, which is the way to try a fix. This reaches a real server: be careful with POST, PUT, PATCH and DELETE. The first send to a server this collection has not used asks the user in the app. Values saved by extract here are used by your requests; they never replace a variable that already has a value in the user's own requests. For SSE and WebSocket requests it listens for listenMs and returns the events.",
       inputSchema: {
         type: "object",
         properties: {
@@ -688,6 +709,12 @@ function toolDefinitions() {
   ]);
 }
 
+// Nothing is sent when nobody can be asked (destinations.cjs has the real one).
+const closedDoor = {
+  agent: async () => { throw Error("This needs the user's approval in the Free Rider app, which is not available."); },
+  known: () => false, trusted: () => false, remember() {}, touch() {},
+};
+
 function createMcpServer(options) {
   const {
     name = "free-rider",
@@ -695,7 +722,6 @@ function createMcpServer(options) {
     loadWorkspace,
     runSavedRequest,
     loadNetworkHistory,
-    saveCollectionInterceptors,
     saveWorkspace,
     mockState,
     mockStart,
@@ -704,33 +730,33 @@ function createMcpServer(options) {
     mockAcquireScenario,
     mockReleaseScenario,
     mockUpdate,
-    mockUpstream = () => "",
     hasUnsavedChanges,
     reloadWorkspace,
     approve: askUser,
     activity,
     capturedValues = () => [],
     cookies = async () => [],
-    isUsualAddress = async () => false,
-    allowAddress = () => {},
+    door = closedDoor,
     listen,
     git = { status: async () => null },
   } = options;
   if (typeof loadWorkspace !== "function") throw Error("loadWorkspace is required.");
   if (typeof runSavedRequest !== "function") throw Error("runSavedRequest is required.");
   if (typeof loadNetworkHistory !== "function") throw Error("loadNetworkHistory is required.");
-  if (typeof saveCollectionInterceptors !== "function")
-    throw Error("saveCollectionInterceptors is required.");
 
   // One entry per tool call: who called, what was read, and what must stay hidden.
   const calls = new AsyncLocalStorage();
-  // What agents made or typed since the app started. Changing their own work
-  // needs no permission, and a value they typed is no secret to them.
-  const own = new Set(), supplied = new Set();
+  // What agents made since the app started. Changing their own work needs no
+  // permission. It counts from when it was really saved.
+  const own = new Set();
   const created = {
-    add: (kind, id) => own.add(`${kind}:${id}`),
-    has: (kind, id) => own.has(`${kind}:${id}`),
+    add: (kind, id) => (calls.getStore().made ||= new Set()).add(`${kind}:${id}`),
+    has: (kind, id) => own.has(`${kind}:${id}`) || !!calls.getStore()?.made?.has(`${kind}:${id}`),
   };
+  // Everything that was secret at any time since the app started stays hidden,
+  // also after a key was replaced.
+  const secrets = new Map();
+  let masker = createMasker([]);
   let line = Promise.resolve();
   let round = 0;
 
@@ -744,7 +770,7 @@ function createMcpServer(options) {
     "Run several requests in order: set extract with set_request, then set_course and ride_course. " +
     "Build a collection from code or a document: set_collection, review_openapi with document, apply_openapi_review with selectedIds [\"*\"]. " +
     "Secrets are never returned. [REDACTED] and {{NAME}} stand for hidden values; write {{NAME}} to use one. " +
-    "Some actions ask the user in the app: replacing their content, and every time deleting, committing, changing scripts or sending a secret to a new address. If a tool says approval is needed, tell the user and wait. " +
+    "Some actions ask the user in the app: replacing their content or a variable's value, and every time deleting, committing, changing scripts, changing where their requests go or sending to a server this collection has not used. If a tool says approval is needed, tell the user and wait. " +
     "Changes need a saved workspace: if there are unsaved edits, ask the user to press Save all. " +
     "The prompts diagnose_request, build_ride and collection_from_code describe whole jobs, and the resource free-rider://guide explains variables, scripts and Mock rules.";
 
@@ -774,29 +800,35 @@ function createMcpServer(options) {
       throw Error("Save the Free Rider workspace first: the app has unsaved changes, so nothing was changed. Ask the user to press Save all, then try again.");
   }
 
-  // Every write of the workspace goes through here. The user may have saved
-  // something while a tool was waiting for an answer, so look again first.
-  async function save(state) {
+  // Every write of the workspace goes through here, and so does every question
+  // about one. `question` is what the tool itself wants to ask, or null. What the
+  // change does to the person's own requests is worked out from the change
+  // (effects.cjs), and is asked in the same question.
+  async function save(state, question = null) {
     if (typeof saveWorkspace !== "function") throw Error("Saving is unavailable.");
     assertSaved();
-    const call = calls.getStore();
-    const before = JSON.parse(call.loaded);
-    const current = await loadWorkspace();
-    if (current && current !== state) {
-      if (JSON.stringify(current.collections) !== JSON.stringify(before.collections))
-        throw Error("The workspace changed in the app in the meantime, so nothing was saved. Read it again and retry.");
-      for (const key of Object.keys(current))
-        if (key !== "collections" && JSON.stringify(state[key]) === JSON.stringify(before[key])) state[key] = current[key];
-    }
+    const call = calls.getStore(), before = JSON.parse(call.loaded);
+    const effects = effectsOf(before, state, created);
+    const asked = withEffects(question || {}, effects, { trusted: door.trusted, mask: call.mask });
+    if (asked) await approve(asked);
+    const changes = changesOf(before, state);
+    if (!changes) return;
     assertSaved();
-    await saveWorkspace(state);
-    noteSaved(before, state);
+    for (const { id } of changes.collections) {
+      const old = before.collections.find((item) => item.id === id);
+      door.touch(old || { id }, before);
+    }
+    for (const { collection, moves } of effects) for (const { after } of moves) if (after) door.remember(collection.id, after);
+    try {
+      await saveWorkspace(state, changes);
+    } catch (error) {
+      if (error.changedMeanwhile) throw Error("The workspace changed in the app in the meantime, so nothing was saved. Read it again and retry.");
+      throw error;
+    }
+    for (const item of call.made || []) own.add(item);
+    call.undo = activity ? changes : null;
+    call.loaded = JSON.stringify(state);
     if (typeof reloadWorkspace === "function") await reloadWorkspace();
-  }
-  function noteSaved(before, state) {
-    const known = new Set(workspaceSecrets(before).map((secret) => secret.value));
-    for (const { value } of workspaceSecrets(state)) if (!known.has(value)) supplied.add(value);
-    calls.getStore().undo = activity?.snapshot(before, state) || null;
   }
 
   async function approve(question) {
@@ -811,11 +843,11 @@ function createMcpServer(options) {
   }
 
   async function refreshMask() {
-    const call = calls.getStore();
-    call.secrets = workspaceSecrets(await loadWorkspace(), { captured: capturedValues(), cookies: await cookies() });
-    const mask = createMasker(call.secrets), earlier = call.mask;
-    // A value that was just deleted or replaced is still a secret.
-    call.mask = earlier ? (value) => mask(earlier(value)) : mask;
+    const known = secrets.size;
+    for (const { value, label } of workspaceSecrets(await loadWorkspace(), { captured: capturedValues(), cookies: await cookies() }))
+      if (!secrets.has(value)) secrets.set(value, label);
+    if (secrets.size !== known) masker = createMasker([...secrets].map(([value, label]) => ({ value, label })));
+    calls.getStore().mask = masker;
   }
 
   function collectionById(state, collectionId) {
@@ -847,20 +879,21 @@ function createMcpServer(options) {
   const capturedFor = (collection, environment) => capturedValues()
     .filter((item) => item.scope === `${collection.id}:${environment?.id}`).map((item) => item.name);
 
-  // Sends one request the way the app does, with the check on where secrets go.
-  async function send(collection, request, environmentId, change) {
-    const mock = typeof mockState === "function" ? await mockState() : null;
-    const beforeSend = createSendGuard({
-      collection, request: change || request, secrets: calls.getStore().secrets, supplied, approve,
-      usual: (origin) => isUsualAddress(collection.id, origin),
-      allow: (origin) => allowAddress(collection.id, origin),
-      mock: mock?.enabled && mock.url ? { url: mock.url, upstream: mockUpstream() } : null,
+  // The check on where a request goes, for the request of this tool call.
+  const checkFor = (collection, request) => (sent) => {
+    const { mask } = calls.getStore();
+    const headers = Object.entries(redactHeaders(mask(sent.headers || {}))).map(([key, value]) => `${key}: ${value}`);
+    const body = typeof sent.body === "string" ? sent.body : sent.body ? JSON.stringify(sent.body) : "";
+    return door.agent({
+      ...sent, collection, name: request.name || request.url, approve,
+      detail: [`${sent.method || ""} ${redactUrl(mask(sent.url))}`.trim(), ...headers, ...(body ? ["", longText(redactText(mask(mask.cut(body, 4000))))] : [])].join("\n"),
     });
-    return { beforeSend, run: () => runSavedRequest(
-      { collectionId: collection.id, requestId: request.id, environmentId },
-      { request: change, beforeSend },
-    ) };
-  }
+  };
+  // Sends one request the way the app does.
+  const send = (collection, request, environmentId, change) => runSavedRequest(
+    { collectionId: collection.id, requestId: request.id, environmentId },
+    { request: change, beforeSend: checkFor(collection, change || request) },
+  );
 
   async function syncMock(state, collection) {
     if (typeof mockState !== "function" || typeof mockUpdate !== "function") return;
@@ -869,18 +902,19 @@ function createMcpServer(options) {
     // The change is saved either way; a running Ride keeps its Mock rules.
     try { await mockUpdate(mockConfigForWorkspace(state, collection)); } catch {}
   }
-  async function saveMock(state, collection) {
+  async function saveMock(state, collection, question = null) {
     const config = mockConfigForWorkspace(state, collection);
     requireConfig(config);
     const status = typeof mockState === "function" ? await mockState() : { enabled: false };
     const running = status.enabled && status.collectionId === collection.id;
     if (running && status.scenarioLocked)
       throw Error("Cannot edit Mock rules or profiles during a scenario-bound Course.");
-    await save(state);
+    await save(state, question);
     if (running && typeof mockUpdate === "function") await mockUpdate(config);
   }
 
-  const shared = { workspace, collectionById, requestById, save, assertSaved, approve, created };
+  const changes = (before, after, fields) => changeText(before, after, fields, calls.getStore().mask);
+  const shared = { workspace, collectionById, requestById, save, assertSaved, approve, created, changeText: changes, mask: (value) => calls.getStore().mask(value) };
   const workspaceTools = createWorkspaceTools({
     ...shared, capturedValues, syncMock, target: (name) => { calls.getStore().target = name; },
   });
@@ -888,7 +922,10 @@ function createMcpServer(options) {
     ...shared, history: loadNetworkHistory, mask: () => calls.getStore().mask, saveMock, git,
   });
   const openApiReview = createOpenApiReviewTools({
-    ...options, loadWorkspace: workspace, saveWorkspace: save, reloadWorkspace: async () => {}, approve, created, assertSaved,
+    ...options, loadWorkspace: workspace, saveWorkspace: save, reloadWorkspace: async () => {}, approve, created, assertSaved, door, changeText: changes,
+    // Reading a spec from its address is sending a request, so the same door.
+    ...(typeof options.loadGeneratedSpec === "function"
+      ? { loadGeneratedSpec: (args) => options.loadGeneratedSpec({ ...args, approve }) } : {}),
   });
 
   function interceptorsFor(state, collection) {
@@ -922,17 +959,15 @@ function createMcpServer(options) {
       const state = await workspace();
       const collection = collectionById(state, requiredString(args, "collectionId"));
       const search = String(args.search || "").trim().toLowerCase();
-      return (collection.requests || [])
-        .filter((request) => !search || [request.name, request.group, request.method, request.url]
-          .some((value) => String(value || "").toLowerCase().includes(search)))
-        .map((request) => ({
-          id: request.id,
-          name: request.name,
-          group: request.group || "",
-          ...(isHttpRequest(request) ? {} : { type: request.type }),
-          method: request.method,
-          url: redactUrl(request.url),
-        }));
+      return calls.getStore().mask((collection.requests || []).map((request) => ({
+        id: request.id,
+        name: request.name,
+        group: request.group || "",
+        ...(isHttpRequest(request) ? {} : { type: request.type }),
+        method: request.method,
+        url: redactUrl(request.url),
+      }))).filter((request) => !search || [request.name, request.group, request.method, request.url]
+        .some((value) => String(value || "").toLowerCase().includes(search)));
     }
 
     if (name === "get_request") {
@@ -955,7 +990,7 @@ function createMcpServer(options) {
       assertSaved();
       const state = await workspace();
       const collection = collectionById(state, requiredString(args, "collectionId"));
-      let next;
+      let next, question = null;
       if (args.requestId === undefined) {
         const patch = restoreSettings(requestPatch(args, { allowEmpty: true }));
         next = applyRequestPatch(newRequest(patch.group || "", patch.type), patch);
@@ -972,15 +1007,15 @@ function createMcpServer(options) {
         next = applyRequestPatch(saved, restoreSettings(requestPatch(args), saved));
         const replaced = replacedFields(saved, next);
         if (replaced.length && !created.has("request", requestId))
-          await approve({
+          question = {
             kind: "request",
-            title: tr`${saved.name || saved.url} 요청을 바꿀까요?`,
-            lines: [tr`컬렉션: ${collection.title}`, tr`바뀌는 항목: ${replaced.join(", ")}`],
-            detail: changeText(saved, next, replaced),
-          });
+            title: tr`${short(saved.name || saved.url)} 요청을 바꿀까요?`,
+            lines: [tr`컬렉션: ${short(collection.title)}`, tr`바뀌는 항목: ${replaced.join(", ")}`],
+            detail: changes(saved, next, replaced),
+          };
         collection.requests[index] = next;
       }
-      await save(state);
+      await save(state, question);
       const { baseline, ...shown } = redactSettings(next);
       return shown;
     }
@@ -1008,26 +1043,23 @@ function createMcpServer(options) {
       const next = { ...saved, ...patch };
       const changed = ["before", "after"].filter((part) => next[part] !== saved[part]);
       const starts = next.enabled && !saved.enabled && (next.before.trim() || next.after.trim());
+      let question = null;
       if (changed.length || starts)
-        await approve({
+        question = {
           kind: "script",
-          title: tr`${collection.title} 컬렉션의 스크립트를 바꿀까요?`,
+          title: tr`${short(collection.title)} 컬렉션의 스크립트를 바꿀까요?`,
           lines: [
             next.enabled ? tr("저장하면 이 컬렉션의 요청마다 실행돼요.") : tr("지금은 꺼 둔 채로 저장해요."),
             tr("스크립트는 환경 값을 읽을 수 있어요. 코드를 확인해요."),
           ],
+          // The person has to see all of the code, so it is never cut here.
           detail: (changed.length ? changed : ["before", "after"])
-            .map((part) => `// ${part}\n${redactScript(next[part])}`).join("\n\n"),
-        });
-      assertSaved();
-      const before = JSON.parse(calls.getStore().loaded);
-      const stored = normalizeInterceptors(await saveCollectionInterceptors({
-        collectionId,
-        interceptors: next,
-      }) || next);
-      collection.interceptors = next;
-      noteSaved(before, state);
-      return { ...stored, before: redactScript(stored.before), after: redactScript(stored.after) };
+            .map((part) => [`// ${part}${saved[part].trim() ? ` · ${tr("바꾼 뒤")}` : ""}`, calls.getStore().mask(next[part]) || tr("(없음)"),
+              ...(changed.length && saved[part].trim() ? ["", `// ${part} · ${tr("지금")}`, redactScript(saved[part])] : [])].join("\n")).join("\n\n"),
+        };
+      collection.interceptors = { ...collection.interceptors, ...next };
+      await save(state, question);
+      return { ...next, before: redactScript(next.before), after: redactScript(next.after) };
     }
 
     if (name === "list_courses") {
@@ -1116,18 +1148,19 @@ function createMcpServer(options) {
       }));
       collection.activeRideId = course.id;
       calls.getStore().target = course.name;
+      let question = null;
       const oldSteps = (before?.steps || []).map((step) => step.requestId ?? step);
       if (oldSteps.length && !created.has("course", course.id) && JSON.stringify(oldSteps) !== JSON.stringify(requestIds)) {
-        const names = (ids) => ids.map((id, index) => `${index + 1}. ${httpRequests.get(id)?.name || id}`).join("\n");
-        await approve({
+        const names = (ids) => ids.map((id, index) => `${index + 1}. ${short(httpRequests.get(id)?.name || id)}`).join("\n");
+        question = {
           kind: "course",
-          title: tr`${before.name || course.name} 코스의 순서를 바꿀까요?`,
-          lines: [tr`컬렉션: ${collection.title}`],
+          title: tr`${short(before.name || course.name)} 코스의 순서를 바꿀까요?`,
+          lines: [tr`컬렉션: ${short(collection.title)}`],
           detail: `- ${tr("지금")}\n${names(oldSteps)}\n\n+ ${tr("바꾼 뒤")}\n${names(requestIds)}`,
-        });
+        };
       }
 
-      await save(state);
+      await save(state, question);
       return courseView(collection, course);
     }
 
@@ -1140,16 +1173,16 @@ function createMcpServer(options) {
       const index = courses.findIndex((item) => item.id === courseId);
       if (index < 0) throw Error(`Course not found: ${courseId}. Use list_courses.`);
       calls.getStore().target = courses[index].name;
-      await approve({
+      const question = {
         kind: "delete",
-        title: tr`${courses[index].name} 코스를 지울까요?`,
-        lines: [tr`컬렉션: ${collection.title}`, tr("안에 있는 요청은 그대로 남아요.")],
-      });
+        title: tr`${short(courses[index].name)} 코스를 지울까요?`,
+        lines: [tr`컬렉션: ${short(collection.title)}`, tr("안에 있는 요청은 그대로 남아요.")],
+      };
       courses.splice(index, 1);
       if (collection.activeRideId === courseId)
         collection.activeRideId = courses[0]?.id;
 
-      await save(state);
+      await save(state, question);
       return { deleted: true, courseId, remaining: courses.length };
     }
 
@@ -1166,7 +1199,6 @@ function createMcpServer(options) {
         const patch = requestPatch(cloneObject(args.overrides, "overrides"));
         change = applyRequestPatch(request, restoreSettings(patch, request));
       }
-      const { run, beforeSend } = await send(collection, request, environmentId, change);
       if (!isHttpRequest(change || request)) {
         if (typeof listen !== "function") throw Error("SSE and WebSocket requests are unavailable.");
         const listenMs = args.listenMs ?? 3000;
@@ -1177,12 +1209,12 @@ function createMcpServer(options) {
           throw Error("messages must be an array of strings.");
         const result = await listen({
           state, collection, request: change || request, environment: environmentFor(state, collection, environmentId),
-          beforeSend, listenMs, messages,
+          beforeSend: checkFor(collection, change || request), listenMs, messages,
         });
         await refreshMask();
         return redactEvents(result, calls.getStore().mask, limit);
       }
-      const result = await run();
+      const result = await send(collection, request, environmentId, change);
       await refreshMask();
       return {
         ...sentView(result, change || request, calls.getStore().mask, limit),
@@ -1232,7 +1264,7 @@ function createMcpServer(options) {
         let error = "";
         try {
           await refreshMask(); // A step may have captured a token.
-          result = await (await send(collection, request, environmentId, routed(request))).run();
+          result = await send(collection, request, environmentId, routed(request));
         } catch (cause) {
           error = cause?.message || String(cause);
         }
@@ -1256,8 +1288,8 @@ function createMcpServer(options) {
           status: result?.status || 0,
           statusText: result?.statusText || "",
           elapsed: result?.elapsed || 0,
-          error: error || result?.error || "",
-          scriptError: result?.scriptError ? String(result.scriptError) : "",
+          error: redactText(error || result?.error || ""),
+          scriptError: seen.scriptError || "",
           passed: !stepFailed,
           ...(result ? {
             entryId: result.entryId || "",
@@ -1338,14 +1370,15 @@ function createMcpServer(options) {
       col.mock ||= {rules:[],scenarios:[]};
       col.mock.rules ||= [];
       col.mock.scenarios ||= [];
-      let result;
+      let result, question=null;
+      const ruleKey=item=>`${col.id} ${ruleContent(item)}`;
       if(name==="delete_mock_scenario"){
         const id=requiredString(args,"scenarioId");
         const index=col.mock.scenarios.findIndex(x=>x.id===id);
         if(index<0)throw Error("Mock scenario not found: "+id);
         const scoped=col.mock.rules.filter(x=>x.scenarioId===id).length;
-        await approve({kind:"delete",title:tr`${col.mock.scenarios[index].name} Mock 시나리오를 지울까요?`,
-          lines:[tr`컬렉션: ${col.title}`,tr`이 시나리오의 규칙 ${scoped}개도 함께 지워요.`]});
+        question={kind:"delete",title:tr`${short(col.mock.scenarios[index].name)} Mock 시나리오를 지울까요?`,
+          lines:[tr`컬렉션: ${short(col.title)}`,tr`이 시나리오의 규칙 ${scoped}개도 함께 지워요.`]};
         const [removed]=col.mock.scenarios.splice(index,1);
         col.mock.rules=col.mock.rules.filter(x=>x.scenarioId!==id);
         for(const course of col.rides||[])
@@ -1356,8 +1389,8 @@ function createMcpServer(options) {
         if(!Number.isInteger(index)||index<0||index>=col.mock.rules.length)
           throw Error("Invalid Mock rule index. Use list_mock_rules.");
         const target=col.mock.rules[index];
-        await approve({kind:"delete",title:tr`${target.method} ${target.path} Mock 규칙을 지울까요?`,
-          lines:[tr`컬렉션: ${col.title}`]});
+        question={kind:"delete",title:tr`${target.method} ${short(target.path)} Mock 규칙을 지울까요?`,
+          lines:[tr`컬렉션: ${short(col.title)}`],detail:showRule(target)};
         const [removed]=col.mock.rules.splice(index,1);
         result={deleted:true,index,method:removed.method,path:removed.path};
       }else if(name==="set_mock_scenario"){
@@ -1383,46 +1416,31 @@ function createMcpServer(options) {
         const rule=structuredClone(args.rule);
         if(typeof rule.method==="string")rule.method=rule.method.toUpperCase();
         requireConfig(mockConfigForWorkspace(state,{...col,mock:{...col.mock,rules:[rule]}}));
-        const ruleKey=item=>`${col.id} ${item.method} ${item.path}`;
         const old=index===undefined?null:col.mock.rules[index];
         if(old&&!created.has("mock",ruleKey(old)))
-          await approve({kind:"mock",title:tr`${old.method} ${old.path} Mock 규칙을 바꿀까요?`,
-            lines:[tr`컬렉션: ${col.title}`]});
-        created.add("mock",ruleKey(rule));
+          question={kind:"mock",title:tr`${old.method} ${short(old.path)} Mock 규칙을 바꿀까요?`,
+            lines:[tr`컬렉션: ${short(col.title)}`],detail:changes({rule:old},{rule})};
+        // A copy of a rule the person already has does not make that one the agent's.
+        if(!col.mock.rules.some((item,at)=>at!==index&&ruleContent(item)===ruleContent(rule)))created.add("mock",ruleKey(rule));
         if(index===undefined)col.mock.rules.push(rule);
         else col.mock.rules[index]=rule;
         result={index:index??col.mock.rules.length-1,method:rule.method,path:rule.path,scenarioId:rule.scenarioId||""};
       }
-      await saveMock(state,col);
+      await saveMock(state,col,question);
       return result;
     }
 
-    if (name === "list_network_history") {
-      const limit = optionalLimit(args);
-      const entries = historyEntries(await loadNetworkHistory(), args);
-      return entries.slice(0, limit).map((entry) => ({
-        id: entry.id,
-        at: entry.at,
-        collectionId: entry.collectionId || "",
-        collectionTitle: entry.collectionTitle || "",
-        requestId: entry.requestId || "",
-        name: entry.name || "",
-        method: entry.request?.method || "",
-        url: redactUrl(entry.request?.url),
-        status: entry.response?.status || 0,
-        elapsed: entry.response?.elapsed || entry.timing?.total || 0,
-        error: entry.response?.error || "",
-        ...(entry.via === "mcp" ? { sentBy: "agent" } : {}),
-      }));
-    }
+    if (name === "list_network_history")
+      return historyEntries(await loadNetworkHistory(), args, calls.getStore().mask);
 
     if (name === "get_network_entry") {
       const id = requiredString(args, "id");
       const entries = await loadNetworkHistory();
       const entry = entries.find((item) => item.id === id);
       if (!entry) throw Error(`Network entry not found: ${id}. Use list_network_history.`);
-      calls.getStore().target = entry.name || "";
-      return redactNetworkEntry(entry);
+      const safe = redactNetworkEntry(entry, calls.getStore().mask);
+      calls.getStore().target = safe.name || "";
+      return safe;
     }
 
     for (const group of [workspaceTools, historyTools, openApiReview])
@@ -1447,14 +1465,14 @@ function createMcpServer(options) {
           throw Error(`Unknown argument: ${unknown.join(", ")}. ${name} takes ${Object.keys(known.inputSchema.properties).join(", ") || "no arguments"}.`);
         const value = await callTool(name, args);
         if (!readsOnly(name)) await refreshMask();
-        activity?.record({ ...call, tool: name });
+        activity?.record({ client: call.client, target: short(call.mask(call.target)), approval: call.approval, undo: call.undo, tool: name });
         return call.mask(value);
       } catch (error) {
         await refreshMask().catch(() => {});
-        const text = maskText(error?.message || String(error));
+        const text = redactText(error?.message || String(error));
         // Without the list of secrets nothing can be hidden, so say nothing.
         const message = call.mask ? call.mask(text) : "Free Rider could not read its workspace.";
-        activity?.record({ ...call, tool: name, ok: false, error: message, undo: null });
+        activity?.record({ client: call.client, target: short(call.mask ? call.mask(call.target) : ""), approval: call.approval, tool: name, ok: false, error: message });
         throw Error(message);
       }
     });
@@ -1599,20 +1617,6 @@ function createMcpServer(options) {
   return { handle, tools: definitions, cancel: () => { round += 1; } };
 }
 
-function redactEvents(result, mask, limit) {
-  let left = limit;
-  return {
-    ...result,
-    url: redactUrl(result.url),
-    events: (result.events || []).map((event) => {
-      if (event.data === undefined) return event;
-      const data = mask(redactBody(String(event.data))).slice(0, left);
-      left -= data.length;
-      return { ...event, data };
-    }),
-  };
-}
-
 function errorResponse(id, code, message, data) {
   return {
     jsonrpc: "2.0",
@@ -1716,7 +1720,7 @@ function createLocalMcpHttpServer(rpc, options = {}) {
 
   async function start() {
     if (server) return status();
-    server = http.createServer(async (req, res) => {
+    const answer = async (req, res) => {
       res.setHeader("Cache-Control", "no-store");
       res.setHeader("X-Content-Type-Options", "nosniff");
       const refused = refusal(req.headers);
@@ -1725,8 +1729,7 @@ function createLocalMcpHttpServer(rpc, options = {}) {
         res.end(JSON.stringify(errorResponse(null, -32600, refused)));
         return;
       }
-      const url = new URL(req.url || "/", `http://${host}`);
-      if (url.pathname !== endpointPath) {
+      if (String(req.url || "/").split("?", 1)[0] !== endpointPath) {
         res.writeHead(404).end();
         return;
       }
@@ -1773,6 +1776,15 @@ function createLocalMcpHttpServer(rpc, options = {}) {
         "MCP-Protocol-Version": validation.protocolVersion,
       });
       res.end(JSON.stringify(response));
+    };
+    const mine = server = http.createServer((req, res) => {
+      // An open connection may still send something after stop().
+      if (!mine.listening) return res.writeHead(503, { Connection: "close" }).end();
+      return answer(req, res).catch((error) => {
+        console.error("MCP request failed", error);
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+      });
     });
 
     await new Promise((resolve, reject) => {
@@ -1794,8 +1806,10 @@ function createLocalMcpHttpServer(rpc, options = {}) {
     const current = server;
     server = null;
     rpc.cancel?.();
-    current.closeAllConnections?.();
+    // Calls that were waiting get their answer, such as "refused", before the end.
+    const rest = setTimeout(() => current.closeAllConnections?.(), 300);
     await new Promise((resolve, reject) => current.close((error) => (error ? reject(error) : resolve())));
+    clearTimeout(rest);
     return status();
   }
 

@@ -2,7 +2,7 @@
 
 While Free Rider is open, AI tools such as Claude Code, Codex and Cursor can read your collections, create and send requests, and run Rides and the Mock Server. The app does not run any AI itself. You connect the tool you already use.
 
-MCP opens on this computer only and refuses web pages. Secrets such as Auth, environment values and cookies are hidden. Deleting and committing are asked in the app first.
+MCP opens on this computer only and refuses web pages. Secrets such as Auth, environment values and cookies are hidden. Deleting, committing and sending to a server for the first time are asked in the app first.
 
 ## Turn it on and off {#on-off}
 
@@ -60,29 +60,40 @@ Three common jobs come as MCP prompts. In Claude Code, type `/` and pick one. As
 
 ## What the app asks you first {#approval}
 
-Reading and creating are never asked. For the following, a window opens in the app and nothing happens until you allow it.
+Reading, creating and sending to a server you already use are not asked. For the following, a window opens in the app and nothing happens until you allow it.
 
-- **Asked every time**: deleting, Git commits, changing scripts, and sending a secret to an address this collection has not used before
-- **Changing something you made**: requests, courses, environment values, collection settings, Mock rules and the OpenAPI link. You can choose not to be asked about that kind until the app closes.
+- **Asked every time**: deleting, Git commits, changing scripts, and changing where an existing request goes. This includes changing a variable or choosing another environment when that changes the address. The window shows the address before and after.
+- **Asked once per server**: sending to a server that you have not sent to or allowed in this collection. It is asked even when no secret is sent. Requests, Rides, SSE, WebSocket, the Mock Server's upstream and spec URLs all follow this rule.
+- **Changing something you made**: requests, courses, environment values, collection settings, Mock rules and the OpenAPI link. You can choose not to be asked about that kind until the app closes. A change of address is still asked.
+
+The window shows the real address with every variable filled in. For a request that goes through the app's Mock Server, it shows the server behind it.
 
 No answer within 50 seconds counts as a refusal. The AI tool is told that approval is needed in the app, so it does not hang.
 
 **Recent activity** on the MCP screen lists what AI tools did, and **Undo** takes a change back. The list is cleared when the app closes.
 
-AI tools cannot save while the app has unsaved edits. Click **Save all** first. What they change appears in the open window right away.
+AI tools cannot save while the app has unsaved edits. Click **Save all** first. What they change appears in the open window right away. If you are typing at the moment an AI tool saves, what you typed stays and only the other items it changed are merged in.
+
+### Requests you send yourself {#own-requests}
+
+- A value that an AI tool's request saved with `extract` does not replace a variable that already has a value. It is used only for names that had none.
+- If you send a request to a new server in a collection an AI tool changed, the app checks that address with you once before sending.
 
 ## Secrets {#secrets}
 
 - Auth, cookies, tokens, API keys and password fields are sent as `[REDACTED]`.
-- Environment values and values captured from responses are replaced by <code v-pre>{{NAME}}</code>, also inside bodies, logs and errors. No tool reads environment values; only their names are visible.
+- Environment values and values captured from responses are replaced by <code v-pre>{{NAME}}</code>, also inside bodies, logs and errors. Values that were encoded for a URL, a form or Basic Auth are found too. No tool reads environment values; only their names are visible.
+- Each Track record keeps which secrets it used, so they stay hidden after a restart or after you change a value. Records of earlier versions do not say what was secret, so their bodies, header values and similar content are left out. Send the request again to see them.
+- Git diffs hide anything that could be a secret. This can also hide values that are not.
 - Saving something that still contains `[REDACTED]` keeps the original value.
 - You can see the original values in the app, in Track and Environments.
 
 These are not covered:
 
-- When a script or server changes the form of a secret, such as reversing or hashing it, the app cannot recognise it. That is why changing a script shows you the code and asks every time.
+- When a script or server changes the form of a secret, such as reversing or hashing it, the app cannot recognise it. That is why an AI tool changing a script shows you the code and asks every time.
 - Values shorter than 6 characters and plain numbers are hidden only when their name contains a word like `token` or `password`.
 - Server addresses are not hidden.
+- Once you allow a server, AI tools can send any value to it. Allow only servers you trust.
 - MCP has no password. Other programs on this computer, and other people using it, can connect too. On a shared computer, turn it off when you do not need it.
 
 ## Tools {#tools}

@@ -1,19 +1,31 @@
 "use strict";
 
-const { validate } = require("../mock/schema.cjs");
+const { Hidden, validate } = require("../mock/schema.cjs");
 const { binaryType } = require("../../ui/response-text.mjs");
-const { redactBody, redactCookies, redactHeaders, redactUrl, maskText } = require("./redact.cjs");
+const { redactCookies, redactHeaders, redactText, redactUrl } = require("./redact.cjs");
 
 const DEFAULT_BODY = 20000;
 const MAX_BODY = 500000;
 const MAX_PROBLEMS = 20;
+const MAX_READ = 1024 * 1024; // Hiding runs in the app's main process, so a huge body is cut before it.
 
 const header = (headers, wanted) =>
   String(Object.entries(headers || {}).find(([name]) => name.toLowerCase() === wanted)?.[1] || "");
 const isJson = (type) => /(?:^|[/+])json$/i.test(type.split(";")[0].trim());
 
+// `raw` as it was, except that what is hidden in `safe` is only a type.
+function withHidden(raw, safe) {
+  if (raw && safe && typeof raw === "object" && typeof safe === "object") {
+    if (Array.isArray(raw)) return raw.map((item, index) => withHidden(item, safe[index]));
+    const names = Object.keys(safe);
+    return Object.fromEntries(Object.entries(raw).map(([, item], index) => [names[index], withHidden(item, safe[names[index]])]));
+  }
+  return raw === safe ? raw : new Hidden(raw);
+}
 // Compares a response with what the saved request's OpenAPI operation promises.
-function checkResponse(request, response) {
+// safeBody: the same body as an agent may see it. The result never says more
+// about a hidden value than its type.
+function checkResponse(request, response, safeBody) {
   const documented = Object.keys(request?.responses || {});
   if (!documented.length)
     return { result: "no_spec", detail: "This request has no OpenAPI responses. Link a spec or use review_openapi with a document." };
@@ -46,6 +58,11 @@ function checkResponse(request, response) {
   } catch {
     return { result: "mismatch", status: response.status, problems: ["$: the body is not valid JSON"] };
   }
+  try {
+    body = withHidden(body, JSON.parse(safeBody));
+  } catch {
+    return { result: "unknown", status: response.status, detail: "Too much of this body is hidden to check it." };
+  }
   const problems = validate(schema, body);
   return problems.length
     ? { result: "mismatch", status: response.status, problems: problems.slice(0, MAX_PROBLEMS),
@@ -60,8 +77,8 @@ function bodyLimit(args, fallback = DEFAULT_BODY) {
   return args.maxBodyChars;
 }
 // Hide first and cut afterwards: a secret cut in half would no longer be found.
-function cutBody(body, mask, limit, offset = 0) {
-  const text = mask(redactBody(String(body ?? "")));
+const readBody = (body, mask) => redactText(mask(mask.cut(String(body ?? ""), MAX_READ)));
+function cutBody(text, limit, offset = 0) {
   const shown = text.slice(offset, offset + limit);
   return {
     body: shown,
@@ -70,27 +87,49 @@ function cutBody(body, mask, limit, offset = 0) {
       : {}),
   };
 }
-function readable(response, mask, limit, offset) {
+// `safeBody` is the body with secrets hidden.
+function readable(response, safeBody, limit, offset) {
   const binary = binaryType(response?.headers, response?.body);
   if (binary) return { body: "", bodyCut: `Not text: ${binary}, ${response.bytes || 0} bytes.` };
-  return cutBody(response?.body, mask, limit, offset);
+  return cutBody(safeBody, limit, offset);
 }
 
 // The result of a request that was just sent.
 function sentView(result, request, mask, limit) {
   if (!result || typeof result !== "object") return result;
   const { headers, setCookies, body, bodyTruncated, request: sent, logs, scriptError, ...rest } = result;
+  const safeBody = body === undefined ? "" : readBody(body, mask);
+  const large = String(body ?? "").length > MAX_READ;
   return {
     ...rest,
-    ...(scriptError ? { scriptError: maskText(String(scriptError)) } : {}),
-    ...(sent ? { request: { ...sent, url: redactUrl(sent.url), headers: redactHeaders(sent.headers),
-      body: sent.body === undefined ? undefined : cutBody(typeof sent.body === "string" ? sent.body : JSON.stringify(sent.body), mask, limit).body } } : {}),
-    ...(headers ? { headers: redactHeaders(headers) } : {}),
+    ...(scriptError ? { scriptError: redactText(mask(String(scriptError))) } : {}),
+    ...(sent ? { request: { ...sent, url: redactUrl(mask(sent.url)), headers: redactHeaders(mask(sent.headers)),
+      body: sent.body === undefined ? undefined : cutBody(readBody(typeof sent.body === "string" ? sent.body : JSON.stringify(sent.body), mask), limit).body } } : {}),
+    ...(headers ? { headers: redactHeaders(mask(headers)) } : {}),
     ...(setCookies?.length ? { setCookies: redactCookies(setCookies) } : {}),
-    ...(logs ? { logs: logs.map((line) => maskText(line)) } : {}),
-    ...(body === undefined ? {} : readable(result, mask, limit)),
-    ...(request && result.status ? { specCheck: checkResponse(request, result) } : {}),
+    ...(logs ? { logs: logs.slice(0, 100).map((line) => redactText(mask(mask.cut(String(line), 4000)))) } : {}),
+    ...(body === undefined ? {} : readable(result, safeBody, limit)),
+    ...(request && result.status ? { specCheck: checkResponse(request, large ? { ...result, bodyTruncated: true } : result, safeBody) } : {}),
   };
 }
 
-module.exports = { DEFAULT_BODY, MAX_BODY, checkResponse, bodyLimit, readable, sentView };
+// What came in from an SSE or WebSocket request. One secret may be split over
+// events, so nothing after the limit is read at all.
+function redactEvents(result, mask, limit) {
+  let left = limit;
+  return {
+    ...result,
+    url: redactUrl(mask(result.url)),
+    events: (result.events || []).map((event) => {
+      const next = { ...event };
+      for (const [name, value] of Object.entries(event)) {
+        if (typeof value !== "string" || name === "type") continue;
+        next[name] = redactText(mask(mask.cut(value, MAX_READ))).slice(0, name === "data" ? left : 1000);
+      }
+      if (next.data !== undefined) left -= next.data.length;
+      return next;
+    }),
+  };
+}
+
+module.exports = { DEFAULT_BODY, MAX_BODY, checkResponse, bodyLimit, readable, redactEvents, sentView };

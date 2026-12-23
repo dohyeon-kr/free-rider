@@ -322,7 +322,7 @@ test("SSE requests are listened to for a while", async (t) => {
   const heard = await app.call("send_request", { ...shop, requestId: id, listenMs: 300 });
   assert.ok(Date.now() - started < 3000);
   assert.equal(heard.opened, true);
-  assert.deepEqual(heard.events.filter((event) => event.type === "message").map((event) => event.data), ['{\n  "n": 1\n}', "{{API_KEY}}"]);
+  assert.deepEqual(heard.events.filter((event) => event.type === "message").map((event) => event.data), ['{"n":1}', "{{API_KEY}}"]);
 });
 
 test("the three jobs are prompts, and the guide and collections are resources", async (t) => {

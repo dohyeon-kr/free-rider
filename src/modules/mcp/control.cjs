@@ -43,7 +43,8 @@ function createMcpControl({ server, preference, onChange = () => {}, onStop = ()
   };
   function state() {
     const { enabled: running, url, port } = server.status();
-    return { enabled: preference.enabled, running, url, port, problem, notice: preference.enabled && !preference.noticed };
+    return { enabled: preference.enabled, running, url, port, problem, unreadable: preference.unreadable,
+      notice: preference.enabled && !preference.noticed };
   }
   async function run() {
     problem = "";

@@ -3,7 +3,8 @@
 const { tr } = require("../../i18n.mjs");
 const { captureCandidate } = require("../mock/capture.cjs");
 const { applyCapturedRule, prepareCapturedRule } = require("../../ui/mock-capture.mjs");
-const { redactNetworkEntry } = require("./redact.cjs");
+const { short } = require("./approvals.cjs");
+const { isOldRecord, redactDiff, redactNetworkEntry } = require("./redact.cjs");
 const { DEFAULT_BODY, MAX_BODY, bodyLimit, checkResponse, readable } = require("./responses.cjs");
 
 const id = { type: "string" };
@@ -44,13 +45,17 @@ function historyToolDefinitions() {
   ];
 }
 
-function createHistoryTools({ workspace, collectionById, requestById, save, assertSaved, approve, created, history, mask, saveMock, git }) {
+function createHistoryTools({ workspace, collectionById, requestById, save, assertSaved, approve, created, changeText, history, mask, saveMock, git }) {
   const text = (value, name) => {
     if (typeof value !== "string" || !value.trim()) throw Error(`${name} must be a non-empty string.`);
     return value.trim();
   };
   // The Mock proxy records its own entries without a requestId.
   const latest = (entries, col, request) => entries.find((entry) => entry.collectionId === col.id && entry.requestId === request.id);
+
+  // An older record does not say what is secret in it, so not even its shape is told.
+  const recordCheck = (request, entry, safe) => isOldRecord(entry) && Object.keys(request.responses || {}).length
+    ? { result: "unknown", detail: safe.note } : checkResponse(request, entry.response, safe.response.body);
 
   const tools = {
     async get_last_response(args) {
@@ -62,7 +67,7 @@ function createHistoryTools({ workspace, collectionById, requestById, save, asse
       if (!Number.isInteger(offset) || offset < 0) throw Error("bodyOffset must be a non-negative integer.");
       const entry = latest(await history(), col, request);
       if (!entry) throw Error(`No response is recorded for ${request.name || request.id}. Send it with send_request first.`);
-      const safe = redactNetworkEntry(entry);
+      const safe = redactNetworkEntry(entry, mask());
       const response = entry.response || {};
       return {
         entryId: entry.id,
@@ -71,13 +76,13 @@ function createHistoryTools({ workspace, collectionById, requestById, save, asse
         status: response.status || 0,
         statusText: response.statusText || "",
         elapsed: response.elapsed || 0,
-        ...(response.error ? { error: response.error } : {}),
+        ...(safe.response.error ? { error: safe.response.error } : {}),
         headers: safe.response.headers,
-        ...readable(response, mask(), limit, offset),
+        ...(safe.note ? { note: safe.note, body: "" } : readable(response, safe.response.body, limit, offset)),
         ...(response.bodyTruncated ? { bodyTruncated: true } : {}),
         logs: safe.logs || [],
-        scriptError: entry.scriptError || "",
-        specCheck: checkResponse(request, response),
+        scriptError: safe.scriptError || "",
+        specCheck: recordCheck(request, entry, safe),
       };
     },
 
@@ -93,7 +98,7 @@ function createHistoryTools({ workspace, collectionById, requestById, save, asse
         const entry = latest(entries, col, request);
         const label = { requestId: request.id, name: request.name || "", method: request.method || "" };
         if (!entry) { notChecked.push({ ...label, reason: "no recorded response" }); continue; }
-        const check = checkResponse(request, entry.response);
+        const check = recordCheck(request, entry, redactNetworkEntry({ ...entry, request: {}, logs: [] }, mask()));
         if (["no_spec", "no_response", "unknown"].includes(check.result)) notChecked.push({ ...label, reason: check.detail });
         else results.push({ ...label, entryId: entry.id, ...check });
       }
@@ -112,13 +117,19 @@ function createHistoryTools({ workspace, collectionById, requestById, save, asse
       const entry = (await history()).find((item) => item.id === text(args.entryId, "entryId"));
       if (!entry) throw Error(`Network entry not found: ${args.entryId}`);
       if (entry.collectionId && entry.collectionId !== col.id) throw Error("This entry belongs to another collection.");
-      const { rule, overwriting } = prepareCapturedRule(col, captureCandidate(entry));
-      const key = `${col.id} ${rule.method} ${rule.path}`;
-      if (overwriting && !created.has("mock", key))
-        await approve({ kind: "mock", title: tr`${rule.method} ${rule.path} Mock 규칙을 바꿀까요?`, lines: [tr`컬렉션: ${col.title}`] });
+      if (isOldRecord(entry)) throw Error(`${redactNetworkEntry(entry, mask()).note}`);
+      // The rule keeps only what an agent may see of the body.
+      const safe = redactNetworkEntry(entry, mask());
+      const { rule, overwriting } = prepareCapturedRule(col, captureCandidate({ ...entry, response: { ...entry.response, body: safe.response.body } }));
+      const before = structuredClone(col.mock?.rules || []);
       applyCapturedRule(col, rule);
-      created.add("mock", key);
-      await saveMock(state, col);
+      const old = before.find((item) => !col.mock.rules.some((next) => JSON.stringify(next) === JSON.stringify(item)));
+      const mine = old && created.has("mock", `${col.id} ${ruleContent(old)}`);
+      if (!before.some((item) => ruleContent(item) === ruleContent(rule))) created.add("mock", `${col.id} ${ruleContent(rule)}`);
+      await saveMock(state, col, overwriting && old && !mine ? {
+        kind: "mock", title: tr`${rule.method} ${short(rule.path)} Mock 규칙을 바꿀까요?`,
+        lines: [tr`컬렉션: ${short(col.title)}`], detail: changeText({ rule: old }, { rule }),
+      } : null);
       const index = col.mock.rules.findIndex((item) => item.method === rule.method && item.path === rule.path && item.body === rule.body);
       return { index, method: rule.method, path: rule.path, status: rule.status, replaced: overwriting,
         note: "The rule answers while the Mock server runs. Start it with start_mock_server." };
@@ -131,7 +142,8 @@ function createHistoryTools({ workspace, collectionById, requestById, save, asse
       if (!info) return { connected: false, note: "No repository is connected. The user connects one in the app: Git, then open or create a repository." };
       return {
         connected: true, root: info.root, branch: info.branch, changedFiles: info.status, commits: info.commits,
-        ...(args.includeDiff === true ? { diff: (await git.diff(col.id)).slice(0, MAX_BODY) } : {}),
+        ...(args.includeDiff === true ? { diff: mask()(redactDiff(await git.diff(col.id))).slice(0, MAX_BODY),
+          diffNote: "Values that may be secret are hidden, because this file may still hold ones that were saved long ago." } : {}),
       };
     },
 
@@ -142,18 +154,21 @@ function createHistoryTools({ workspace, collectionById, requestById, save, asse
       const col = collectionById(state, text(args.collectionId, "collectionId"));
       const info = await git.status(col.id);
       if (!info) throw Error("No repository is connected to this collection. Ask the user to connect one on the Git screen.");
-      const putBack = await git.save(col);
-      const diff = await git.diff(col.id);
-      if (!diff.trim()) return { committed: false, note: "The repository already has this version." };
+      const written = await git.save(col);
       try {
+        const diff = await git.diff(col.id);
+        if (!diff.trim()) return { committed: false, note: "The repository already has this version." };
         await approve({
           kind: "commit",
-          title: tr`${col.title} 컬렉션을 커밋할까요?`,
-          lines: [tr`저장소: ${info.root}`, tr`브랜치: ${info.branch}`, tr`메시지: ${message}`],
-          detail: diff.length > COMMIT_DETAIL ? diff.slice(0, COMMIT_DETAIL) + "\n…" : diff,
+          title: tr`${short(col.title)} 컬렉션을 커밋할까요?`,
+          lines: [tr`저장소: ${short(info.root, 200)}`, tr`브랜치: ${short(info.branch)}`, tr`메시지: ${short(message, 200)}`,
+            ...(written.replacedEdits ? [tr("이 파일을 직접 고친 내용이 있었어요. 커밋하면 앱에 있는 내용으로 바뀌어요.")] : [])],
+          detail: diff.length > COMMIT_DETAIL ? diff.slice(0, COMMIT_DETAIL) + "\n" + tr`… 뒤에 ${diff.length - COMMIT_DETAIL}자가 더 있어요.` : diff,
         });
+        // Another program may have written the file while the person was reading.
+        if (!await written.unchanged()) throw Error("The collection file changed while waiting for the answer, so nothing was committed. Try again.");
       } catch (error) {
-        await putBack?.();
+        await written.putBack();
         throw error;
       }
       const after = await git.commit(col.id, message);
@@ -163,4 +178,9 @@ function createHistoryTools({ workspace, collectionById, requestById, save, asse
   return { has: (name) => Object.hasOwn(tools, name), call: (name, args) => tools[name](args) };
 }
 
-module.exports = { historyToolDefinitions, createHistoryTools, maxBodyChars };
+// The same rule, whatever the order of its fields and of the defaults the app adds.
+const isEmpty = (value) => value === undefined || value === null || value === "" || value === 0 || value === "none" ||
+  (typeof value === "object" && !Object.keys(value).length);
+const ruleContent = (rule) => JSON.stringify(Object.entries(rule || {}).filter(([, value]) => !isEmpty(value)).sort(([a], [b]) => a < b ? -1 : 1));
+
+module.exports = { ruleContent, historyToolDefinitions, createHistoryTools, maxBodyChars };

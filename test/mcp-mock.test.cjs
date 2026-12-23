@@ -25,7 +25,6 @@ function harness(overrides={},setup=()=>{}){
   hasUnsavedChanges:()=>unsaved,
   runSavedRequest:async()=>({status:200}),
   loadNetworkHistory:async()=>[],
-  saveCollectionInterceptors:async({interceptors})=>interceptors,
   mockState:async()=>structuredClone(runtime),
   mockStart:async config=>{lastMockConfig=config;runtime={enabled:true,collectionId:config.collection.id,scenarioId:""};return runtime;},
   mockStop:async()=>{runtime={enabled:false,collectionId:"",scenarioId:""};return runtime;},

@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
+const { openApp } = require("./mcp-app-fixture.cjs");
 const { LanguagePreference } = require("../src/modules/language.cjs");
 const { createMcpControl } = require("../src/modules/mcp/control.cjs");
 const { DEFAULT_ENABLED, McpPreference } = require("../src/modules/mcp/preference.cjs");
@@ -29,7 +30,7 @@ async function occupy(t, handler) {
 
 test("MCP is on for a new install and for people who update, with one note", async (t) => {
   assert.equal(DEFAULT_ENABLED, true);
-  for (const before of [null, '{"language":"ko"}', "not json"]) {
+  for (const before of [null, '{"language":"ko"}']) {
     const dir = folder(t);
     if (before) fs.writeFileSync(path.join(dir, "preferences.json"), before);
     const first = control(dir);
@@ -43,6 +44,29 @@ test("MCP is on for a new install and for people who update, with one note", asy
     assert.deepEqual([(await second.control.launch()).running, second.control.state().notice], [true, false]);
     await second.server.stop();
   }
+});
+
+test("settings that cannot be read leave MCP off, and are kept", async (t) => {
+  for (const broken of ["not json", "", "[]", "null", '{"mcp":3}', '{"mcp":{"enabled":"no"}}', '{"mcp":{"enabled":null}}', Buffer.from([0, 255, 0])]) {
+    const dir = folder(t), file = path.join(dir, "preferences.json");
+    fs.writeFileSync(file, broken);
+    const first = control(dir), state = await first.control.launch();
+    assert.deepEqual([state.enabled, state.running, state.notice], [false, false, false], String(broken));
+    // Saving the language, as every start does, must not turn it on again.
+    new LanguagePreference(dir).save("en");
+    const next = control(dir), again = await next.control.launch();
+    assert.deepEqual([again.enabled, again.running], [false, false], String(broken) + " after the language");
+    if (!String(broken).startsWith("{")) {
+      assert.equal(again.unreadable, true);
+      assert.deepEqual(fs.readFileSync(file + ".unreadable"), Buffer.from(broken));
+    }
+    const on = await next.control.toggle(true);
+    assert.deepEqual([on.enabled, on.running, on.unreadable], [true, true, false]);
+    await next.server.stop();
+  }
+  const dir = folder(t);
+  fs.mkdirSync(path.join(dir, "preferences.json")); // Something is there, but it cannot be read.
+  assert.equal((await control(dir).control.launch()).running, false);
 });
 
 test("once turned off it stays off, also after updates and language changes, until it is turned on", async (t) => {
@@ -136,9 +160,9 @@ test("a change can be allowed until the app closes, one kind at a time", async (
   assert.deepEqual(asking.remembered(), []);
 });
 
-test("deleting, committing, scripts and secrets are asked every time, whatever the page answers", async () => {
+test("deleting, committing, scripts and new addresses are asked every time, whatever the page answers", async () => {
   const { asking, shown } = approvals();
-  for (const kind of ["delete", "commit", "script", "secret"])
+  for (const kind of ["delete", "commit", "script", "address", "moved"])
     for (let count = 0; count < 2; count += 1) {
       const waiting = asking.ask({ kind, title: kind });
       await turn();
@@ -146,7 +170,14 @@ test("deleting, committing, scripts and secrets are asked every time, whatever t
       asking.answer(shown.at(-1).id, true, true);
       assert.equal(await waiting, "allowed");
     }
-  assert.equal(shown.length, 8);
+  assert.equal(shown.length, 10);
+  // A change that also does one of these is not allowed for good either.
+  const mixed = asking.ask({ kind: "environment", also: ["address"], title: "x" });
+  await turn();
+  assert.equal(shown.at(-1).remember, false);
+  asking.answer(shown.at(-1).id, true, true);
+  await mixed;
+  assert.deepEqual(asking.remembered(), []);
 });
 
 test("no answer counts as no, and the agent hears what to tell the user", async () => {
@@ -170,4 +201,34 @@ test("an unknown kind, a wrong id and a missing window never allow anything", as
   await assert.rejects(waiting, /refused/);
   const { asking: noWindow } = approvals({ show() { throw Error("No window"); } });
   await assert.rejects(noWindow.ask({ kind: "delete", title: "a" }), (error) => error.approval === "timeout");
+});
+
+test("what the person saved while a question was open is never written over", async (t) => {
+  let app, person = () => {};
+  app = await openApp(t, { baseUrl: "http://127.0.0.1:9", answer: () => { person(); return true; } });
+  const edits = [
+    ["set_collection_interceptors", { after: "// by the agent" }, (col) => { col.interceptors.before = "// by hand"; }, (col) => col.interceptors.before],
+    ["set_environment", { environmentId: "local", variables: [{ name: "baseUrl", value: "http://127.0.0.1:10" }] }, (col) => { col.headers = [{ key: "By", value: "// by hand", enabled: true }]; }, (col) => col.headers[0].value],
+    ["delete_item", { type: "request", id: "orders" }, (col) => { col.requests.find(({ id }) => id === "orders").description = "// by hand"; }, (col) => col.requests.find(({ id }) => id === "orders").description],
+  ];
+  for (const [tool, args, edit, read] of edits) {
+    person = () => { const next = app.saved; edit(next.collections[0]); app.saved = next; };
+    const { failed, text } = await app.raw(tool, { collectionId: "shop", ...args });
+    assert.equal(failed, true, tool);
+    assert.match(text, /changed in the app in the meantime/, tool);
+    assert.equal(read(app.collection()), "// by hand", tool);
+  }
+});
+
+test("turning MCP off answers a call that is waiting, and nothing gets in afterwards", async (t) => {
+  const app = await openApp(t, { baseUrl: "http://127.0.0.1:9", answer: () => undefined });
+  const waiting = app.raw("delete_item", { collectionId: "shop", type: "request", id: "orders" });
+  for (let count = 0; count < 200 && !app.asked.length; count += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(app.asked.length, 1);
+  const from = Date.now();
+  await app.mcp.stop();
+  assert.match((await waiting).text, /refused this/);
+  assert.ok(Date.now() - from < 1000);
+  await assert.rejects(app.raw("list_collections"));
+  assert.ok(app.collection().requests.some(({ id }) => id === "orders"));
 });
