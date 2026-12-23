@@ -99,6 +99,7 @@ function server(overrides = {}) {
     saveWorkspace: async () => true,
     hasUnsavedChanges: () => false,
     reloadWorkspace: async () => {},
+    approve: async () => "allowed",
     ...overrides,
   });
 }
@@ -196,7 +197,9 @@ test("set_request patches editable request fields, preserves identity/sync metad
   assert.equal(request.authConfig.type, "bearer");
   assert.equal(request.authConfig.token, "{{token}}");
   assert.deepEqual(request.openapi, { path: "/users", method: "GET" });
-  assert.deepEqual(request.baseline, { method: "GET", url: "{{baseUrl}}/users" });
+  // The sync baseline is kept, but it only repeats the request, so it is not sent out.
+  assert.equal(request.baseline, undefined);
+  assert.deepEqual(saved.collections[0].requests[0].baseline, { method: "GET", url: "{{baseUrl}}/users" });
   assert.equal(request.manual, false);
   assert.equal(saved.collections[0].requests[0].name, "Create user");
   assert.equal(reloads, 1);
@@ -239,7 +242,7 @@ test("set_request requires an editable field and cannot rewrite request ids", as
   });
 
   assert.equal(result.result.isError, true);
-  assert.match(result.result.content[0].text, /At least one editable request field/);
+  assert.match(result.result.content[0].text, /Unknown argument: id\. set_request takes collectionId, requestId/);
 });
 
 test("get_collection_interceptors returns the saved collection scripts", async () => {
@@ -342,6 +345,7 @@ test("course tools expose the saved ordered sequence", async () => {
       stepCount: 1,
       stopOnFailure: true,
       mockScenarioId: "",
+      useMockProxy: false,
     },
   ]);
 
@@ -1004,7 +1008,10 @@ test("set_request without requestId creates a new request like the app and retur
     "get_request",
     { collectionId: "collection-1", requestId: created.id },
   );
-  assert.deepEqual(JSON.parse(read.content[0].text), created);
+  const { environment, usedVariables, ...request } = JSON.parse(read.content[0].text);
+  assert.deepEqual(request, created);
+  assert.equal(environment, "Local");
+  assert.deepEqual(usedVariables, [{ name: "baseUrl", source: "environment" }]);
 });
 
 test("set_request create works with only collectionId and uses app defaults", async () => {
@@ -1068,8 +1075,8 @@ test("set_request patches form-urlencoded rows on an existing request", async ()
   const request = JSON.parse(result.content[0].text);
   assert.equal(request.id, "request-1");
   assert.equal(request.bodyType, "form-urlencoded");
-  assert.deepEqual(request.form, { username: "kim", password: "p+w/d=" });
-  assert.deepEqual(calls.saved.collections[0].requests[0].form, request.form);
+  assert.deepEqual(request.form, { username: "kim", password: "[REDACTED]" });
+  assert.deepEqual(calls.saved.collections[0].requests[0].form, { username: "kim", password: "p+w/d=" });
 
   const bad = await callTool(writableServer(fixture()).instance, "set_request", {
     collectionId: "collection-1",
@@ -1084,7 +1091,7 @@ test("tools/list advertises request creation and the form-urlencoded body type",
   const result = await server().handle({ jsonrpc: "2.0", id: 3, method: "tools/list", params: {} });
   const tool = result.result.tools.find((item) => item.name === "set_request");
   assert.deepEqual(tool.inputSchema.required, ["collectionId"]);
-  assert.match(tool.description, /Omit requestId to create/);
+  assert.match(tool.description, /omit requestId/);
   assert.deepEqual(tool.inputSchema.properties.bodyType.enum, [
     "json",
     "text",

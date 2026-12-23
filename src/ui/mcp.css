@@ -1,0 +1,36 @@
+/* MCP: connecting AI tools, what they did, and asking before something risky. */
+#mcpButton[data-state="on"] { color: var(--ok); }
+#mcpButton[data-state="failed"] { color: var(--bad); }
+
+#mcpNotice {
+  position: fixed; right: 12px; bottom: 38px; z-index: 5; display: grid; gap: 12px; width: min(380px, calc(100vw - 24px)); padding: 14px 16px;
+  border: 1px solid var(--line-strong); border-radius: calc(var(--radius) + 2px); background: var(--raised); box-shadow: var(--shade);
+}
+#mcpNotice p { color: var(--soft); }
+#mcpNotice strong { display: block; color: var(--ink); font-weight: 600; }
+
+dialog:has(#mcpDialog) { width: 620px; }
+#dialogContent > #mcpDialog { gap: 24px; }
+#mcpDialog section { display: grid; gap: 8px; min-width: 0; }
+#mcpDialog #mcpStatus { gap: 4px; }
+.mcp-problem { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+.mcp-problem p { flex: 1; }
+.mcp-snippet { display: flex; align-items: start; gap: 8px; min-width: 0; }
+.mcp-snippet .code-block { flex: 1; min-width: 0; padding: 8px 12px; font-size: var(--small); }
+.mcp-remembered { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: var(--small); }
+.mcp-setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--ink); }
+.mcp-setting > span { font-size: var(--text); }
+
+#mcpActivity ul { max-height: 260px; margin: 0; padding: 0; overflow: auto; list-style: none; border-top: 1px solid var(--line); }
+#mcpActivity li { display: flex; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+#mcpActivity li > div { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; gap: 0 10px; min-width: 0; overflow-wrap: anywhere; }
+#mcpActivity :is(time, .error) { flex: none; font-size: var(--small); }
+#mcpActivity time { color: var(--mute); }
+#mcpActivity button { flex: none; }
+
+#mcpApproval { width: 520px; }
+#mcpApproval:has(.code-block) { width: 680px; }
+#mcpApproval[open] { display: grid; gap: 12px; }
+#mcpApproval .code-block { max-height: 320px; font-size: var(--small); }
+#mcpApproval .dialog-actions { margin-top: 4px; }
+.mcp-approval-lines { display: grid; gap: 2px; color: var(--soft); }

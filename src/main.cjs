@@ -181,6 +181,9 @@ function responseForHistory(result) {
     error: result.error || "",
   };
 }
+function logsForHistory(logs = []) {
+  return logs.slice(0, 100).map((line) => String(line).slice(0, 4000));
+}
 function persistNetworkHistory() {
   if (!networkStore) return;
   networkStore.save({ entries: networkEntries }).catch((error) =>
@@ -198,9 +201,15 @@ function publishNetworkEntry(entry, replay = null) {
   if (win && !win.isDestroyed()) win.webContents.send("network-entry", entry);
 }
 const mockServer = createMockServer({ onEntry: entry => publishNetworkEntry(entry) });
-async function runRequest(request, environment, collection, interceptors) {
-  if (controller) throw Error(tr("요청이 실행 중입니다."));
-  controller = new AbortController();
+const agentControllers = new Set();
+// `agent` is set for MCP: it sends next to the person's own request instead of
+// blocking it, checks the destination first and leaves a mark in Track.
+async function runRequest(request, environment, collection, interceptors, agent = null) {
+  if (!agent && controller) throw Error(tr("요청이 실행 중입니다."));
+  const current = new AbortController();
+  if (agent) agentControllers.add(current);
+  else controller = current;
+  const via = agent ? { via: "mcp" } : {};
   const startedAt = Date.now();
   let requestCookies = [];
   let preparedRequest = {
@@ -225,23 +234,27 @@ async function runRequest(request, environment, collection, interceptors) {
     const r = await execute(
       context.request,
       vars,
-      controller.signal,
+      current.signal,
       interceptors,
       environmentValues,
       resolveRequestFile,
       fetcher,
+      agent?.beforeSend,
     );
     preparedRequest = r.request || preparedRequest;
     runtime.remove(scope.id,r.deleted || []);
-    runtime.capture(scope.id, r.variables);
+    runtime.capture(scope.id, r.variables, new URL(preparedRequest.url).origin);
+    const entryId = randomUUID();
     const result = {
       ...r,
+      entryId,
       variables: Object.keys(r.variables),
     };
     const currentCookies = await apiSession.cookies.get({ url: preparedRequest.url });
     const entry = {
-      id: randomUUID(),
+      id: entryId,
       at: startedAt,
+      ...via,
       collectionId: collection?.id || "",
       collectionTitle: collection?.title || "",
       requestId: request?.id || "",
@@ -252,6 +265,8 @@ async function runRequest(request, environment, collection, interceptors) {
         body: bodyForHistory(preparedRequest.body),
       },
       response: responseForHistory(result),
+      logs: logsForHistory(result.logs),
+      scriptError: result.scriptError || "",
       cookies: {
         request: requestCookies,
         current: currentCookies,
@@ -263,9 +278,12 @@ async function runRequest(request, environment, collection, interceptors) {
     return result;
   } catch (error) {
     explainOff(error, environment);
+    // Nothing was sent when the user said no.
+    if (error.approval) throw error;
     const entry = {
       id: randomUUID(),
       at: startedAt,
+      ...via,
       collectionId: collection?.id || "",
       collectionTitle: collection?.title || "",
       requestId: request?.id || "",
@@ -291,7 +309,8 @@ async function runRequest(request, environment, collection, interceptors) {
     publishNetworkEntry(entry, structuredClone({ request, environment, collection, interceptors }));
     throw error;
   } finally {
-    controller = null;
+    if (agent) agentControllers.delete(current);
+    else controller = null;
   }
 }
 function prepareRealtimeRequest(request, environment, collection) {
@@ -710,4 +729,15 @@ app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
 // entry.cjs opens realtime streams with the same login cookies as requests.
-module.exports = { apiSession: () => apiSession };
+// The rest is for MCP, which runs in this process and is not reachable from the page.
+module.exports = {
+  apiSession: () => apiSession,
+  window: () => win,
+  isDirty: () => dirty,
+  capturedValues: () => runtime.captured(),
+  mockUpstream: () => mockServer.upstream(),
+  gitFor: (id) => git.get(id) || null,
+  sendForAgent: (request, environment, collection, interceptors, beforeSend) =>
+    runRequest(request, environment, collection, interceptors, { beforeSend }),
+  stopAgentRequests: () => agentControllers.forEach((item) => item.abort()),
+};

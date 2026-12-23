@@ -163,7 +163,18 @@ Ride의 **Mock Proxy를 통해 Ride 실행**을 켜면 같은 컬렉션에서 �
 
 ## MCP 서버
 
-MCP 서버는 기본으로 꺼져 있으며, 앱에서 켜면 이 Mac에서만 `http://127.0.0.1:48173/mcp`로 연결할 수 있습니다. 에이전트는 요청·코스·Interceptors·Mock 규칙을 읽고 고치며, 요청 전송, Ride 실행, OpenAPI 변경 검토, Track 기록 조회, Mock Server 시작·중지를 할 수 있습니다. MCP는 저장된 워크스페이스를 기준으로 동작합니다. 저장하지 않은 변경이 있으면 MCP에서 고칠 수 없으므로 먼저 저장해야 합니다. 자세한 내용은 [MCP 문서](https://dohyeon-kr.github.io/free-rider/guide/mcp)를 참고하세요.
+Claude Code, Codex, Cursor 같은 AI 도구를 연결하면 컬렉션과 요청을 만들고, 요청을 보내고, Ride와 Mock Server를 실행할 수 있습니다. 실패한 요청의 원인 찾기, 말로 Ride 만들기, 서버 코드로 컬렉션 만들기는 MCP 프롬프트로 들어 있습니다.
+
+```sh
+claude mcp add --transport http --scope user free-rider http://127.0.0.1:48173/mcp
+```
+
+- MCP는 처음부터 켜져 있습니다. 화면 오른쪽 아래 **MCP**에서 끌 수 있고, 한 번 끄면 다시 켤 때까지 꺼져 있습니다.
+- 이 Mac에서만 연결되고 웹페이지의 접속은 막습니다.
+- Auth, 환경 값, 쿠키, 토큰은 가려서 보냅니다.
+- 지우기, 커밋, 스크립트 바꾸기, 비밀값을 새 주소로 보내기는 할 때마다 앱에서 묻습니다.
+
+도구 목록과 다른 AI 도구의 설정은 [MCP 문서](https://dohyeon-kr.github.io/free-rider/guide/mcp)에 있습니다.
 
 ## 자동 업데이트
 

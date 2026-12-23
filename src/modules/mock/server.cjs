@@ -303,6 +303,8 @@ function createMockServer({onEntry=()=>{},fetchImpl=fetch}={}) {
     await new Promise((resolve,reject)=>previous.close(err=>err?reject(err):resolve()));
     return status();
   }
-  return {start,stop,configure,status,selectScenario,acquireScenario,releaseScenario};
+  // Where unanswered calls go. Kept out of status(), which the page and agents see.
+  const upstream=()=>server?config?.upstream||"":"";
+  return {start,stop,configure,status,upstream,selectScenario,acquireScenario,releaseScenario};
 }
 module.exports={createMockServer,matchRule,upstreamUrl,safeHeaders,safeBody,safeUrl,requireConfig};

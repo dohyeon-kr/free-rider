@@ -1,0 +1,166 @@
+"use strict";
+
+const { tr } = require("../../i18n.mjs");
+const { captureCandidate } = require("../mock/capture.cjs");
+const { applyCapturedRule, prepareCapturedRule } = require("../../ui/mock-capture.mjs");
+const { redactNetworkEntry } = require("./redact.cjs");
+const { DEFAULT_BODY, MAX_BODY, bodyLimit, checkResponse, readable } = require("./responses.cjs");
+
+const id = { type: "string" };
+const maxBodyChars = { type: "integer", minimum: 0, maximum: MAX_BODY, description: `How much of the body to return. Default ${DEFAULT_BODY}.` };
+const COMMIT_DETAIL = 40000;
+
+function historyToolDefinitions() {
+  return [
+    {
+      name: "get_last_response",
+      description: "Read the latest recorded response of a saved request without sending it again: status, headers, body, script logs, script error, and whether it matches the OpenAPI spec. Works for requests sent from the app too. Secrets are hidden.",
+      inputSchema: {
+        type: "object",
+        properties: { collectionId: id, requestId: id, maxBodyChars, bodyOffset: { type: "integer", minimum: 0, description: "Start of the body part to return, for reading a long body in pieces." } },
+        required: ["collectionId", "requestId"], additionalProperties: false,
+      },
+    },
+    {
+      name: "check_responses",
+      description: "Check the latest recorded responses against the OpenAPI spec and list what differs. Checks every request in the collection, or one with requestId. Sends nothing; requests without a recorded response are listed as not checked.",
+      inputSchema: { type: "object", properties: { collectionId: id, requestId: id }, required: ["collectionId"], additionalProperties: false },
+    },
+    {
+      name: "create_mock_from_history",
+      description: "Turn a recorded JSON response into a Mock rule for the same endpoint. Get entryId from list_network_history, get_last_response or send_request. Secret fields in the body are replaced. Replacing an existing rule asks the user in the app.",
+      inputSchema: { type: "object", properties: { collectionId: id, entryId: id }, required: ["collectionId", "entryId"], additionalProperties: false },
+    },
+    {
+      name: "get_git_status",
+      description: "Read the Git repository connected to a collection: branch, changed files and recent collection commits. includeDiff adds the diff of the collection file. Changes made in the app reach that file when the collection is saved to the repository or committed.",
+      inputSchema: { type: "object", properties: { collectionId: id, includeDiff: { type: "boolean" } }, required: ["collectionId"], additionalProperties: false },
+    },
+    {
+      name: "commit_collection",
+      description: "Write the collection file to its connected Git repository and commit only that file. The user sees the diff and is asked in the app every time. Secrets are left out. Never pushes.",
+      inputSchema: { type: "object", properties: { collectionId: id, message: { type: "string", description: "Commit message." } }, required: ["collectionId", "message"], additionalProperties: false },
+    },
+  ];
+}
+
+function createHistoryTools({ workspace, collectionById, requestById, save, assertSaved, approve, created, history, mask, saveMock, git }) {
+  const text = (value, name) => {
+    if (typeof value !== "string" || !value.trim()) throw Error(`${name} must be a non-empty string.`);
+    return value.trim();
+  };
+  // The Mock proxy records its own entries without a requestId.
+  const latest = (entries, col, request) => entries.find((entry) => entry.collectionId === col.id && entry.requestId === request.id);
+
+  const tools = {
+    async get_last_response(args) {
+      const state = await workspace();
+      const col = collectionById(state, text(args.collectionId, "collectionId"));
+      const request = requestById(col, text(args.requestId, "requestId"));
+      const limit = bodyLimit(args);
+      const offset = args.bodyOffset ?? 0;
+      if (!Number.isInteger(offset) || offset < 0) throw Error("bodyOffset must be a non-negative integer.");
+      const entry = latest(await history(), col, request);
+      if (!entry) throw Error(`No response is recorded for ${request.name || request.id}. Send it with send_request first.`);
+      const safe = redactNetworkEntry(entry);
+      const response = entry.response || {};
+      return {
+        entryId: entry.id,
+        at: entry.at,
+        request: { method: safe.request.method, url: safe.request.url },
+        status: response.status || 0,
+        statusText: response.statusText || "",
+        elapsed: response.elapsed || 0,
+        ...(response.error ? { error: response.error } : {}),
+        headers: safe.response.headers,
+        ...readable(response, mask(), limit, offset),
+        ...(response.bodyTruncated ? { bodyTruncated: true } : {}),
+        logs: safe.logs || [],
+        scriptError: entry.scriptError || "",
+        specCheck: checkResponse(request, response),
+      };
+    },
+
+    async check_responses(args) {
+      const state = await workspace();
+      const col = collectionById(state, text(args.collectionId, "collectionId"));
+      const requests = args.requestId === undefined
+        ? (col.requests || []).filter((request) => !request.type || request.type === "http")
+        : [requestById(col, text(args.requestId, "requestId"))];
+      const entries = await history();
+      const results = [], notChecked = [];
+      for (const request of requests) {
+        const entry = latest(entries, col, request);
+        const label = { requestId: request.id, name: request.name || "", method: request.method || "" };
+        if (!entry) { notChecked.push({ ...label, reason: "no recorded response" }); continue; }
+        const check = checkResponse(request, entry.response);
+        if (["no_spec", "no_response", "unknown"].includes(check.result)) notChecked.push({ ...label, reason: check.detail });
+        else results.push({ ...label, entryId: entry.id, ...check });
+      }
+      return {
+        matched: results.filter((item) => item.result === "match").length,
+        mismatched: results.filter((item) => item.result === "mismatch").length,
+        results: results.sort((a, b) => a.result.localeCompare(b.result) * -1),
+        notChecked,
+      };
+    },
+
+    async create_mock_from_history(args) {
+      assertSaved();
+      const state = await workspace();
+      const col = collectionById(state, text(args.collectionId, "collectionId"));
+      const entry = (await history()).find((item) => item.id === text(args.entryId, "entryId"));
+      if (!entry) throw Error(`Network entry not found: ${args.entryId}`);
+      if (entry.collectionId && entry.collectionId !== col.id) throw Error("This entry belongs to another collection.");
+      const { rule, overwriting } = prepareCapturedRule(col, captureCandidate(entry));
+      const key = `${col.id} ${rule.method} ${rule.path}`;
+      if (overwriting && !created.has("mock", key))
+        await approve({ kind: "mock", title: tr`${rule.method} ${rule.path} Mock 규칙을 바꿀까요?`, lines: [tr`컬렉션: ${col.title}`] });
+      applyCapturedRule(col, rule);
+      created.add("mock", key);
+      await saveMock(state, col);
+      const index = col.mock.rules.findIndex((item) => item.method === rule.method && item.path === rule.path && item.body === rule.body);
+      return { index, method: rule.method, path: rule.path, status: rule.status, replaced: overwriting,
+        note: "The rule answers while the Mock server runs. Start it with start_mock_server." };
+    },
+
+    async get_git_status(args) {
+      const state = await workspace();
+      const col = collectionById(state, text(args.collectionId, "collectionId"));
+      const info = await git.status(col.id);
+      if (!info) return { connected: false, note: "No repository is connected. The user connects one in the app: Git, then open or create a repository." };
+      return {
+        connected: true, root: info.root, branch: info.branch, changedFiles: info.status, commits: info.commits,
+        ...(args.includeDiff === true ? { diff: (await git.diff(col.id)).slice(0, MAX_BODY) } : {}),
+      };
+    },
+
+    async commit_collection(args) {
+      assertSaved();
+      const message = text(args.message, "message");
+      const state = await workspace();
+      const col = collectionById(state, text(args.collectionId, "collectionId"));
+      const info = await git.status(col.id);
+      if (!info) throw Error("No repository is connected to this collection. Ask the user to connect one on the Git screen.");
+      const putBack = await git.save(col);
+      const diff = await git.diff(col.id);
+      if (!diff.trim()) return { committed: false, note: "The repository already has this version." };
+      try {
+        await approve({
+          kind: "commit",
+          title: tr`${col.title} 컬렉션을 커밋할까요?`,
+          lines: [tr`저장소: ${info.root}`, tr`브랜치: ${info.branch}`, tr`메시지: ${message}`],
+          detail: diff.length > COMMIT_DETAIL ? diff.slice(0, COMMIT_DETAIL) + "\n…" : diff,
+        });
+      } catch (error) {
+        await putBack?.();
+        throw error;
+      }
+      const after = await git.commit(col.id, message);
+      return { committed: true, branch: after.branch, commit: after.commits?.[0] || null };
+    },
+  };
+  return { has: (name) => Object.hasOwn(tools, name), call: (name, args) => tools[name](args) };
+}
+
+module.exports = { historyToolDefinitions, createHistoryTools, maxBodyChars };

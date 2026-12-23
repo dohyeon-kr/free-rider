@@ -43,7 +43,7 @@ Ride는 편집 중인 draft가 아니라 마지막으로 저장한 요청을 실
 
 ## MCP에서 코스 설정하고 Ride하기
 
-Free Rider MCP를 켜면 AI 에이전트도 코스를 조회·설정하고 실행할 수 있습니다.
+[MCP](/guide/mcp)로 연결한 AI 도구도 코스를 만들고 실행할 수 있습니다. 하고 싶은 흐름을 말하면 순서와 변수 연결까지 만드는 `build_ride` 프롬프트도 있습니다.
 
 - `list_courses`: 컬렉션의 코스 목록 조회
 - `get_course`: 코스의 순서와 엔드포인트 확인
@@ -70,7 +70,7 @@ Authorization: Bearer {{accessToken}}
 
 Ride 화면에서 **Mock Proxy를 통해 Ride 실행**을 켜면 같은 컬렉션에서 실행 중인 Mock Proxy로 요청을 보냅니다. <code v-pre>{{baseUrl}}</code>로 시작하는 요청과 Upstream에 일치하는 절대 URL을 지원하며, 다른 주소는 오류가 납니다. 저장한 요청의 URL은 바뀌지 않습니다.
 
-Mock 시나리오가 있는 코스는 이 옵션을 꺼도 항상 Proxy를 거칩니다. 이 옵션은 앱에서 시작한 Ride에 적용됩니다. MCP `ride_course`는 코스에 Mock 시나리오가 있을 때만 Proxy를 거칩니다.
+Mock 시나리오가 있는 코스는 이 옵션을 꺼도 항상 Proxy를 거칩니다. MCP에서는 `set_course`의 `useMockProxy`로 켜고 끕니다.
 
 ## 코스의 Mock 시나리오
 

@@ -49,6 +49,8 @@ async function run({ js, poll, screenshot }) {
     await press(name);
     await cancel();
   }
+  await press("#mcpButton");
+  await each("#mcpDialog [data-client]", "#mcpButton");
   await js(`[...document.querySelectorAll('#tree .tree-label')].find(e=>e.textContent.includes('Current user')).click()`);
   await each(".request-pane [data-tab]");
   await js(`document.querySelector('#sendRequest').click()`);

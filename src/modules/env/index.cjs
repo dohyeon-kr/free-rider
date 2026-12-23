@@ -33,18 +33,26 @@ function mergeVariableScopes(baseVars = {}, environmentValues = {}, scopedVars =
 }
 class EnvironmentStore {
   #tokens = new Map();
+  #origins = new Map();
   resolve(environment) {
     // A captured token of the same name must not bring a switched-off variable back.
     const tokens = Object.entries(this.#tokens.get(environment.id) || {})
       .filter(([key]) => !isOff(environment, key));
     return { ...environment.values, ...Object.fromEntries(tokens) };
   }
-  capture(id, values) {
+  // `origin` is the server the values came from.
+  capture(id, values, origin = "") {
     this.#tokens.set(id, { ...this.#tokens.get(id), ...values });
+    this.#origins.set(id, { ...this.#origins.get(id), ...Object.fromEntries(Object.keys(values).map((name) => [name, origin])) });
+  }
+  captured() {
+    return [...this.#tokens].flatMap(([scope, values]) => Object.entries(values)
+      .map(([name, value]) => ({ scope, name, value, origin: this.#origins.get(scope)?.[name] || "" })));
   }
   remove(id,keys) {const values=this.#tokens.get(id);if(values)for(const key of keys)delete values[key];}
   clear() {
     this.#tokens.clear();
+    this.#origins.clear();
   }
 }
 module.exports = { parseEnv, shareableEnvironments, mergeVariableScopes, EnvironmentStore };

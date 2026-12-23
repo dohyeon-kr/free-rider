@@ -1,4 +1,9 @@
 const { randomUUID } = require("node:crypto");
+const { tr } = require("../../i18n.mjs");
+const { operations, parseSpec } = require("../../core.cjs");
+const { DEFAULT_BASE_URL } = require("../../ui/model.js");
+const { serverUrl } = require("../sync/server.cjs");
+const { REDACTED, redactBody, redactUrl, sensitiveField } = require("./redact.cjs");
 
 const DEFAULT_REVIEW_TTL_MS = 10 * 60 * 1000;
 
@@ -14,7 +19,7 @@ function openApiToolDefinitions() {
     {
       name: "get_openapi_spec",
       description:
-        "Read the OpenAPI specification linked to a collection and list its generated operations without modifying the workspace.",
+        "Load the OpenAPI spec linked to a collection and list its operations. Nothing is saved.",
       inputSchema: {
         type: "object",
         properties: { collectionId: { type: "string" } },
@@ -25,7 +30,7 @@ function openApiToolDefinitions() {
     {
       name: "set_openapi_source",
       description:
-        "Validate and link an HTTP/HTTPS OpenAPI specification URL to a collection without applying endpoint changes. Free Rider must have no unsaved UI changes.",
+        "Link an OpenAPI spec URL to a collection. Requests do not change until apply_openapi_review. Replacing another link asks the user in the app. Without a URL, pass the text to review_openapi instead.",
       inputSchema: {
         type: "object",
         properties: {
@@ -39,7 +44,7 @@ function openApiToolDefinitions() {
     {
       name: "unlink_openapi",
       description:
-        "Disconnect the linked OpenAPI specification from a collection without deleting saved requests. Free Rider must have no unsaved UI changes.",
+        "Unlink the OpenAPI spec of a collection. Its requests stay. Asks the user in the app.",
       inputSchema: {
         type: "object",
         properties: { collectionId: { type: "string" } },
@@ -50,10 +55,13 @@ function openApiToolDefinitions() {
     {
       name: "review_openapi",
       description:
-        "Review changes between a collection's saved requests and its linked OpenAPI specification without modifying the workspace. Returns a short-lived reviewId for apply_openapi_review.",
+        "Compare a collection's requests with an OpenAPI spec: the linked one, or the JSON or YAML text in document. Nothing is saved. Returns a reviewId for apply_openapi_review, valid for 10 minutes. Passing a document that describes a server's routes is the quickest way to fill a new collection.",
       inputSchema: {
         type: "object",
-        properties: { collectionId: { type: "string" } },
+        properties: {
+          collectionId: { type: "string" },
+          document: { type: "string", description: "A whole OpenAPI 3 or Swagger 2 document as JSON or YAML text. The link of the collection is not used or changed." },
+        },
         required: ["collectionId"],
         additionalProperties: false,
       },
@@ -61,7 +69,7 @@ function openApiToolDefinitions() {
     {
       name: "apply_openapi_review",
       description:
-        "Apply explicitly selected changes from a prior review_openapi result. Conflicting fields require an explicit local/incoming resolution. Free Rider must have no unsaved UI changes.",
+        "Apply changes from review_openapi. selectedIds [\"*\"] takes all of them. Each conflicting field of a selected change needs a resolution: local keeps the saved value, incoming takes the spec's. Adding requests is not asked; changing or removing the user's requests asks the user in the app. The user can undo a sync on the OpenAPI screen.",
       inputSchema: {
         type: "object",
         properties: {
@@ -71,6 +79,7 @@ function openApiToolDefinitions() {
             items: { type: "string" },
             minItems: 1,
             uniqueItems: true,
+            description: 'Change ids from the review, or ["*"] for all.',
           },
           resolutions: {
             type: "array",
@@ -104,7 +113,7 @@ function requestSummary(request = {}) {
     id: request.id || "",
     name: request.name || "",
     method: request.method || "",
-    url: request.url || "",
+    url: redactUrl(request.url),
     group: request.group || "",
   };
 }
@@ -113,7 +122,7 @@ function openApiConnection(collection = {}) {
   if (collection.sourceFile)
     return { linked: true, sourceType: "file", source: collection.sourceFile };
   if (String(collection.source || "").trim())
-    return { linked: true, sourceType: "url", source: String(collection.source).trim() };
+    return { linked: true, sourceType: "url", source: redactUrl(String(collection.source).trim()) };
   return { linked: false, sourceType: "none", source: "" };
 }
 
@@ -138,6 +147,13 @@ function reviewSummary(review) {
   return summary;
 }
 
+// The path names the field: ["headers", "Authorization"] or ["body"].
+function shownValue(value, path) {
+  const [kind] = path, name = path.at(-1);
+  if (["headers", "query"].includes(kind) && Array.isArray(value))
+    return value.map((row) => ({ ...row, value: sensitiveField(name, row.value, kind) && !/^\s*$|\{\{/.test(row.value) ? REDACTED : row.value }));
+  return redactBody(value);
+}
 function serializeChanges(review) {
   return (review.changes || []).map((change) => ({
     id: change.id,
@@ -146,9 +162,9 @@ function serializeChanges(review) {
     fields: (change.fields || []).map((field) => ({
       key: field.key,
       path: field.path,
-      before: field.before,
-      local: field.local,
-      incoming: field.incoming,
+      before: shownValue(field.before, field.path),
+      local: shownValue(field.local, field.path),
+      incoming: shownValue(field.incoming, field.path),
       conflict: field.conflict,
     })),
   }));
@@ -164,6 +180,8 @@ function createOpenApiReviewTools(options = {}) {
     now = () => Date.now(),
     createReviewId = () => randomUUID(),
     reviewTtlMs = DEFAULT_REVIEW_TTL_MS,
+    approve = async () => { throw Error("This needs the user's approval in the Free Rider app, which is not available."); },
+    created = { add() {}, has: () => false },
   } = options;
   const reviews = new Map();
   const names = new Set(openApiToolDefinitions().map((tool) => tool.name));
@@ -177,7 +195,7 @@ function createOpenApiReviewTools(options = {}) {
   function ensureSavedWorkspace() {
     if (hasUnsavedChanges())
       throw Error(
-        "Save the Free Rider workspace before changing OpenAPI settings or applying OpenAPI changes through MCP.",
+        "Save the Free Rider workspace before changing OpenAPI settings or applying OpenAPI changes through MCP. Ask the user to press Save all.",
       );
   }
 
@@ -207,6 +225,14 @@ function createOpenApiReviewTools(options = {}) {
       collection: candidate,
     });
 
+    const linked = openApiConnection(collection);
+    if (linked.linked && String(collection.source || "").trim() !== source)
+      await approve({
+        kind: "openapi",
+        title: tr`${collection.title} 컬렉션의 OpenAPI 연결을 바꿀까요?`,
+        lines: [tr`지금: ${linked.source}`, tr`바꾼 뒤: ${redactUrl(source)}`],
+      });
+
     const nextState = structuredClone(state);
     nextState.collections = nextState.collections.map((item) => {
       if (item.id !== collectionId) return item;
@@ -229,6 +255,11 @@ function createOpenApiReviewTools(options = {}) {
     const collection = collectionById(state, collectionId);
     if (!openApiConnection(collection).linked)
       return generatedSpecSummary(collection);
+    await approve({
+      kind: "openapi",
+      title: tr`${collection.title} 컬렉션의 OpenAPI 연결을 끊을까요?`,
+      lines: [tr`지금: ${openApiConnection(collection).source}`, tr("저장한 요청은 그대로 남아요.")],
+    });
 
     const nextState = structuredClone(state);
     nextState.collections = nextState.collections.map((item) => {
@@ -250,6 +281,14 @@ function createOpenApiReviewTools(options = {}) {
       if (time - review.createdAt > reviewTtlMs) reviews.delete(id);
   }
 
+  function specFromText(document) {
+    if (typeof document !== "string" || !document.trim())
+      throw Error("document must be the OpenAPI document as JSON or YAML text.");
+    if (document.length > 10 * 1024 * 1024) throw Error("document must be 10MB or smaller.");
+    const spec = parseSpec(document);
+    return { generated: operations(spec), title: spec.info?.title || "", baseUrl: serverUrl(spec.servers?.[0]) };
+  }
+
   async function reviewOpenApi(args) {
     ensureSavedWorkspace();
     cleanExpiredReviews();
@@ -257,9 +296,11 @@ function createOpenApiReviewTools(options = {}) {
     const state = await requireBridge("loadWorkspace", loadWorkspace)();
     ensureSavedWorkspace();
     const collection = collectionById(state, collectionId);
-    const generated = await requireBridge("loadGeneratedSpec", loadGeneratedSpec)({
-      collection: structuredClone(collection),
-    });
+    const generated = args.document === undefined
+      ? await requireBridge("loadGeneratedSpec", loadGeneratedSpec)({
+          collection: structuredClone(collection),
+        })
+      : specFromText(args.document);
     const { preview } = await import("../sync/review.mjs");
     const review = preview(collection.requests || [], generated.generated || []);
     const reviewId = createReviewId();
@@ -273,7 +314,7 @@ function createOpenApiReviewTools(options = {}) {
       reviewId,
       expiresInMs: reviewTtlMs,
       collectionId,
-      source: collection.sourceFile || collection.source || "",
+      source: args.document === undefined ? openApiConnection(collection).source : "document",
       title: generated.title || collection.title || "",
       baseUrl: generated.baseUrl || "",
       summary: reviewSummary(review),
@@ -286,8 +327,9 @@ function createOpenApiReviewTools(options = {}) {
       throw Error("selectedIds must contain at least one request id.");
     if (args.selectedIds.some((id) => typeof id !== "string" || !id.trim()))
       throw Error("selectedIds must contain non-empty request ids.");
-    const ids = [...new Set(args.selectedIds.map((id) => id.trim()))];
     const known = new Set((review.changes || []).map((change) => change.id));
+    const ids = [...new Set(args.selectedIds.flatMap((id) => id.trim() === "*" ? [...known] : [id.trim()]))];
+    if (!ids.length) throw Error("This review has no changes to apply.");
     const unknown = ids.filter((id) => !known.has(id));
     if (unknown.length) throw Error(`Unknown review change id: ${unknown.join(", ")}`);
     return ids;
@@ -337,6 +379,19 @@ function createOpenApiReviewTools(options = {}) {
       if (selected.has(change.id) && Object.hasOwn(counts, change.type))
         counts[change.type] += 1;
 
+    const touched = (type) => (stored.review.changes || []).filter((change) => selected.has(change.id) &&
+      change.type === type && (type === "removed" || !created.has("request", change.id)));
+    const list = (changes) => changes.map(({ local }) => `${local.method || ""} ${local.name || redactUrl(local.url)}`).join("\n");
+    if (touched("removed").length || touched("updated").length)
+      await approve({
+        kind: touched("removed").length ? "delete" : "openapi",
+        title: tr`${collection.title} 컬렉션에 명세 변경을 반영할까요?`,
+        lines: [tr`추가 ${counts.added}개, 수정 ${counts.updated}개, 삭제 ${counts.removed}개`,
+          tr("OpenAPI 화면에서 되돌릴 수 있어요.")],
+        detail: [touched("removed").length ? `- ${tr("삭제")}\n${list(touched("removed"))}` : "",
+          touched("updated").length ? `~ ${tr("수정")}\n${list(touched("updated"))}` : ""].filter(Boolean).join("\n\n"),
+      });
+
     const next = structuredClone(collection);
     next.syncUndo = {
       requests: structuredClone(collection.requests || []),
@@ -344,8 +399,18 @@ function createOpenApiReviewTools(options = {}) {
       title: collection.title,
       lastSync: collection.lastSync || "",
     };
+    if (Array.isArray(collection.rides)) {
+      next.syncUndo.rides = structuredClone(collection.rides);
+      next.syncUndo.activeRideId = collection.activeRideId;
+    }
+    if (Array.isArray(collection.runPlan)) next.syncUndo.stopOnFailure = !!collection.stopOnFailure;
     next.requests = requests;
-    if (!(collection.requests || []).length && stored.generated.title)
+    // A step whose request is gone would only fail.
+    for (const ride of next.rides || [])
+      ride.steps = (ride.steps || []).filter((step) =>
+        requests.some((request) => request.id === (step.requestId ?? step)));
+    // A collection an agent just named keeps that name.
+    if (!(collection.requests || []).length && stored.generated.title && !created.has("collection", collection.id))
       next.title = stored.generated.title;
     if (next.runPlan)
       next.runPlan = next.runPlan.filter((item) =>
@@ -358,6 +423,8 @@ function createOpenApiReviewTools(options = {}) {
       item.id === collection.id ? next : item,
     );
     await requireBridge("saveWorkspace", saveWorkspace)(nextState);
+    for (const change of stored.review.changes || [])
+      if (selected.has(change.id) && change.type === "added") created.add("request", change.id);
     reviews.delete(reviewId);
     await reloadWorkspace();
 
@@ -366,13 +433,16 @@ function createOpenApiReviewTools(options = {}) {
     const environment =
       (next.environments || []).find((item) => item.id === selectedEnvironmentId) ||
       next.environments?.[0];
-    const needsBaseUrl =
-      !!stored.generated.baseUrl && !String(environment?.values?.baseUrl || "").trim();
+    // A new collection starts with a placeholder address nobody typed.
+    const baseUrl = String(environment?.values?.baseUrl || "").trim();
+    const needsBaseUrl = !!stored.generated.baseUrl && stored.generated.baseUrl !== baseUrl &&
+      (!baseUrl || baseUrl === DEFAULT_BASE_URL);
 
     return {
       collectionId: next.id,
       applied: counts,
       selectedIds,
+      requests: next.requests.filter((request) => selected.has(request.id)).slice(0, 200).map(requestSummary),
       lastSync: next.lastSync,
       ...(needsBaseUrl ? { suggestedBaseUrl: stored.generated.baseUrl } : {}),
     };

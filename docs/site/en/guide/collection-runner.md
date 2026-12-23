@@ -43,7 +43,7 @@ Ride executes the last saved request, not the draft currently in the editor. Sav
 
 ## Configure and Ride Courses through MCP
 
-When Free Rider MCP is enabled, an AI agent can inspect, configure, and execute Courses.
+AI tools connected through [MCP](/en/guide/mcp) can build and run Courses too. The `build_ride` prompt turns a flow you describe into an order with its variables connected.
 
 - `list_courses`: list Courses in a collection
 - `get_course`: inspect ordered endpoint steps
@@ -70,7 +70,7 @@ Authorization: Bearer {{accessToken}}
 
 Turn on **Run Ride through the Mock Proxy** on the Ride screen to send requests to the Mock Proxy running for the same collection. Requests that start with <code v-pre>{{baseUrl}}</code> and absolute URLs that match the Upstream work. Other addresses produce an error. Saved request URLs do not change.
 
-A course with a Mock scenario always goes through the proxy, even with this option off. The option applies to Rides started in the app. MCP `ride_course` goes through the proxy only when the course has a Mock scenario.
+A course with a Mock scenario always goes through the proxy, even with this option off. In MCP, turn it on with `useMockProxy` in `set_course`.
 
 ## Course-bound Mock scenarios
 

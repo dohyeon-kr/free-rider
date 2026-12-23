@@ -1,257 +1,230 @@
 # MCP 서버
 
-Free Rider는 앱이 실행 중일 때 로컬 MCP 서버를 열 수 있습니다. 별도 MCP 프로세스가 워크스페이스 파일을 직접 읽거나 복호화하지 않고, Free Rider 앱의 기존 요청 실행 경로를 그대로 사용합니다.
+Free Rider를 켜 두면 Claude Code, Codex, Cursor 같은 AI 도구가 앱의 컬렉션을 읽고, 요청을 만들어 보내고, Ride와 Mock Server를 실행할 수 있습니다. 앱 안에서 AI를 실행하지는 않습니다. 쓰던 도구를 그대로 연결합니다.
 
-## 켜기와 끄기
+MCP는 이 컴퓨터에서만 열리고 웹페이지의 접속은 막습니다. Auth, 환경 값, 쿠키 같은 비밀값은 가려서 보냅니다. 지우거나 커밋하는 일은 앱에서 먼저 물어봅니다.
 
-앱 하단의 `MCP 꺼짐` 버튼을 누르면 서버가 켜집니다.
+## 켜기와 끄기 {#on-off}
 
-- 기본 상태: 꺼짐
+MCP는 **처음부터 켜져 있습니다**. 처음 켜졌을 때 화면 오른쪽 아래에 한 번 알려 줍니다.
+
+- 끄기와 켜기: 화면 오른쪽 아래 **MCP 켜짐**을 누르고 **MCP 켜기**를 바꿉니다. **설정**의 **MCP 열기**로도 갈 수 있습니다.
+- 한 번 끄면 다시 켤 때까지 꺼져 있습니다. 앱을 다시 켜거나 업데이트해도 그대로입니다.
 - 주소: `http://127.0.0.1:48173/mcp`
-- 바인딩: localhost 전용
-- 다시 버튼을 누르면 즉시 종료
 
-서버가 켜지면 버튼에 `MCP :48173`이 표시됩니다.
+**MCP 안 켜짐**이라고 나오면 눌러서 까닭을 확인하세요. 대부분 다른 프로그램이 48173번 포트를 쓰고 있거나, Free Rider가 하나 더 열려 있는 경우입니다. 그 프로그램을 끄고 **다시 켜기**를 누릅니다. MCP가 켜지지 않아도 앱의 다른 기능은 그대로 쓸 수 있습니다.
 
-::: tip 저장 후 사용
-MCP는 저장된 워크스페이스를 기준으로 컬렉션, 요청, 환경, Interceptor 설정을 읽습니다. 편집 중인 변경 내용을 AI에서 바로 사용하거나 MCP로 Interceptor/OpenAPI 변경을 반영하려면 먼저 워크스페이스를 저장하세요.
+## AI 도구에 연결하기 {#connect}
+
+앱의 MCP 화면에서 쓰는 도구를 고르고 **복사**를 누릅니다. 직접 하려면 아래 내용을 넣습니다.
+
+**Claude Code**: 터미널에서 한 번 실행합니다.
+
+```sh
+claude mcp add --transport http --scope user free-rider http://127.0.0.1:48173/mcp
+```
+
+**Codex**: 터미널에서 한 번 실행합니다.
+
+```sh
+codex mcp add free-rider --url http://127.0.0.1:48173/mcp
+```
+
+**Cursor**: `~/.cursor/mcp.json`에 넣습니다.
+
+```json
+{ "mcpServers": { "free-rider": { "url": "http://127.0.0.1:48173/mcp" } } }
+```
+
+**VS Code**: `.vscode/mcp.json`에 넣습니다.
+
+```json
+{ "servers": { "free-rider": { "type": "http", "url": "http://127.0.0.1:48173/mcp" } } }
+```
+
+다른 도구는 Streamable HTTP 서버로 위 주소를 추가합니다. 연결을 AI에게 맡기려면 아래 프롬프트를 전달하세요.
+
+<McpHandoffPrompt locale="ko" />
+
+::: tip AI 도구가 도는 곳을 확인하세요
+Free Rider MCP는 `127.0.0.1`에만 열립니다. AI 도구가 VM, 컨테이너, 원격 서버에서 돌면 그곳의 `127.0.0.1`은 이 컴퓨터가 아니므로 연결되지 않습니다.
 :::
 
-## 제공 도구
+## 바로 시킬 수 있는 일 {#prompts}
 
-| Tool | 설명 |
+자주 맡기는 세 가지는 MCP 프롬프트로 들어 있습니다. Claude Code에서는 `/`를 누르고 이름을 고릅니다. 그냥 말로 부탁해도 됩니다.
+
+- **`diagnose_request` · 실패한 요청의 원인 찾기**: 요청, 응답, 스크립트 로그, OpenAPI 명세를 보고 까닭을 찾습니다. 고친 요청을 저장하지 않고 보내 본 뒤, 원하면 저장합니다. 요청 이름을 비우면 가장 최근에 실패한 요청을 봅니다.
+- **`build_ride` · 말로 Ride 만들기**: "가입하고 로그인해서 주문까지"처럼 말하면 순서를 정하고, 응답 값을 다음 요청의 변수로 잇고, 실행해서 확인합니다.
+- **`collection_from_code` · 서버 코드로 컬렉션 만들기**: 서버 코드가 있는 폴더에서 실행하면 경로, 본문, 인증, 응답을 읽어 컬렉션을 만듭니다.
+
+## 앱에서 먼저 묻는 일 {#approval}
+
+읽기와 새로 만들기는 묻지 않습니다. 다음은 앱에 창이 뜨고, 허용해야 진행합니다.
+
+- **할 때마다 묻는 일**: 지우기, Git 커밋, 스크립트 바꾸기, 비밀값을 이 컬렉션에서 처음 쓰는 주소로 보내기
+- **직접 만든 것을 바꾸는 일**: 요청, 코스, 환경 값, 컬렉션 설정, Mock 규칙, OpenAPI 연결. 창에서 **앱을 끌 때까지 묻지 않기**를 고르면 그 종류는 앱을 끌 때까지 묻지 않습니다.
+
+50초 안에 답하지 않으면 거절로 처리합니다. AI 도구에는 앱에서 허용이 필요하다고 알려 주므로 멈춰 있지 않습니다.
+
+MCP 화면의 **최근에 한 일**에서 AI 도구가 무엇을 했는지 볼 수 있고, 바꾼 것은 **되돌리기**로 되돌립니다. 이 목록은 앱을 끄면 지워집니다.
+
+저장하지 않은 편집이 앱에 있으면 AI 도구가 저장할 수 없습니다. 먼저 **모두 저장**을 누르세요. AI 도구가 바꾼 내용은 열려 있는 화면에 바로 나타납니다.
+
+## 비밀값 {#secrets}
+
+- Auth, 쿠키, 토큰, API 키, 비밀번호 칸은 `[REDACTED]`로 보냅니다.
+- 환경 값과 응답에서 꺼내 저장한 값은 본문이나 로그, 오류에 나와도 <code v-pre>{{이름}}</code>으로 바꿔 보냅니다. 환경 값을 읽는 도구는 없고, 이름만 볼 수 있습니다.
+- `[REDACTED]`가 든 채로 저장해도 원래 값은 그대로 남습니다.
+- 원래 값은 앱의 Track과 환경변수 화면에서 볼 수 있습니다.
+
+다음은 막지 못합니다.
+
+- 스크립트나 서버가 비밀값의 모양을 바꾸면(뒤집기, 해시 등) 같은 값인지 알 수 없습니다. 그래서 스크립트를 바꿀 때는 코드를 보여 주고 매번 묻습니다.
+- 6자보다 짧거나 숫자뿐인 값은 이름에 `token`, `password` 같은 말이 있을 때만 가립니다.
+- 서버 주소는 가리지 않습니다.
+- MCP에는 비밀번호가 없습니다. 이 컴퓨터에서 도는 다른 프로그램이나 같은 컴퓨터를 쓰는 다른 사용자도 연결할 수 있습니다. 여럿이 쓰는 컴퓨터에서는 쓰지 않을 때 꺼 두세요.
+
+## 도구 {#tools}
+
+기존 이름과 입력은 그대로이므로 예전에 연결한 도구도 계속 쓸 수 있습니다.
+
+### 컬렉션, 폴더, 환경
+
+| 도구 | 하는 일 |
 | --- | --- |
-| `list_collections` | 컬렉션과 환경 이름, Interceptor 활성화 여부 조회 |
-| `list_requests` | 컬렉션의 요청 목록 조회 |
-| `get_request` | 저장된 요청 상세 조회 |
-| `set_request` | 새 요청 생성(`requestId` 생략) 또는 기존 요청의 사용자 편집 필드를 부분 수정 후 저장 |
-| `get_collection_interceptors` | 컬렉션의 Before Request / After Response Interceptor 설정과 코드 조회 |
-| `set_collection_interceptors` | 컬렉션 Interceptor 활성화 여부와 코드를 부분 수정 후 저장 |
-| `get_openapi_spec` | 연결된 OpenAPI 소스와 생성될 operation 요약 조회 |
-| `set_openapi_source` | HTTP/HTTPS OpenAPI 명세 URL을 검증 후 연결/변경 - 요청 변경은 아직 반영하지 않음 |
-| `unlink_openapi` | 저장된 요청은 유지한 채 OpenAPI 명세 연결만 해제 |
-| `review_openapi` | 연결된 OpenAPI 명세와 저장된 요청의 변경·충돌을 검토하고 임시 `reviewId` 발급 |
-| `apply_openapi_review` | 검토 결과에서 선택한 엔드포인트만 반영하고 충돌 처리 방식을 명시적으로 적용 |
-| `send_request` | 저장된 요청 실행 |
-| `list_courses` | 컬렉션의 저장된 코스 목록 조회 |
-| `get_course` | 코스와 순서가 지정된 엔드포인트 step 조회 |
-| `set_course` | 요청 ID 순서로 코스 생성 또는 교체 |
-| `delete_course` | 저장된 코스 삭제 |
-| `ride_course` | 코스의 HTTP 요청을 순서대로 실행하여 Ride |
-| `list_network_history` | Track의 최근 기록을 필터링해서 요약 조회 |
-| `get_network_entry` | Track 기록 상세를 민감값 마스킹 후 조회 |
-| `get_mock_server` | Mock 서버 상태와 시나리오 목록 조회 |
-| `list_mock_rules` | 응답 본문과 조건 값을 뺀 Mock 규칙 요약 조회 |
-| `start_mock_server` / `stop_mock_server` | 저장된 설정으로 Mock 서버 시작 / 중지 |
-| `select_mock_scenario` | 실행 중인 Mock 서버의 시나리오 변경 |
-| `set_mock_scenario` / `delete_mock_scenario` | Mock 시나리오 생성·이름 변경 / 삭제 |
-| `set_mock_rule` / `delete_mock_rule` | Mock 규칙 추가·교체 / 삭제 |
+| `list_collections` | 컬렉션 목록과 환경 이름, OpenAPI 연결 여부 보기 |
+| `get_collection` | 컬렉션의 설명, 폴더, 공통 Headers·Vars·Auth 보기 |
+| `set_collection` | 컬렉션 만들기·바꾸기 |
+| `set_folder` | 폴더 만들기, 설정 바꾸기, 이름 바꾸기, 옮기기 |
+| `list_environments` | 환경과 변수 이름, 값이 있는지 보기. 값은 보내지 않음 |
+| `set_environment` | 환경 만들기, 고르기, 값 넣기, 변수 켜고 끄기 |
+| `export_collection` | 앱의 내보내기와 같은 파일 받기. 비밀값은 뺌 |
+| `delete_item` | 요청, 폴더, 환경, 변수, 컬렉션 지우기. 매번 물음 |
 
-`list_collections`는 환경 변수 값이나 Interceptor 코드를 반환하지 않습니다. `send_request`는 Free Rider 본체의 요청 실행 핸들러를 사용하므로 앱과 같은 쿠키 세션과 컬렉션 Interceptor를 적용합니다.
+### 요청과 응답
 
-## MCP에서 요청 수정하기
+| 도구 | 하는 일 |
+| --- | --- |
+| `list_requests` | 요청 목록 보기와 찾기 |
+| `get_request` | 요청 보기. 쓰는 변수와 빠진 변수, 명세의 파라미터와 응답도 함께 |
+| `set_request` | 요청 만들기(`requestId` 생략)·바꾸기·폴더 옮기기 |
+| `import_curl` | cURL 명령으로 요청 만들기 |
+| `send_request` | 요청 보내기. `overrides`로 저장하지 않고 고쳐서 보내기. SSE와 WebSocket은 정한 시간만큼 듣기 |
+| `get_last_response` | 다시 보내지 않고 마지막 응답, 스크립트 로그, 명세와 맞는지 보기 |
+| `check_responses` | 기록된 응답이 OpenAPI 명세와 맞는지 비교 |
+| `list_network_history` | Track의 최근 요청 보기. `failed`로 실패만 |
+| `get_network_entry` | Track 기록 하나를 자세히 보기 |
+| `get_collection_interceptors` / `set_collection_interceptors` | 컬렉션 스크립트 보기 / 바꾸기. 바꿀 때 매번 물음 |
 
-먼저 `get_request`로 현재 저장된 요청을 읽고, `set_request`에는 바꿀 필드만 전달합니다. 생략한 필드는 그대로 유지됩니다.
+### Ride
+
+| 도구 | 하는 일 |
+| --- | --- |
+| `list_courses` / `get_course` | 코스 목록 / 순서와 꺼내는 값 보기 |
+| `set_course` | 요청 순서로 코스 만들기·바꾸기 |
+| `delete_course` | 코스 지우기. 매번 물음 |
+| `ride_course` | 코스 실행. 단계마다 상태, 저장한 변수 이름, 로그, 명세 비교, 본문 앞부분을 돌려줌 |
+
+### OpenAPI
+
+| 도구 | 하는 일 |
+| --- | --- |
+| `get_openapi_spec` | 연결된 명세와 요청 목록 보기 |
+| `set_openapi_source` / `unlink_openapi` | 명세 URL 연결 / 연결 끊기. 저장한 요청은 그대로 |
+| `review_openapi` | 연결된 명세나 `document`로 넘긴 명세와 저장된 요청 비교. 바꾸지 않음 |
+| `apply_openapi_review` | 고른 변경만 반영. `["*"]`는 전부 |
+
+### Mock Server
+
+| 도구 | 하는 일 |
+| --- | --- |
+| `get_mock_server` / `list_mock_rules` | 상태와 시나리오 / 규칙 목록 보기 |
+| `start_mock_server` / `stop_mock_server` | 저장된 설정으로 켜기 / 끄기 |
+| `select_mock_scenario` | 켜진 서버의 시나리오 고르기 |
+| `set_mock_scenario` / `delete_mock_scenario` | 시나리오 만들기·이름 바꾸기 / 지우기 |
+| `set_mock_rule` / `delete_mock_rule` | 규칙 만들기·바꾸기 / 지우기 |
+| `create_mock_from_history` | 실제 응답으로 Mock 규칙 만들기 |
+
+### Git
+
+| 도구 | 하는 일 |
+| --- | --- |
+| `get_git_status` | 브랜치, 바뀐 파일, 최근 커밋, diff 보기 |
+| `commit_collection` | 컬렉션 파일만 커밋. 매번 물음. push는 하지 않음 |
+
+파일을 골라야 하는 일(로컬 명세 파일, `.env` 연결, 첨부 파일)과 쿠키 지우기는 앱에서 합니다.
+
+`free-rider://guide` 자원에는 변수, 값 꺼내기, 스크립트, Mock 규칙 쓰는 법이 들어 있습니다. AI 도구가 필요할 때 읽습니다.
+
+## 요청 만들기와 고치기 {#requests}
+
+`set_request`에는 바꿀 항목만 넘깁니다. 빼 둔 항목은 그대로 남습니다. `requestId`를 빼면 새 요청을 만듭니다.
+
+```json
+{
+  "collectionId": "collection-1",
+  "name": "로그인",
+  "group": "회원",
+  "method": "POST",
+  "url": "{{baseUrl}}/login",
+  "body": "{\"email\":\"{{EMAIL}}\",\"password\":\"{{PASSWORD}}\"}",
+  "extract": { "accessToken": "$.data.accessToken" }
+}
+```
+
+- Params, Headers, Vars, `form`, `extract`는 넘기면 그 항목 전체를 바꿉니다. `authConfig`, `sse`, `websocket`은 넘긴 값만 합칩니다.
+- `form`의 값은 인코딩하지 말고 그대로 넣습니다. 보낼 때 앱이 인코딩합니다.
+- `extract`로 꺼낸 값은 다음 요청에서 <code v-pre>{{accessToken}}</code>처럼 씁니다. 2xx 응답에서만 꺼냅니다.
+- 없는 `requestId`를 넘기면 새로 만들지 않고 `Request not found` 오류를 돌려줍니다.
+
+저장하지 않고 시험하려면 `send_request`의 `overrides`를 씁니다.
 
 ```json
 {
   "collectionId": "collection-1",
   "requestId": "request-1",
-  "method": "PATCH",
-  "url": "{{baseUrl}}/users/{{userId}}",
-  "headers": [
-    { "key": "Content-Type", "value": "application/json", "enabled": true }
-  ],
-  "body": "{\"name\":\"{{name}}\"}",
-  "authConfig": { "type": "bearer", "token": "{{accessToken}}" }
+  "overrides": { "body": "{\"quantity\":2}" }
 }
 ```
 
-수정 가능한 범위는 이름/그룹, 요청 타입, HTTP 메서드와 URL, Params, Headers, Vars, Body/Body Type, Form 필드(`form`), Auth, 응답 추출 설정, 설명, SSE/WebSocket 설정입니다. `authConfig`, `sse`, `websocket`은 전달한 하위 필드만 기존 설정에 병합됩니다. Params/Headers/Vars/`form`/`extract`는 전달하면 해당 필드 전체를 교체합니다.
+## Ride 만들기 {#build-ride}
 
-## MCP에서 요청 만들기
-
-`set_request`에서 `requestId`를 빼면 새 요청을 만듭니다. 생략한 필드는 앱의 “새 요청”과 같은 기본값(<code v-pre>GET {{baseUrl}}/</code>, JSON Body, 상위 Auth 상속)으로 채워지고, 응답에 새 요청의 `id`가 들어 있습니다. 이 `id`로 `get_request`, `send_request`, `set_course`를 이어서 호출할 수 있습니다. 존재하지 않는 `requestId`를 넘기면 오타로 다른 요청이 생기지 않도록 `Request not found` 오류를 돌려줍니다.
+`set_course`에 요청 ID를 순서대로 넘기고, 돌려받은 `courseId`로 `ride_course`를 부릅니다. 같은 요청을 여러 번 넣어도 됩니다.
 
 ```json
 {
   "collectionId": "collection-1",
-  "name": "토큰 발급",
-  "group": "auth",
-  "method": "POST",
-  "url": "{{baseUrl}}/oauth/token",
-  "bodyType": "form-urlencoded",
-  "form": [
-    { "key": "grant_type", "value": "client_credentials", "enabled": true },
-    { "key": "assertion", "value": "{{assertion}}", "enabled": true }
-  ]
-}
-```
-
-`bodyType`이 `form-urlencoded`이면 `form`의 key-value를 보낼 때 URL 인코딩합니다. 값은 인코딩하지 말고 원래 값 그대로 저장하세요(`+`, `/`, `=`가 든 Base64 값도 그대로). `Content-Type` 헤더를 직접 넣지 않았다면 `application/x-www-form-urlencoded`가 자동으로 붙습니다. `form`은 `[{ "key", "value", "enabled" }]` 배열이나 `{ "key": "value" }` 객체로 넘길 수 있습니다.
-
-요청 `id`, OpenAPI 동기화용 `openapi`/`baseline`, 생성 출처 같은 내부 메타데이터는 `set_request`로 바꿀 수 없습니다. OpenAPI 구조 변경은 기존 `review_openapi` → `apply_openapi_review` 흐름을 사용하세요.
-
-앱에 미저장 편집이 있으면 요청 수정도 거절됩니다. 저장된 워크스페이스를 MCP와 렌더러가 동시에 덮어쓰지 않도록 먼저 앱에서 저장해야 합니다. 성공하면 MCP가 워크스페이스를 저장하고 앱을 최신 저장 상태로 다시 읽습니다.
-
-## Interceptor 조회와 설정
-
-`get_collection_interceptors`는 해당 컬렉션의 현재 저장 설정을 반환합니다.
-
-```json
-{
-  "enabled": true,
-  "before": "req.headers.set(\"Authorization\", \"Bearer \" + ctx.vars.get(\"accessToken\"));",
-  "after": "if (res.status === 200) ctx.vars.set(\"lastStatus\", res.status);"
-}
-```
-
-`set_collection_interceptors`는 전달한 필드만 수정합니다. 예를 들어 기존 After Response 코드는 유지하면서 Before Request만 바꾸고 활성화할 수 있습니다.
-
-```json
-{
-  "collectionId": "collection-id",
-  "enabled": true,
-  "before": "req.headers.set(\"X-Client\", \"free-rider\");"
-}
-```
-
-- `enabled`: Interceptor 전체 활성화 여부
-- `before`: Before Request Interceptor 코드
-- `after`: After Response Interceptor 코드
-- 생략한 필드는 기존 값을 유지
-
-쓰기 전에 앱에 미저장 변경이 있으면 `set_collection_interceptors`는 저장 충돌을 막기 위해 실패합니다. 먼저 Free Rider 워크스페이스를 저장한 뒤 다시 호출하세요. MCP에서 저장이 성공하면 앱 화면은 저장된 상태를 다시 읽도록 새로고침됩니다.
-
-Interceptor 코드에서 사용할 수 있는 `req`, `res`, `ctx` API는 [Script API Reference](/reference/script-api)를 참고하세요.
-
-::: warning Interceptor 코드와 비밀값
-`get_collection_interceptors`는 저장된 Interceptor 코드 원문을 반환합니다. 토큰이나 비밀번호를 코드에 직접 넣지 말고 Environment/Vars를 사용하세요.
-:::
-
-## MCP에서 코스 설정하고 Ride하기
-
-**코스**(Course)는 저장된 HTTP 요청의 순서이고, **Ride**는 그 코스를 실제로 실행하는 동작입니다.
-
-기존 코스는 `list_courses`, `get_course`로 확인합니다. `set_course`에 순서가 있는 `requestIds` 배열을 넘기면 코스를 새로 만들거나 기존 코스를 교체할 수 있습니다. 배열 순서는 그대로 보존되고 같은 요청 ID를 여러 번 넣어도 됩니다.
-
-```json
-{
-  "collectionId": "collection-1",
-  "name": "로그인 후 검증",
-  "requestIds": ["login", "me", "me"],
+  "name": "가입하고 주문",
+  "requestIds": ["signup", "login", "order"],
   "stopOnFailure": true
 }
 ```
 
-반환된 `courseId`를 `ride_course`에 넘기면 코스를 실행합니다. 저장된 `environmentId`를 선택적으로 지정할 수 있고, 생략하면 컬렉션의 선택/기본 Environment를 사용합니다.
+`mockScenarioId`를 넘기면 실행하는 동안만 그 Mock 시나리오를 쓰고, `useMockProxy`를 켜면 실행 중인 Mock Server를 거칩니다. 자세한 내용은 [Ride](/guide/collection-runner)와 [Mock Server](/guide/mock-server)를 참고하세요.
 
-앱에 미저장 편집 내용이 있으면 MCP의 코스 쓰기는 거절됩니다. 렌더러의 오래된 상태가 MCP 변경을 덮어쓰지 않도록 먼저 워크스페이스를 저장하세요.
+## OpenAPI로 채우기 {#from-openapi}
 
-## OpenAPI 명세 연결 관리
-
-`get_openapi_spec`으로 컬렉션에 현재 연결된 명세를 조회할 수 있습니다. 소스 종류와 위치, 파싱된 title/base URL, 생성될 operation 요약을 반환하며 저장된 요청은 변경하지 않습니다.
-
-```json
-{
-  "collectionId": "collection-id"
-}
-```
-
-HTTP/HTTPS 명세 URL을 새로 연결하거나 바꾸려면 `set_openapi_source`를 사용합니다.
-
-```json
-{
-  "collectionId": "collection-id",
-  "source": "https://api.example.com/openapi.json"
-}
-```
-
-저장 전에 실제 URL을 가져와 파싱까지 검증합니다. 이 호출은 **명세 연결만 변경**하며 엔드포인트 변경을 즉시 반영하지 않습니다. 이후 `review_openapi`로 차이를 확인하세요. `unlink_openapi`는 저장된 요청을 그대로 둔 채 명세 연결만 제거합니다.
-
-앱에 미저장 변경이 있으면 명세 연결 쓰기는 거절됩니다. OpenAPI UI의 Basic Auth 값은 원래대로 세션에만 존재하며 MCP에 노출하지 않습니다. MCP는 [Swagger 환경 변수](./openapi-sync.md#viewup-swagger)를 설정하면 Viewup 명세를 조회할 수 있습니다. 이미 연결된 로컬 명세 파일은 조회할 수 있지만 새 로컬 파일 연결은 파일 선택 권한이 필요한 UI 작업으로 유지합니다.
-
-## OpenAPI 변경 검토
-
-MCP에서 OpenAPI 동기화는 **검토와 반영을 분리한 2단계 흐름**입니다. 연결된 명세를 읽었다고 요청이 바로 바뀌지 않습니다.
-
-먼저 `review_openapi`에 컬렉션 ID를 전달합니다.
-
-```json
-{
-  "collectionId": "collection-id"
-}
-```
-
-응답에는 약 10분 동안 유효한 `reviewId`, 추가·수정·삭제·충돌 개수, 엔드포인트별 변경 필드가 포함됩니다. 기존 요청을 로컬에서 수정한 필드와 새 명세가 동시에 바뀌면 `conflict: true`로 표시됩니다.
-
-반영할 때는 `apply_openapi_review`에 **선택한 엔드포인트 ID만** 전달합니다.
+`review_openapi`는 비교만 하고, `apply_openapi_review`가 고른 것을 반영합니다.
 
 ```json
 {
   "reviewId": "review-id",
   "selectedIds": ["GET /users", "POST /users"],
   "resolutions": [
-    {
-      "requestId": "GET /users",
-      "field": "description",
-      "choice": "incoming"
-    }
+    { "requestId": "GET /users", "field": "description", "choice": "incoming" }
   ]
 }
 ```
 
-- 선택하지 않은 추가·수정·삭제는 반영하지 않음
-- 선택한 변경에 충돌이 있으면 각 필드마다 `local` 또는 `incoming`을 명시해야 함
-- 검토 뒤 워크스페이스가 바뀌었거나 `reviewId`가 만료되면 다시 검토해야 함
-- 앱에 저장하지 않은 편집이 있으면 검토와 반영 모두 중단됨
-- 명세의 `baseUrl`이 필요하면 `suggestedBaseUrl`로만 반환하며 Environment를 자동 수정하지 않음
-- 반영에 성공하면 직전 명세 반영 상태를 `syncUndo`로 보관하고 앱을 저장된 상태로 다시 읽음
+- 명세 주소가 없으면 `document`에 JSON이나 YAML 글을 넘깁니다. 서버 코드로 컬렉션을 만들 때 쓰는 방법입니다.
+- `conflict: true`인 항목은 앱에서 고친 값과 새 명세가 다른 곳입니다. `local`(저장된 값)이나 `incoming`(명세 값)을 골라야 합니다.
+- `reviewId`는 10분 동안 쓸 수 있고, 그사이 컬렉션이 바뀌면 다시 비교해야 합니다.
+- 반영한 내용은 앱의 OpenAPI 화면에서 되돌릴 수 있습니다.
+- 앱에 입력한 명세 인증 값은 MCP에서 쓰지 않습니다. 인증이 필요한 명세는 앱에서 검토하거나 [Swagger 환경 변수](./openapi-sync.md#viewup-swagger)를 설정하세요.
 
-연결된 로컬 OpenAPI 파일이 있으면 해당 파일을 우선 사용하고, 아니면 컬렉션에 저장된 **명세 URL**을 사용합니다. UI에서 일시적으로 입력한 인증 정보가 필요한 명세 URL은 MCP에 인증 값을 노출하지 않으므로 앱의 OpenAPI 화면에서 검토하세요.
+## 연결을 확인하는 방법 {#protocol}
 
-## Track 기록 조회
+2026-07-28 MCP와 `initialize`로 시작하는 이전 MCP를 함께 지원합니다. JSON으로 답하는 Streamable HTTP 방식이고 세션을 두지 않습니다.
 
-`list_network_history`는 앱의 **Track**과 같은 저장된 기록을 읽습니다. `limit` 외에도 `collectionId`, `requestId`, `method`, 정확한 `status`, 최소 시각 `since`(밀리초), 자유 검색 `search`로 필터할 수 있습니다.
-
-```json
-{
-  "collectionId": "collection-id",
-  "method": "GET",
-  "status": 200,
-  "since": 1789693200000,
-  "search": "/users",
-  "limit": 50
-}
-```
-
-목록에서 받은 `id`를 `get_network_entry`에 전달하면 요청/응답 body, headers, cookies, timing, error를 확인할 수 있습니다.
-
-MCP 응답에서는 일반적인 비밀값을 자동으로 마스킹합니다. Authorization/Cookie/Set-Cookie/API key 계열 헤더, 쿠키 값, token·secret·password 같은 쿼리 파라미터와 JSON 필드가 대상입니다. 정말 원문 값 확인이 필요한 경우에는 로컬 앱의 Track에서 직접 확인하도록 범위를 분리했습니다.
-
-## MCP 연결 handoff prompt
-
-다른 AI 에이전트나 IDE에게 **Free Rider MCP 연결 작업 자체**를 맡길 때 아래 프롬프트를 그대로 전달하세요.
-
-<McpHandoffPrompt locale="ko" />
-
-::: tip 로컬 실행 환경 확인
-Free Rider MCP는 `127.0.0.1`에만 열립니다. AI 에이전트나 IDE가 별도 VM, 컨테이너, 원격 서버에서 실행된다면 그 환경의 `127.0.0.1`은 Free Rider가 실행 중인 Mac을 가리키지 않으므로 직접 연결되지 않습니다.
-:::
-
-## 보안 범위
-
-서버는 `127.0.0.1`에만 바인딩되며 외부 웹 Origin 요청을 거절합니다. 현재 버전은 로컬 개발 도구 연결을 전제로 하며 별도 사용자 인증은 제공하지 않습니다.
-
-## 프로토콜
-
-2026-07-28 MCP 요청과 initialize 기반의 이전 MCP 클라이언트를 함께 처리합니다. HTTP endpoint는 JSON 응답을 사용하는 stateless Streamable HTTP 방식입니다.
-
-
-## Mock Proxy 시나리오 및 서버 관리
-
-Mock 관련 도구는 `get_mock_server`, `list_mock_rules`, `start_mock_server`, `stop_mock_server`, `select_mock_scenario`, `set_mock_scenario`, `set_mock_rule`, `delete_mock_scenario`, `delete_mock_rule`입니다.
-
-`start_mock_server`는 저장된 컬렉션 ID만 받고 워크스페이스의 포트·Upstream 설정으로 서버를 시작합니다. `set_mock_rule`은 `rule` 객체를 필수로 받고 `index` 없이 호출하면 추가, 기존 index를 지정하면 교체합니다. 시나리오 생성·규칙 수정은 미저장 UI 변경이 없을 때만 허용하며, 서버 실행 중인 컬렉션이라면 활성 설정에도 반영합니다.
-
-`set_course`는 선택적으로 `mockScenarioId`를 받습니다. `ride_course` 실행 시 서버가 같은 컬렉션으로 실행 중인지 확인하고 프로필을 잠급니다. 종료 후 원래 프로필로 돌아옵니다. 자세한 설정은 [Mock Server](/guide/mock-server)를 참고하세요.
+`Host`가 `127.0.0.1`이나 `localhost`가 아니거나, 다른 `Origin`이 붙은 요청은 403으로 거절합니다. 브라우저에서 도는 MCP 도구는 그래서 연결되지 않습니다.

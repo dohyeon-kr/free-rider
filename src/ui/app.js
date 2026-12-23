@@ -42,6 +42,8 @@ import { shareNotice } from "./share-notice.mjs";
 import { folderContents, movedPath, parentPath, removeFolder } from "./folders.mjs";
 import { binaryType } from "./response-text.mjs";
 import { formatJson } from "../modules/runner/json-text.mjs";
+import { readyToSend } from "../modules/runner/ready.mjs";
+import { mcpSetting } from "./mcp-control.js";
 import {
   openApiBadge,
   parameterSchemaView,
@@ -2244,21 +2246,7 @@ async function sendRequest(
   status(tr`${r.name} 보내는 중…`);
   let result;
   try {
-    const ready = structuredClone(r);
-    if (ready.bodyType === "none") ready.body = "";
-    if (
-      ready.bodyType === "json" &&
-      ready.body &&
-      !rowList(ready.headers).some(
-        (h) => h.key.toLowerCase() === "content-type",
-      )
-    ) {
-      ready.headers = [
-        ...rowList(ready.headers),
-        { key: "Content-Type", value: "application/json", enabled: true },
-      ];
-    }
-    result = await api.send(ready, environment, col, structuredClone(fixedInterceptors || col.interceptors || {}));
+    result = await api.send(readyToSend(r), environment, col, structuredClone(fixedInterceptors || col.interceptors || {}));
     for(const line of result.logs || []) logExecution(col.id+r.id,"info",line);
     if(result.scriptError) logExecution(col.id+r.id,"error",result.scriptError);
     logExecution(col.id + r.id, "info", "HTTP " + result.status + " · " + result.elapsed + " ms");
@@ -3515,6 +3503,7 @@ function showSettings() {
     el("div", {},
       field(tr("화면 언어"), picker),
       el("p", { class: "hint", text: tr("바꾸면 바로 적용해요. 컬렉션과 직접 지은 이름은 그대로 둬요.") }),
+      api.onMcpChanged ? mcpSetting() : null,
     ),
     () => true,
     tr("닫기"),
@@ -3813,4 +3802,47 @@ async function loadWorkspace() {
   if (loadError) showLoadError(loadError);
   else void reconnectRepositories();
 }
+// An agent changed the saved workspace through MCP. Take it over in place, so
+// open tabs, responses and the place on screen stay.
+const replaceIn = (target, next) => {
+  for (const name of Object.keys(target)) if (!Object.hasOwn(next, name)) delete target[name];
+  return Object.assign(target, next);
+};
+const keepItems = (list, next) => next.map((item) => {
+  const old = list?.find((other) => other.id === item.id);
+  return old ? replaceIn(old, item) : item;
+});
+async function takeSavedWorkspace() {
+  // An edit began in the same moment. Reloading asks what to do with it.
+  if (dirty.size) return location.reload();
+  const saved = await api["workspace-load"]();
+  if (!Array.isArray(saved?.collections)) return;
+  const collections = saved.collections.map(normalize);
+  for (const next of collections) {
+    const old = state.collections.find((item) => item.id === next.id);
+    if (!old || JSON.stringify(old) === JSON.stringify(next)) continue;
+    for (const request of old.requests) drafts.discard(old.id, request.id);
+    requestHistory.discardCollection(old.id);
+    syncReviews.delete(old.id);
+    next.requests = keepItems(old.requests, next.requests);
+    next.environments = keepItems(old.environments, next.environments);
+  }
+  state.collections = keepItems(state.collections, collections);
+  state.selectedEnvironments = saved.selectedEnvironments || {};
+  if (saved.mockServer) state.mockServer = saved.mockServer;
+  const exists = (tab) => {
+    const col = state.collections.find((item) => item.id === tab.cid);
+    return col && (tab.kind !== "request" || col.requests.some((item) => item.id === tab.id));
+  };
+  state.tabs = state.tabs.filter(exists);
+  if (!state.collections.some((col) => col.id === state.activeCollection)) state.activeCollection = state.collections[0]?.id || null;
+  if (!active()) state.activeTab = state.tabs.length ? key(state.tabs.at(-1)) : null;
+  rememberSaved();
+  if (!state.activeTab && c()) open("overview");
+  else render();
+  const running = await api["mock-state"]();
+  const mocked = running.enabled && state.collections.find((col) => col.id === running.collectionId);
+  if (mocked && !running.scenarioLocked) await syncRunningMockEnvironment(mocked);
+}
+api.onWorkspaceChanged?.(() => action(takeSavedWorkspace));
 window.appReady = loadWorkspace();

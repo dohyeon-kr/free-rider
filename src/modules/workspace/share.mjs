@@ -9,7 +9,7 @@ const PLAIN_TOKEN = /(?:^|[_-])(?:page|next|prev|previous|continuation|paginatio
 const SECRET_HEADERS = new Set(["cookie", "set-cookie", "authorization", "proxy-authorization"]);
 const SIGNATURE = /(?:^|[_-])(?:sig|signature)$/i; // Signed URLs, for example Azure SAS.
 
-function secretName(name, value, kind) {
+export function secretName(name, value, kind) {
   const text = String(name || "").trim();
   if (kind === "headers" && SECRET_HEADERS.has(text.toLowerCase())) return true;
   const words = text.replace(/([a-z0-9])([A-Z])/g, "$1_$2");
@@ -21,7 +21,7 @@ function secretName(name, value, kind) {
 }
 
 // True when something other than {{variables}} is written in the value.
-function literal(value, kind) {
+export function literal(value, kind) {
   let text = String(value ?? "");
   if (!/\{\{[^{}]+\}\}/.test(text)) return text.trim() !== "";
   // "Bearer {{token}}" and "sid={{sid}}" hold no secret themselves.
@@ -40,10 +40,10 @@ export function shareableEnvironments(environments = []) {
 function visitRows(value, kind, found) {
   if (Array.isArray(value)) {
     for (const row of value)
-      if (secretName(row?.key, row?.value, kind) && literal(row.value, kind)) found(row.key, () => { row.value = ""; });
+      if (secretName(row?.key, row?.value, kind) && literal(row.value, kind)) found(row.key, () => { row.value = ""; }, row.value);
   } else {
     for (const [key, item] of Object.entries(value || {}))
-      if (secretName(key, item, kind) && literal(item, kind)) found(key, () => { value[key] = ""; });
+      if (secretName(key, item, kind) && literal(item, kind)) found(key, () => { value[key] = ""; }, item);
   }
 }
 
@@ -57,14 +57,14 @@ function visitSecrets(collection, found) {
     const auth = target.authConfig;
     // Values left behind after switching the Auth type are still written to the file.
     for (const [key, label] of [["token", "Bearer Token"], ["password", tr("Basic Auth 비밀번호")]])
-      if (auth && literal(auth[key])) found(place, tr`Auth의 ${label}`, () => { auth[key] = ""; });
+      if (auth && literal(auth[key])) found(place, tr`Auth의 ${label}`, () => { auth[key] = ""; }, auth[key]);
     for (const [prop, label] of [["headers", "Header"], ["query", "Param"], ["vars", tr("변수")], ["form", "Form"]])
-      visitRows(target[prop], prop, (key, clear) => found(place, label + " " + key, clear));
+      visitRows(target[prop], prop, (key, clear, value) => found(place, label + " " + key, clear, value));
   }
   for (const rule of collection.mock?.rules || []) {
     const place = `Mock ${rule.method || ""} ${rule.path || ""}`.trim();
     for (const [rows, kind, label] of [[rule.headers, "headers", "Header"], [rule.when?.headers, "headers", tr("조건 Header")], [rule.when?.query, "query", tr("조건 Param")]])
-      visitRows(rows, kind, (key, clear) => found(place, label + " " + key, clear));
+      visitRows(rows, kind, (key, clear, value) => found(place, label + " " + key, clear, value));
   }
 }
 
@@ -72,6 +72,13 @@ export function directSecrets(collection) {
   const lines = [];
   visitSecrets(collection, (place, what) => lines.push(place + " · " + what));
   return lines;
+}
+
+// The same places, for hiding these values from an agent.
+export function directSecretValues(collection) {
+  const values = [];
+  visitSecrets(collection, (_place, _what, _clear, value) => values.push(String(value)));
+  return values;
 }
 
 export function shareCollection(collection, { includeSecrets = false } = {}) {

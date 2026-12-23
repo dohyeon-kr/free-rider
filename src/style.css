@@ -233,7 +233,6 @@ footer button { min-height: 22px; padding: 0 2px; border: 0; color: var(--mute);
 footer button:hover:enabled { background: none; color: var(--ink); }
 #status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #branchStatus { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#mcpButton[aria-pressed="true"] { color: var(--ok); }
 #updateButton[data-state="ready"] { color: var(--ink); font-weight: 600; }
 
 /* Menus and dialogs */

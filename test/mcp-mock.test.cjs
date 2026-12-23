@@ -42,6 +42,7 @@ function harness(overrides={},setup=()=>{}){
     runtime.scenarioId=lease.previous;lease=null;selections.push(runtime.scenarioId);
     return runtime;
   },
+  approve:async()=>"allowed",
   ...overrides
  };
  const rpc=createMcpServer(bridge);
@@ -94,7 +95,7 @@ test("MCP scenario and rule writes persist and validate the saved workspace",asy
 test("MCP Mock mutation refuses unsaved UI changes",async()=>{
  const m=harness();m.setUnsaved(true);
  await assert.rejects(m.call("set_mock_scenario",{collectionId:"col",name:"Uncommitted"}),/Save the Free Rider workspace/);
- await assert.rejects(m.call("start_mock_server",{collectionId:"col"}),/Save Free Rider workspace/);
+ await assert.rejects(m.call("start_mock_server",{collectionId:"col"}),/Save the Free Rider workspace/);
  assert.equal(m.stored,null);
 });
 test("MCP ride_course applies the bound Mock scenario then restores previous selection",async()=>{
