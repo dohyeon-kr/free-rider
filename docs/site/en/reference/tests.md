@@ -6,10 +6,10 @@ Insert saved HTTP endpoints into a Ride in the order you want to execute them. F
 
 ## Build a test scenario
 
-A collection can contain multiple Rides.
+A collection can contain multiple Courses.
 
-1. Create a new Ride.
-2. Choose `Insert endpoint` and search saved requests by name, method, or URL.
+1. Open Ride and choose `+ New course`.
+2. Choose `+ Insert endpoint` and search saved requests by name, method, or URL.
 3. Click a result or press Enter to insert it at the current position.
 4. The same endpoint can be inserted more than once.
 5. Reorder steps with the up/down controls.

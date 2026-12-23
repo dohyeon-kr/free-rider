@@ -6,7 +6,7 @@ Store repeatable flows such as login → current user → profile update as Cour
 
 ## Create Courses
 
-Use the Course selector on the Ride screen to switch the current Course, and choose `New Course` to add another execution path.
+Use the Course selector on the Ride screen to switch the current Course, and choose `+ New course` to add another execution path.
 
 Each Course stores its own:
 
@@ -18,7 +18,7 @@ Each Course stores its own:
 
 Use the search-and-insert palette instead of checkbox selection.
 
-Choose `Insert endpoint`, search by request name, method, or URL, then click a result or press Enter.
+Choose `+ Insert endpoint`, search by request name, method, or URL, then click a result or press Enter.
 
 The same endpoint can appear multiple times, which makes macro-style Courses possible:
 
@@ -71,6 +71,6 @@ Authorization: Bearer {{accessToken}}
 
 ## Course-bound Mock scenarios
 
-A Course can bind a named Mock profile through **Course Mock Scenario**. Riding it temporarily activates the profile on the local Mock Proxy and restores the previous selection when execution completes. The Mock server must already be running for the same collection. Concurrent scenario changes are blocked while the Course executes.
+A Course can bind a named Mock profile through **Mock scenario for this course**. Riding it temporarily activates the profile on the local Mock Proxy and restores the previous selection when execution completes. The Mock server must already be running for the same collection. Concurrent scenario changes are blocked while the Course executes.
 
 MCP `set_course` also accepts `mockScenarioId`. Use an empty string to leave the current Mock profile unchanged.

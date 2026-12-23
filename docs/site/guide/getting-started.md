@@ -46,12 +46,12 @@ Free Rider는 Electron 44를 사용하므로 macOS 13 Ventura 이상이 필요�
 1. 사이드바의 `+`에서 빈 컬렉션 또는 `OpenAPI로 시작하기`를 선택합니다.
 2. 상단 `+ 요청` 또는 탭의 `+`로 요청을 추가합니다.
 3. HTTP 메서드와 절대 URL을 입력합니다.
-4. 필요하면 Params / Headers / Body / Auth / Vars / Tests / Docs를 설정합니다.
+4. 필요하면 Params / Headers / Body / Auth / Vars / Docs를 설정합니다.
 5. `Send`로 현재 편집본을 실행합니다.
-6. 저장 버튼 또는 <kbd>Cmd</kbd> + <kbd>S</kbd>로 워크스페이스를 저장합니다.
+6. <kbd>Cmd</kbd> + <kbd>S</kbd>로 요청을 저장합니다. 워크스페이스 전체는 <kbd>Shift</kbd> + <kbd>Cmd</kbd> + <kbd>S</kbd>로 저장합니다.
 
-::: warning Send와 Runner의 차이
-단일 `Send`는 **현재 편집 중인 내용**을 사용합니다. 컬렉션 Runner는 **저장된 요청**을 사용합니다. Runner 결과가 편집 화면과 다르면 먼저 요청을 저장했는지 확인하세요.
+::: warning Send와 Ride의 차이
+단일 `Send`는 **현재 편집 중인 내용**을 사용합니다. Ride는 **저장된 요청**을 사용합니다. Ride 결과가 편집 화면과 다르면 먼저 요청을 저장했는지 확인하세요.
 :::
 
 ## 변수 사용하기
@@ -63,6 +63,12 @@ Free Rider는 Electron 44를 사용하므로 macOS 13 Ventura 이상이 필요�
 ```
 
 변수 이름은 대소문자를 구분합니다. 값이 없으면 요청 실행 전에 오류가 발생합니다.
+
+## 화면 언어 바꾸기
+
+화면 아래 `설정`을 누르거나 <kbd>Cmd</kbd> + <kbd>,</kbd>를 눌러 `시스템 언어 따르기`, `한국어`, `English` 중에서 고릅니다. 바꾸면 바로 적용됩니다. 저장한 컬렉션과 직접 지은 이름은 바뀌지 않습니다.
+
+예전 버전에서 업데이트했다면 직접 바꾸기 전까지 한국어로 나옵니다.
 
 ## 개발 모드로 실행
 

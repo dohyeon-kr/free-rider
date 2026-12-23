@@ -43,26 +43,32 @@ Free Rider uses Electron 44 and therefore requires macOS 13 Ventura or later. Au
 
 ## Send your first request
 
-1. Create a collection with `+` in the sidebar.
+1. In the sidebar, choose `+` for an empty collection or `Start from OpenAPI`.
 2. Add a request with `+ Request` at the top or `+` in the tab bar.
 3. Enter an HTTP method and absolute URL.
-4. Configure Params / Headers / Body / Auth / Vars / Tests / Docs as needed.
+4. Configure Params / Headers / Body / Auth / Vars / Docs as needed.
 5. Run the current editor state with `Send`.
-6. Save the workspace with the save button or <kbd>Cmd</kbd> + <kbd>S</kbd>.
+6. Save the request with <kbd>Cmd</kbd> + <kbd>S</kbd>, or the whole workspace with <kbd>Shift</kbd> + <kbd>Cmd</kbd> + <kbd>S</kbd>.
 
-::: warning Send vs. Runner
-A single `Send` uses the **currently edited content**. The Collection Runner uses the **saved request**. If Runner results differ from the editor, first check whether you saved the request.
+::: warning Send vs. Ride
+A single `Send` uses the **currently edited content**. Ride uses the **saved request**. If Ride results differ from the editor, first check whether you saved the request.
 :::
 
 ## Use variables
 
-Create a value such as `BASE_URL=https://api.example.com` in the Environment screen and reference it in URLs or headers using braces.
+Create a value such as `BASE_URL=https://api.example.com` in the `Environment variables` screen and reference it in URLs or headers using braces.
 
 ```text
 {{BASE_URL}}/v1/users
 ```
 
 Variable names are case-sensitive. Missing values cause an error before the request is sent.
+
+## Change the display language
+
+Open `Settings` at the bottom of the window, or press <kbd>Cmd</kbd> + <kbd>,</kbd>, and choose `Use system language`, `한국어`, or `English`. It applies at once. Saved collections and the names you typed do not change.
+
+If you updated from an earlier version, the app stays in Korean until you change this setting.
 
 ## Run in development mode
 

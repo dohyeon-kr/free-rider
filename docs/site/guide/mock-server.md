@@ -51,7 +51,7 @@ Mock 서버의 **Endpoint Rules / Scenario Rules** 상단 검색 입력은 HTTP 
 ## Network 응답을 Mock 규칙으로 전환
 
 1. Free Rider에서 API를 실행하거나 로컬 Mock Proxy의 요청을 발생시킵니다.
-2. 상단 **Network** 탭에서 JSON 응답을 선택하고 **이 응답을 Mock 규칙으로**를 누릅니다.
+2. 상단 **Track**에서 JSON 응답을 선택하고 **이 응답을 Mock 규칙으로**를 누릅니다.
 3. 대상 컬렉션을 선택합니다. OpenAPI 요청과 매칭되면 실제 URL (예: /users/42) 대신 템플릿 경로 (예: /users/{id})를 사용합니다.
 4. 자동으로 마스킹된 JSON을 확인하고 필요한 값을 직접 수정합니다. 토큰·비밀번호 등의 필드는 [redacted]로 대체되며, 다른 개인정보는 수동 확인이 필요합니다.
 5. **DTO 검증**을 눌러 응답 스키마와 일치하는지 확인합니다. 기존 Mock 규칙이 있으면 덮어쓰기 확인란을 선택해야 합니다.
