@@ -33,6 +33,13 @@ test("messages the app wrote itself pass through unchanged", () => {
   assert.equal(requestError(error, { url: "http://api.test" }), error);
 });
 
+test("a Node error without a name of its own shows its cause", () => {
+  const failed = (cause) => requestError(TypeError("fetch failed", { cause }), { url: "http://api.test/a?key=secret" }).message;
+  assert.match(failed(Error("expect header not supported")), /보내지 못했습니다\. \(expect header not supported\)/);
+  assert.match(failed(Object.assign(new AggregateError([]), { code: "EHOSTUNREACH" })), /보내지 못했습니다\. \(EHOSTUNREACH\)/);
+  assert.match(failed(undefined), /^요청을 보내지 못했습니다\.$/);
+});
+
 test("a header the browser cannot send is explained", () => {
   assert.match(
     requestError(TypeError("Cannot convert argument to a ByteString because the character at index 0 has a value of 54620 which is greater than 255.")).message,

@@ -4,6 +4,8 @@
 // after it. Node's fetch keeps none, so the command line has this jar for one Ride.
 // It follows RFC 6265 and does what the app's browser engine was seen to do.
 
+const { tr } = require("../../i18n.mjs");
+
 const LOOPBACK = /^(?:localhost|127(?:\.\d+){3}|\[::1\])$|\.localhost$/;
 const safePlace = (url) => url.protocol === "https:" || LOOPBACK.test(url.hostname);
 const isAddress = (host) => /^[\d.]+$|^\[/.test(host);
@@ -55,6 +57,9 @@ function createCookieJar({ fetcher = fetch, userAgent = "", now = Date.now } = {
   async function send(address, options = {}) {
     const headers = { ...options.headers }, stored = get(address);
     const drop = (wanted) => { for (const name of Object.keys(headers)) if (name.toLowerCase() === wanted) delete headers[name]; };
+    // Node would leave it out without a word, and the answer of another site would pass.
+    if (Object.keys(headers).some((name) => name.toLowerCase() === "host"))
+      throw Error(tr("Host 헤더는 직접 보낼 수 없어요. 헤더를 지우고 주소에 서버 이름을 적어요."));
     if (stored.length) {
       drop("cookie");
       headers.Cookie = stored.map(({ name, value }) => name ? `${name}=${value}` : value).join("; ");

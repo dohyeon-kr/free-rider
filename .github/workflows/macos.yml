@@ -366,7 +366,8 @@ jobs:
           npm ci --ignore-scripts --omit=dev
           npm run build:cli
           node src/cli.cjs --version | grep -Fx "${RELEASE_TAG#v}"
-          gh release upload "$RELEASE_TAG" dist/free-rider-cli.tgz --repo "$GITHUB_REPOSITORY" --clobber
+          (cd dist && sha256sum free-rider-cli.tgz > SHA256SUMS-cli.txt)
+          gh release upload "$RELEASE_TAG" dist/free-rider-cli.tgz dist/SHA256SUMS-cli.txt --repo "$GITHUB_REPOSITORY" --clobber
 
   publish-release:
     needs: [release, build, command-line]

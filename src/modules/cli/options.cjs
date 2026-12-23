@@ -11,7 +11,7 @@ const OPTIONS = {
   ride: { type: "string" },
   env: { type: "string", short: "e" },
   "env-var": { type: "string", multiple: true, default: [] },
-  "env-file": { type: "string" },
+  "vars-file": { type: "string" }, // Not --env-file: Node takes that one for itself, even after the script.
   file: { type: "string", multiple: true, default: [] },
   "reporter-json": { type: "string" },
   "reporter-junit": { type: "string" },
@@ -55,7 +55,7 @@ function parseOptions(args) {
   if (values["reporter-json"] === "-" && values["reporter-junit"] === "-")
     throw new UsageError(tr("JSON과 JUnit 가운데 하나만 -(표준 출력)로 보낼 수 있어요."));
   return {
-    file, ride: values.ride, environment: values.env, envFile: values["env-file"], color: !values["no-color"],
+    file, ride: values.ride, environment: values.env, varsFile: values["vars-file"], color: !values["no-color"],
     variables: values["env-var"].map((text) => pair(text, "--env-var", tr("이름=값"))),
     files: values.file.map((text) => pair(text, "--file", tr("필드=경로"))),
     json: values["reporter-json"], junit: values["reporter-junit"],
@@ -82,7 +82,7 @@ ${[
     [`--ride <${tr("이름").toLowerCase()}>`, tr("실행할 코스. 코스가 하나면 적지 않아도 돼요.")],
     [`-e, --env <${tr("이름").toLowerCase()}>`, tr("환경. 적지 않으면 컬렉션의 기본 환경을 써요.")],
     [`--env-var <${tr("이름=값")}>`, tr("변수 값을 넣어요. 여러 번 쓸 수 있어요. 비밀값은 여기에 적지 않아요.")],
-    [`--env-file <${tr("경로")}>`, tr("변수 값을 .env 파일에서 읽어요. 출력에서 가려요.")],
+    [`--vars-file <${tr("경로")}>`, tr("변수 값을 .env 파일에서 읽어요. 출력에서 가려요.")],
     [`--file <${tr("필드=경로")}>`, tr("Multipart 요청에 붙일 파일. 여러 번 쓸 수 있어요.")],
     [`--reporter-json <${tr("경로")}>`, tr("결과를 JSON으로 저장해요. -를 적으면 표준 출력으로 보내요.")],
     [`--reporter-junit <${tr("경로")}>`, tr("결과를 JUnit XML로 저장해요. -를 적으면 표준 출력으로 보내요.")],

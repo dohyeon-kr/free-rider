@@ -1273,6 +1273,9 @@ export const ENGLISH = {
 
   // modules/cli
   "보고서를 쓸 수 없어요: {0} ({1})": "Cannot write the report: {0} ({1})",
+  "파일이 올바르지 않아요: {0} ({1})": "The file is broken: {0} ({1})",
+  "JSON과 JUnit은 서로 다른 파일에 저장해요.": "Save JSON and JUnit in different files.",
+  "Host 헤더는 직접 보낼 수 없어요. 헤더를 지우고 주소에 서버 이름을 적어요.": "A Host header cannot be sent. Remove it and put the server name in the URL.",
   "{0}에는 {1} 모양으로 적어요: {2}": "Write {0} as {1}: {2}",
   "모르는 옵션이에요: {0}": "Unknown option: {0}",
   "{0} 옵션의 값이 올바르지 않아요.": "The value of {0} is not valid.",

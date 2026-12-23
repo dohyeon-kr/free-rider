@@ -230,6 +230,30 @@ test("an agent cannot send the secret or a refresh token to another address", as
   assert.equal(other.seen.length, 0);
 });
 
+test("a new environment asks only where a login goes to a new address", async (t) => {
+  const other = await createLoginServer();
+  t.after(() => other.close());
+  const add = (app, name, login, more) => app.raw("set_environment", { ...col, name, variables: [{ name: "login", value: login }, { name: "baseUrl", value: login }], ...more });
+  const { server, app } = await setup(t, { auth: { grantType: "client_credentials" }, answer: () => false });
+  assert.equal((await add(app, "Same", server.url)).failed, false);
+  assert.equal(app.asked.length, 0, "the login goes where it went before");
+  assert.equal((await add(app, "Elsewhere", other.url)).failed, true);
+  assert.equal(app.asked.length, 1);
+  assert.equal(app.asked[0].kind, "address");
+  assert.ok(app.asked[0].detail.includes(other.url));
+  // Its own environment may be changed without a question, so it is no proof for the next one.
+  const same = app.collection().environments.find(({ name }) => name === "Same");
+  await app.raw("set_environment", { ...col, environmentId: same.id, variables: [{ name: "login", value: other.url }] });
+  const asked = app.asked.length;
+  assert.equal((await add(app, "Third", other.url)).failed, true);
+  assert.equal(app.asked.length, asked + 1);
+  // A login page and a token address are not the same: only one of them gets the secret.
+  const two = await setup(t, { auth: { grantType: "authorization_code", authUrl: other.url + "/authorize" }, answer: () => false });
+  assert.equal((await add(two.app, "Swapped", other.url)).failed, true);
+  // Choosing it is a change to the person's requests, and is asked as before.
+  assert.equal((await add(app, "Chosen", server.url, { select: true })).failed, true);
+});
+
 test("the person is asked when an agent's own settings point elsewhere", async (t) => {
   const other = await createLoginServer();
   t.after(() => other.close());

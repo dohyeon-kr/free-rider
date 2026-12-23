@@ -13,6 +13,8 @@ npx --yes https://github.com/dohyeon-kr/free-rider/releases/download/vX.Y.Z/free
 
 Replace `vX.Y.Z` with a [release](https://github.com/dohyeon-kr/free-rider/releases) that has `free-rider-cli.tgz`. With a fixed version, a new release of the app cannot change your CI results. The libraries it needs are in the file, so nothing else is downloaded from npm.
 
+To check a downloaded file, put `SHA256SUMS-cli.txt` from the same release next to it and run `sha256sum -c SHA256SUMS-cli.txt`.
+
 ```text
 Ride: Order flow
 Collection Shop · Environment CI
@@ -40,14 +42,14 @@ The file has the names of environment variables but not their values. Secrets ty
 | `--ride <name>` | The Course to run. Not needed when there is only one. |
 | `-e`, `--env <name>` | The environment. The default is the collection's default environment. |
 | `--env-var <name=value>` | The value of a variable. Can be used many times. |
-| `--env-file <path>` | Reads variables from a `.env` file. |
+| `--vars-file <path>` | Reads variables from a `.env` file. |
 | `--file <field=path>` | The file for a multipart request. When requests need different files, write `request name/field=path`. |
 | `--reporter-json <path>` | Saves the result as JSON. |
 | `--reporter-junit <path>` | Saves the result as JUnit XML. |
 | `--lang <ko\|en>` | The language of the output. The default is the system language. |
 | `--no-color` | No colors. |
 
-With `-` as the path, a report goes to standard output and the text for people moves to standard error.
+With `-` as the path, a report goes to standard output and the text for people moves to standard error. With exit code `2` no report is made.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -61,9 +63,9 @@ Steps are judged as [in the app](./collection-runner.md#ride-a-course): a step p
 
 Pass secrets as environment variables with `FREE_RIDER_VAR_` before the name. The value of `FREE_RIDER_VAR_password` goes into <code v-pre>{{password}}</code>. Upper and lower case matter.
 
-When a name is given more than once, `--env-var` comes first, then `FREE_RIDER_VAR_`, then `--env-file`.
+When a name is given more than once, `--env-var` comes first, then `FREE_RIDER_VAR_`, then `--vars-file`.
 
-- Values from `FREE_RIDER_VAR_` and `--env-file` appear as <code v-pre>{{name}}</code> in the output and the reports. Values of one or two characters cannot be hidden.
+- Values from `FREE_RIDER_VAR_` and `--vars-file` appear as <code v-pre>{{name}}</code> in the output and the reports. Values of one or two characters cannot be hidden.
 - Tokens and cookies received during the run, and values under names such as password, are hidden too, by the [rules MCP uses](./mcp.md#secrets).
 - A value in `--env-var` stays in the command line of your CI log. Use it only for values that may be public, such as an address.
 - Reports hold the response body of failed steps only, up to 4,000 characters. A secret that neither its name nor its form gives away can remain, so check a report before you publish it.
@@ -123,5 +125,7 @@ Authorization Code needs a login in a browser, so it cannot run here. Such a req
 - **Cookies and variables**: a run starts with none and forgets them at the end. It does not use cookies from logins in the app.
 - **Attached files**: the collection file does not say where files chosen in the app are, so name them with `--file`.
 - **Courses through the Mock Proxy**: the command starts a local Mock Server itself and closes it at the end. Its Upstream is <code v-pre>{{baseUrl}}</code>, because an Upstream changed in the app is not in the collection file.
-- **User-Agent**: `FreeRider/version`, unless the request has its own.
+- **Environment variables that are switched off**: the collection file does not say so. The app does not send a request that uses one, but the command sends it with an empty value. It names the variables without a value when it runs.
+- **Headers added by themselves**: `User-Agent` is `FreeRider/version`, `Accept` is `*/*` and `Accept-Language` is `*`. The app adds no `Accept`, and puts the system language in `Accept-Language`. If your server answers differently for these, write them in the request.
+- **Headers you write**: a request with `Host` fails in both. `Origin`, a `Referer` of another site, `TE`, `Proxy-Authorization` and `Content-Length` on a GET fail in the app, but the command sends them. Only the app can send `Expect: 100-continue`.
 - **Proxies and certificates**: those of Node.js, not of the system. Set a proxy with `NODE_USE_ENV_PROXY=1` and `HTTPS_PROXY` (Node.js 22.21, or 24 and later), and a company certificate with `NODE_EXTRA_CA_CERTS`.

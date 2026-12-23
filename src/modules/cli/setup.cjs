@@ -25,11 +25,13 @@ async function readText(filename) {
 async function readCollection(filename) {
   const folder = await fs.stat(filename).then((stat) => stat.isDirectory(), () => false);
   const text = await readText(folder ? path.join(filename, COLLECTION_FILE) : filename);
+  let collection;
   try {
-    return normalize(parseCollectionFile(text));
+    collection = parseCollectionFile(text);
   } catch (error) {
     throw new UsageError(error.message);
   }
+  return normalize(collection);
 }
 
 // By name, or by id where two have the same name.
@@ -67,8 +69,8 @@ function chooseEnvironment(collection, wanted) {
 // A saved file holds the names of environment variables, never their values.
 // Returns those that have to stay hidden: what came in through the environment
 // of this process or a file.
-async function fillVariables({ collection, environment, envFile, fromProcess, typed }) {
-  const secret = [...(envFile ? Object.entries(parseEnv(await readText(envFile))) : []), ...fromProcess];
+async function fillVariables({ collection, environment, varsFile, fromProcess, typed }) {
+  const secret = [...(varsFile ? Object.entries(parseEnv(await readText(varsFile))) : []), ...fromProcess];
   const given = new Map([...secret, ...typed]);
   for (const [name, value] of given) environment.values[name] = value;
   if (environment.disabled) environment.disabled = environment.disabled.filter((name) => !given.has(name));

@@ -65,6 +65,11 @@ function requestError(error, { url = "", signal } = {}) {
     return Error(tr("헤더 이름이나 값에 보낼 수 없는 문자가 있습니다. 영문·숫자·기호만 쓰거나 값을 인코딩하세요."), { cause: error });
   const code = /net::(ERR_\w+)/.exec(message)?.[1] || nodeCode(error?.cause);
   if (code) return Error(`${explain(code, url)} (${code})`, { cause: error });
+  // Node says only this much itself. What happened is in the cause.
+  if (message === "fetch failed") {
+    const cause = error.cause?.message || error.cause?.code;
+    return Error(tr("요청을 보내지 못했습니다.") + (cause ? ` (${cause})` : ""), { cause: error });
+  }
   return error;
 }
 

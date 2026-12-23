@@ -11,9 +11,22 @@ const { main } = require("./modules/cli/index.cjs");
 const { version } = require("../package.json");
 
 const controller = new AbortController();
-// The first one ends the Ride and still writes the reports; the next one ends the process.
-for (const name of ["SIGINT", "SIGTERM"]) process.once(name, () => controller.abort());
-main(process.argv.slice(2), { version, signal: controller.signal }).then(
-  (code) => { process.exitCode = code; },
-  (error) => { console.error(error.message); process.exitCode = 1; },
-);
+// The first one ends the Ride and still writes the reports; any after it ends the process at once.
+const SIGNALS = ["SIGINT", "SIGTERM"];
+const stop = () => {
+  for (const name of SIGNALS) process.off(name, stop);
+  controller.abort();
+};
+for (const name of SIGNALS) process.on(name, stop);
+
+const written = (stream) => new Promise((resolve) => stream.write("", () => resolve()));
+// Something that is still awaited, such as a token, must not keep the process.
+async function end(code) {
+  process.exitCode = code;
+  await Promise.all([written(process.stdout), written(process.stderr)]);
+  process.exit();
+}
+main(process.argv.slice(2), { version, signal: controller.signal }).then(end, (error) => {
+  console.error(error.message);
+  return end(1);
+});

@@ -128,9 +128,10 @@ test("a wrong call exits with 2 and sends nothing", async (t) => {
     [["run", folder, "--ride", "Upload"], /--file photo=/],
     [["run", folder, "--ride", "Upload", "--file", `photo=${folder}/none.png`], /파일이 없어요/],
     [["run", folder, "--ride", "Mock"], /시나리오가 삭제/],
-    [["run", folder, "--ride", "One", "--env-file", folder + "/none.env"], /파일이 없어요/],
+    [["run", folder, "--ride", "One", "--vars-file", folder + "/none.env"], /파일이 없어요/],
     [["run", folder, "--ride", "One", "--reporter-json", folder], /보고서를 쓸 수 없어요/],
     [["run", folder, "--ride", "One", "--reporter-json", "-", "--reporter-junit", "-"], /하나만/],
+    [["run", folder, "--ride", "One", "--reporter-json", folder + "/same", "--reporter-junit", folder + "/x/../same"], /서로 다른 파일/],
   ]) {
     const { code, stderr } = await call(args[0] === "run" && args.length > 2 && args.at(-1) !== "--ride" ? [...args, ...base] : args);
     assert.equal(code, 2, args.join(" "));
@@ -180,7 +181,7 @@ test("every value from the environment of the process is hidden, however plain i
   const { url } = await api(t, { "/say": ({ send }) => send(500, "the code is 4821 and the plan is gold") });
   const folder = await project(t, { requests: [request("Say", "GET", "/say?q={{code}}")], rides: [course("Smoke", ["Say"])] });
   await fs.writeFile(path.join(folder, "ci.env"), "plan=gold\ncode=1111\n");
-  const { stdout } = await call(["run", folder, "--env-var", `baseUrl=${url}`, "--env-file", path.join(folder, "ci.env")], { env: { FREE_RIDER_VAR_code: "4821" } });
+  const { stdout } = await call(["run", folder, "--env-var", `baseUrl=${url}`, "--vars-file", path.join(folder, "ci.env")], { env: { FREE_RIDER_VAR_code: "4821" } });
   assert.match(stdout, /the code is \{\{code\}\} and the plan is \{\{plan\}\}/);
   assert.doesNotMatch(stdout, /4821|gold/);
 });
@@ -266,6 +267,123 @@ test("stopping ends the Ride with 1 and still writes the report", async (t) => {
   assert.deepEqual([report.state, ...report.steps.map(({ state }) => state)], ["stopped", "failed", "notRun"]);
 });
 
+const files = async (folder) => (await fs.readdir(folder)).sort();
+
+test("a run that sends nothing leaves no report and keeps the old one", async (t) => {
+  const { url } = await api(t);
+  const folder = await project(t, { requests: [login], rides: [course("Mock", ["Login"], { useMockProxy: true })] });
+  const old = path.join(folder, "old.json"), junit = path.join(folder, "new.xml"), before = await files(folder);
+  await fs.writeFile(old, "yesterday");
+  const args = ["run", folder, "--reporter-json", old, "--reporter-junit", junit];
+  assert.equal((await call(args)).code, 2, "the Mock Proxy has no baseUrl to go to");
+  assert.equal(await fs.readFile(old, "utf8"), "yesterday");
+  assert.deepEqual(await files(folder), [...before, "old.json"].sort());
+  await call([...args, "--env-var", `baseUrl=${url}`]);
+  assert.equal(JSON.parse(await fs.readFile(old, "utf8")).total, 1, "a shorter report leaves nothing of a longer one");
+  assert.match(await fs.readFile(junit, "utf8"), /<\/testsuites>\s*$/);
+});
+
+test("both reports in one file are refused, also under two names", { skip: process.platform === "win32" }, async (t) => {
+  const { url, seen } = await api(t);
+  const folder = await project(t, { requests: [login], rides: [course("Smoke", ["Login"])] });
+  await fs.mkdir(path.join(folder, "out"));
+  await fs.symlink(path.join(folder, "out"), path.join(folder, "link"));
+  const { code } = await call(["run", folder, "--env-var", `baseUrl=${url}`, "--reporter-json", folder + "/out/r", "--reporter-junit", folder + "/link/r"]);
+  assert.deepEqual([code, seen.length, await files(path.join(folder, "out"))], [2, 0, []]);
+});
+
+test("a report can go to a device", { skip: process.platform === "win32" }, async (t) => {
+  const { url } = await api(t, { "/ok": ({ send }) => send(200, {}) });
+  const folder = await project(t, { requests: [request("A", "GET", "/ok")], rides: [course("Smoke", ["A"])] });
+  assert.equal((await call(["run", folder, "--env-var", `baseUrl=${url}`, "--reporter-json", "/dev/null"])).code, 0);
+  assert.equal((await fs.stat("/dev/null")).isCharacterDevice(), true);
+});
+
+test("a broken collection file exits with 2 and says so", async (t) => {
+  const { url, seen } = await api(t);
+  const plain = request("Any", "GET", "/ok");
+  const folder = await project(t, { requests: [plain], rides: [course("Smoke", ["Any"])] });
+  const filename = path.join(folder, "open-api.collection.json"), whole = JSON.parse(await fs.readFile(filename, "utf8"));
+  for (const [broken, message = /파일이 올바르지 않아요: .*\(.+\)/] of [
+    [{ rides: [null] }], [{ rides: ["Smoke"] }], [{ folders: [null], requests: [{ ...plain, group: "a" }] }],
+    [{ mock: { rules: [], scenarios: 5 }, rides: [course("Smoke", ["Any"], { mockScenarioId: "x" })] }, /Mock Proxy로 실행할 수 없어요/],
+  ]) {
+    await fs.writeFile(filename, JSON.stringify({ ...whole, ...broken }));
+    const { code, stderr } = await call(["run", folder, "--env-var", `baseUrl=${url}`]);
+    assert.equal(code, 2, JSON.stringify(broken));
+    assert.match(stderr, message, JSON.stringify(broken));
+  }
+  assert.equal(seen.length, 0);
+});
+
+test("a typed Host header fails as in the app, instead of being dropped", async (t) => {
+  const { url, seen } = await api(t, { "/ok": ({ send }) => send(200, {}) });
+  const folder = await project(t, { requests: [request("Site", "GET", "/ok", { headers: [{ key: "hOst", value: "shop.test", enabled: true }] }), request("Off", "GET", "/ok", { headers: [{ key: "Host", value: "shop.test", enabled: false }] })],
+    rides: [course("Smoke", ["Site", "Off"], { stopOnFailure: false })] });
+  const { code, stdout } = await call(["run", folder, "--env-var", `baseUrl=${url}`]);
+  assert.equal(code, 1);
+  assert.match(stdout, /✗ 1\. Site[\s\S]*Host 헤더[\s\S]*✓ 2\. Off/);
+  assert.equal(seen.length, 1);
+});
+
+test("a request that Node cannot send says why", async (t) => {
+  const { url } = await api(t);
+  const folder = await project(t, { requests: [request("Wait", "POST", "/ok", { headers: [{ key: "Expect", value: "100-continue", enabled: true }] })], rides: [course("Smoke", ["Wait"])] });
+  const { code, stdout } = await call(["run", folder, "--env-var", `baseUrl=${url}`]);
+  assert.equal(code, 1);
+  assert.match(stdout, /요청을 보내지 못했습니다\. \(expect header not supported\)/);
+  assert.doesNotMatch(stdout, /fetch failed/);
+});
+
+// The real process, because Node reads its own options and signals first.
+function command(args, { env, ...options } = {}) {
+  const child = spawn(process.execPath, [path.join(__dirname, "../src/cli.cjs"), ...args], { ...options, env: { ...process.env, LANG: "ko_KR.UTF-8", ...env }, stdio: ["ignore", "pipe", "pipe"] });
+  const result = { child, output: "" };
+  for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => { result.output += chunk; });
+  result.ended = new Promise((resolve) => child.on("close", (code, by) => resolve({ code, by, output: result.output })));
+  return result;
+}
+
+test("a file with variables that is not there exits with 2 in a real process too", async (t) => {
+  const folder = await project(t, { requests: [login], rides: [course("Smoke", ["Login"])] });
+  const { code, output } = await command(["run", folder, "--vars-file", folder + "/none.env"]).ended;
+  assert.equal(code, 2, output);
+  assert.match(output, /파일이 없어요/);
+});
+
+test("a signal while a token is awaited ends the process as soon as the report is written", { skip: process.platform === "win32", timeout: 20000 }, async (t) => {
+  let asked;
+  const waiting = new Promise((resolve) => { asked = resolve; });
+  const { url } = await api(t, { "/token": () => asked() }); // Never answers.
+  const folder = await project(t, { requests: [request("Report", "GET", "/report", { authConfig: oauth() })], rides: [course("Smoke", ["Report"])] });
+  const json = path.join(folder, "r.json");
+  const run = command(["run", folder, "-e", "CI", "--env-var", `baseUrl=${url}`, "--reporter-json", json], { env: secretEnv });
+  t.after(() => run.child.kill("SIGKILL"));
+  await waiting;
+  const at = Date.now();
+  run.child.kill("SIGINT");
+  const { code, output } = await run.ended;
+  assert.equal(code, 1, output);
+  assert.ok(Date.now() - at < 5000, `took ${Date.now() - at} ms`);
+  assert.equal(JSON.parse(await fs.readFile(json, "utf8")).state, "stopped");
+});
+
+test("after the first signal any other one ends the process at once", { skip: process.platform === "win32", timeout: 10000 }, async (t) => {
+  let asked;
+  const waiting = new Promise((resolve) => { asked = resolve; });
+  const { url } = await api(t, { "/ok": () => asked() });
+  const folder = await project(t, { requests: [request("Wait", "GET", "/ok")], rides: [course("Smoke", ["Wait"])] });
+  // A disk that never ends writing the report.
+  await fs.writeFile(path.join(folder, "slow.cjs"), 'require("node:fs/promises").writeFile = () => { process.stdout.write("writing"); setInterval(() => {}, 1000); return new Promise(() => {}); };');
+  const run = command(["run", folder, "--env-var", `baseUrl=${url}`, "--reporter-json", path.join(folder, "r.json")], { env: { NODE_OPTIONS: `--require=${path.join(folder, "slow.cjs")}` } });
+  t.after(() => run.child.kill("SIGKILL"));
+  await waiting;
+  run.child.kill("SIGINT");
+  while (!run.output.includes("writing")) await new Promise((resolve) => setTimeout(resolve, 20));
+  run.child.kill("SIGTERM");
+  assert.equal((await run.ended).by, "SIGTERM");
+});
+
 test("the packed command runs from an empty folder", { timeout: 60000 }, async (t) => {
   const { build } = require("../scripts/build-cli.cjs");
   const { url } = await api(t);
@@ -277,6 +395,7 @@ test("the packed command runs from an empty folder", { timeout: 60000 }, async (
     child.on("close", (code) => resolve({ code, output }));
   });
   const packed = build(folder);
+  assert.ok((await fs.stat(packed)).size < 1000000, "only what is used is packed");
   assert.equal((await run("tar", ["xzf", packed, "-C", folder])).code, 0);
   // Below node_modules, where npm puts it and where Node treats files differently.
   await fs.mkdir(path.join(folder, "node_modules"));

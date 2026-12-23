@@ -28,9 +28,14 @@ function filesNeeded() {
   return [...found].sort();
 }
 
+// Left out of the library: what only browsers, debuggers and editors read, and
+// the engines that are never started. Their package.json and index.js stay,
+// because the library names them.
+const UNUSED = /\.(?:map|d\.m?ts)$|\.global\.js$|\.(?:browser|cloudflare)\.\w+$|wasmfile-(?:debug-\w+|release-asyncify)\/dist\/(?!index\.js$)/;
+
 function build(folder = dist) {
   const stage = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "free-rider-cli-"));
-  const copy = (from, to = from) => fs.cpSync(path.join(root, from), path.join(stage, to), { recursive: true });
+  const copy = (from, to = from) => fs.cpSync(path.join(root, from), path.join(stage, to), { recursive: true, filter: (file) => !UNUSED.test(file) });
   try {
     for (const file of [...filesNeeded(), "LICENSE"]) copy(file);
     const libraries = [LIBRARY];

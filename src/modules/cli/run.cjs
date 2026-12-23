@@ -46,10 +46,10 @@ async function freePort() {
 // Sending them straight to the real server would be another test.
 async function throughMock({ collection, environment, ride, steps }) {
   if (!ride.useMockProxy && !ride.mockScenarioId) return { steps, stop: async () => {} };
-  if (ride.mockScenarioId && !collection.mock.scenarios.some(({ id }) => id === ride.mockScenarioId))
-    throw new UsageError(tr("코스에 연결된 Mock 시나리오가 삭제되었습니다."));
   const mock = createMockServer();
   try {
+    if (ride.mockScenarioId && !collection.mock.scenarios.some(({ id }) => id === ride.mockScenarioId))
+      throw new UsageError(tr("코스에 연결된 Mock 시나리오가 삭제되었습니다."));
     const { url } = await mock.start({
       port: await freePort(), upstream: DEFAULT_MOCK_UPSTREAM, environmentId: environment.id,
       collection: { ...collection, environments: [environment] },
@@ -59,6 +59,7 @@ async function throughMock({ collection, environment, ride, steps }) {
     return { steps: steps.map((step) => ({ ...step, request: routeRideThroughMockProxy(step.request, { url, upstream }) })), stop: () => mock.stop() };
   } catch (error) {
     await mock.stop();
+    if (error instanceof UsageError) throw error;
     throw new UsageError(tr`Mock Proxy로 실행할 수 없어요. ${error.message}`);
   }
 }
