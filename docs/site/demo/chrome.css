@@ -74,7 +74,7 @@
   [data-free-rider-demo] .response-toolbar .subtabs { gap: 12px; }
   [data-free-rider-demo] .response-tools button:not(:last-child) { display: none; }
   [data-free-rider-demo] .body-toolbar { padding-top: 8px; }
-  [data-free-rider-demo] .body-toolbar select { height: 38px; }
+  [data-free-rider-demo] .body-toolbar select { height: 38px; padding-block: 0; }
   [data-free-rider-demo] :is(input, textarea, select) { font-size: 16px; }
   [data-free-rider-demo] #appVersion { display: none; }
 }

@@ -40,7 +40,10 @@ let observer
 let timeout
 let shown = false
 const clearTimer = () => { if (timeout) window.clearTimeout(timeout); timeout = undefined }
-const tell = message => frame.value?.contentWindow?.postMessage({ channel: 'free-rider-demo', ...message }, window.location.origin)
+// Not an expression body: when a timer returns postMessage directly, Safari names the iframe as the sender.
+function tell(message) {
+  frame.value?.contentWindow?.postMessage({ channel: 'free-rider-demo', ...message }, window.location.origin)
+}
 function armTimeout() {
   clearTimer()
   timeout = window.setTimeout(() => { if (!ready.value) failed.value = true }, 15000)

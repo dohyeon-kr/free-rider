@@ -11,7 +11,10 @@ const source = computed(() => `${withBase('/demo/index.html')}?view=${props.view
 const root = ref(null), frame = ref(null), active = ref(false), ready = ref(false)
 let near, inView, seen = false, timer
 
-const play = () => { if (seen && ready.value) timer = setTimeout(() => frame.value?.contentWindow?.postMessage({ channel: 'free-rider-demo', type: 'play' }, location.origin), 350) }
+// Braces, not an expression body: otherwise Safari names the iframe as the sender and the app ignores it.
+const play = () => {
+  if (seen && ready.value) timer = setTimeout(() => { frame.value?.contentWindow?.postMessage({ channel: 'free-rider-demo', type: 'play' }, location.origin) }, 350)
+}
 function receive(event) {
   if (event.source !== frame.value?.contentWindow || event.origin !== location.origin) return
   if (event.data?.channel === 'free-rider-demo' && event.data.type === 'ready') { ready.value = true; play() }
