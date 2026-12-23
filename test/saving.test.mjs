@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hold, isHeld, onHold, saveInTurn, whenFree } from "../src/ui/saving.mjs";
+import { hold, isHeld, onHold, saveInTurn, takeTurn, whenFree } from "../src/ui/saving.mjs";
 import { commitSaved, mergeChanged, unsavedCollections } from "../src/ui/save-commit.mjs";
 
 const pause = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -86,4 +86,21 @@ test("replacing a collection keeps what changed in the meantime", () => {
   const renamed = { ...structuredClone(before), title: "Renamed" };
   mergeChanged(renamed, before, next);
   assert.deepEqual(renamed, { id: "c", title: "Renamed", requests: [1, 2] });
+});
+
+test("taking over what an AI tool saved waits for a save, but does not hold the page", async () => {
+  const log = [], shown = [];
+  onHold((held) => shown.push(held));
+  const saved = saveInTurn(async () => { log.push("save"); await pause(10); log.push("saved"); });
+  const taken = takeTurn(async () => { log.push("take"); await pause(10); log.push("taken"); });
+  await saved;
+  assert.equal(isHeld(), false);
+  whenFree(() => log.push("command"));
+  const next = saveInTurn(async () => log.push("next"));
+  await Promise.all([taken, next]);
+  assert.deepEqual(log, ["save", "saved", "take", "command", "taken", "next"]);
+  assert.deepEqual(shown, [true, false, true, false]);
+  await assert.rejects(takeTurn(async () => { throw Error("unreadable"); }), /unreadable/);
+  await saveInTurn(async () => log.push("after"));
+  assert.equal(log.at(-1), "after");
 });

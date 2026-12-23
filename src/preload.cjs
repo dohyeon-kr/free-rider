@@ -46,6 +46,7 @@ for (const name of [
   "workspace-load",
   "workspace-ready",
   "workspace-save",
+  "workspace-revision",
   "workspace-environment",
   "close-after-save",
   "set-dirty",
@@ -53,6 +54,10 @@ for (const name of [
   "language-set",
   "mcp-state",
   "mcp-toggle",
+  "mcp-notice-seen",
+  "mcp-answer",
+  "mcp-forget",
+  "mcp-undo",
   "announcement-list",
   "announcement-open",
   "docs-reference-get",
@@ -100,6 +105,16 @@ api.onNetworkEntry = (callback) => {
   const listener = (_event, value) => callback(value);
   ipcRenderer.on("network-entry", listener);
   return () => ipcRenderer.removeListener("network-entry", listener);
+};
+api.onMcpChanged = (callback) => {
+  const listener = (_event, value) => callback(value);
+  ipcRenderer.on("mcp-changed", listener);
+  return () => ipcRenderer.removeListener("mcp-changed", listener);
+};
+api.onWorkspaceChanged = (callback) => {
+  const listener = () => callback();
+  ipcRenderer.on("workspace-changed", listener);
+  return () => ipcRenderer.removeListener("workspace-changed", listener);
 };
 api.onRealtimeEvent = (callback) => {
   const listener = (_event, value) => callback(value);

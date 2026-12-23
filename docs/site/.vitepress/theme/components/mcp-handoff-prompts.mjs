@@ -1,12 +1,12 @@
 export const MCP_HANDOFF_PROMPTS = Object.freeze({
-  ko: `현재 로컬에서 Free Rider 앱의 MCP 서버를 켜 둔 상태다. 이 환경에서 Free Rider MCP를 현재 사용 중인 AI 에이전트/IDE에 연결해줘.
+  ko: `이 컴퓨터에서 Free Rider 앱이 열려 있고 MCP가 켜져 있다. 이 환경에서 Free Rider MCP를 현재 사용 중인 AI 에이전트/IDE에 연결해줘.
 
 연결 정보:
 - 이름: free-rider
 - transport: Streamable HTTP
 - URL: http://127.0.0.1:48173/mcp
 - 인증: 없음
-- 네트워크 범위: localhost only
+- 네트워크 범위: 이 컴퓨터만 (127.0.0.1)
 
 요구사항:
 1. 현재 클라이언트가 사용하는 MCP 설정 방식과 설정 파일 위치를 먼저 확인한다.
@@ -20,10 +20,18 @@ export const MCP_HANDOFF_PROMPTS = Object.freeze({
 
 Free Rider에서 기대되는 도구:
 - list_collections
+- get_collection
+- set_collection
+- set_folder
+- list_environments
+- set_environment
 - list_requests
 - get_request
 - set_request
+- import_curl
 - send_request
+- get_last_response
+- check_responses
 - get_collection_interceptors
 - set_collection_interceptors
 - list_courses
@@ -45,8 +53,13 @@ Free Rider에서 기대되는 도구:
 - delete_mock_scenario
 - set_mock_rule
 - delete_mock_rule
+- create_mock_from_history
 - list_network_history
-- get_network_entry`,
+- get_network_entry
+- get_git_status
+- commit_collection
+- export_collection
+- delete_item`,
   en: `The Free Rider app's MCP server is already running locally. Connect Free Rider MCP to the AI agent/IDE currently in use in this environment.
 
 Connection information:
@@ -68,10 +81,18 @@ Requirements:
 
 Expected Free Rider tools:
 - list_collections
+- get_collection
+- set_collection
+- set_folder
+- list_environments
+- set_environment
 - list_requests
 - get_request
 - set_request
+- import_curl
 - send_request
+- get_last_response
+- check_responses
 - get_collection_interceptors
 - set_collection_interceptors
 - list_courses
@@ -93,8 +114,13 @@ Expected Free Rider tools:
 - delete_mock_scenario
 - set_mock_rule
 - delete_mock_rule
+- create_mock_from_history
 - list_network_history
-- get_network_entry`
+- get_network_entry
+- get_git_status
+- commit_collection
+- export_collection
+- delete_item`
 })
 
 export function resolveMcpHandoffLocale(value = 'ko') {

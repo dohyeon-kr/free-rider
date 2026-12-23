@@ -90,3 +90,16 @@ test("a screen that could not show the file keeps the original before saving", a
   await store.save({ collections: [] });
   assert.equal((await fs.readdir(dir)).filter((name) => name.includes(".unreadable-")).length, 1);
 });
+
+test("what an AI tool saves keeps the file before it as well, and is refused where the screen shows something else", async (t) => {
+  const { file } = await setup(t);
+  const store = new WorkspaceStore(file, codec, { backup: true });
+  await store.save({ collections: ["first"] });
+  assert.equal(await store.patch((value) => { value.collections = ["agent"]; }, { create: true, backup: true }), true);
+  assert.deepEqual(JSON.parse(codec.decryptString(await fs.readFile(file + ".bak"))).collections, ["first"]);
+  assert.equal(await store.save({ collections: ["old copy"] }, () => false), false);
+  assert.deepEqual(JSON.parse(codec.decryptString(await fs.readFile(file + ".bak"))).collections, ["first"], "a save that was turned down leaves the backup alone");
+  store.keepOriginal();
+  assert.equal(await store.patch((value) => { value.collections = []; }, { create: true, backup: true }), false);
+  assert.deepEqual(JSON.parse(codec.decryptString(await fs.readFile(file))).collections, ["agent"]);
+});

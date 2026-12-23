@@ -56,3 +56,19 @@ test("commitWorkspaceMutation restores the same live state object when persisten
     tabs: [],
   });
 });
+
+test("a failed deletion brings back the collection, and keeps what an AI tool saved meanwhile", async () => {
+  const state = { collections: [{ id: "a", requests: [] }, { id: "b", title: "B", requests: [] }], activeCollection: "a", tabs: [{ cid: "a", kind: "overview", id: null }] };
+  trackWorkspaceState(state);
+  await assert.rejects(commitWorkspaceMutation((live) => {
+    live.collections = live.collections.filter(({ id }) => id !== "a");
+    live.activeCollection = "b";
+    live.tabs = [];
+  }, async () => {
+    state.collections[0].requests.push({ id: "made" });
+    state.collections.push({ id: "new" });
+    throw Error("disk failed");
+  }), /disk failed/);
+  assert.deepEqual(state.collections, [{ id: "a", requests: [] }, { id: "b", title: "B", requests: [{ id: "made" }] }, { id: "new" }]);
+  assert.deepEqual([state.activeCollection, state.tabs], ["a", [{ cid: "a", kind: "overview", id: null }]]);
+});

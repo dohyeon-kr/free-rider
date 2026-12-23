@@ -33,14 +33,14 @@ export function whenFree(run) {
   else run();
 }
 
-// Saves wait for each other, so each one starts from what the one before left.
-export function saveInTurn(run) {
-  return hold(() => {
-    const task = queue.then(run);
-    queue = task.catch(() => {});
-    return task;
-  });
+// Saves, and taking over what an AI tool saved, wait for each other, so each one starts
+// from what the one before left.
+export function takeTurn(run) {
+  const task = queue.then(run);
+  queue = task.catch(() => {});
+  return task;
 }
+export const saveInTurn = (run) => hold(() => takeTurn(run));
 
 // "Save all" of app.js, for the other modules. Fails when it could not save.
 let saver = null;

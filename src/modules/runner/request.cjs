@@ -1,18 +1,21 @@
 const { rows } = require("./context.cjs");
 const { parseJsonExact } = require("./json-text.mjs");
 const { tr } = require("../../i18n.mjs");
-const { missingVariable } = require("../env/active.mjs");
+const { missingVariable, VARIABLE } = require("../env/active.mjs");
 const MULTIPART_MARKER = "__freeRiderMultipart";
 const FORM_URLENCODED = "application/x-www-form-urlencoded";
 
-function variablePattern() {
-  return /\{\{\s*([^{}]+?)\s*\}\}/g;
-}
-
-function interpolateWith(value, resolve) {
-  return String(value).replace(variablePattern(), (_, key) =>
-    String(resolve(key)),
-  );
+// A short text can name the same long value many times over, and parameters can
+// name each other twice in a row. Filled in, that would be more than fits in memory.
+const MAX_FILLED = 100_000_000, MAX_PARAMETER = 10_000_000;
+function interpolateWith(value, resolve, limit = MAX_FILLED) {
+  let size = 0;
+  return String(value).replace(VARIABLE, (_, key) => {
+    const text = String(resolve(key.trim()));
+    size += text.length;
+    if (size > limit) throw Error(tr("변수를 채운 값이 너무 길어요. 서로를 되풀이해서 부르는 파라미터나 아주 긴 값이 있는지 확인해 주세요."));
+    return text;
+  });
 }
 function interpolate(value, variables = {}) {
   return interpolateWith(value, (key) => {
@@ -31,7 +34,7 @@ function parameterLocations(request) {
 function urlTemplateKeys(request) {
   const keys = new Set();
   const target = String(request?.url || "").split(/[?#]/, 1)[0];
-  for (const match of target.matchAll(variablePattern())) keys.add(match[1]);
+  for (const match of target.matchAll(VARIABLE)) keys.add(match[1].trim());
   return keys;
 }
 function resolveRequestVariables(request, variables = {}) {
@@ -54,7 +57,7 @@ function resolveRequestVariables(request, variables = {}) {
     const value = interpolateWith(raw.get(key), (nested) => {
       if (nested !== key && raw.has(nested)) return resolveParameter(nested);
       return interpolate(`{{${nested}}}`, variables);
-    });
+    }, MAX_PARAMETER);
     resolving.delete(key);
     resolved[key] = value;
     return value;
@@ -203,7 +206,9 @@ function jsonPathKeys(path) {
 function extract(body, mapping) {
   const result = {};
   const json = parseJsonExact(body);
-  const read = (keys) => keys.reduce((v, k) => v?.[k], json);
+  // Into objects and lists only. A letter or the length of a text is not a value of
+  // the response, and would tell an AI tool piece by piece what is hidden from it.
+  const read = (keys) => keys.reduce((v, k) => v !== null && typeof v === "object" && Object.hasOwn(v, k) ? v[k] : undefined, json);
   for (const [key, path] of Object.entries(mapping || {})) {
     if (["__proto__", "constructor", "prototype"].includes(key))
       throw Error(tr("잘못된 변수 이름입니다."));
@@ -215,7 +220,10 @@ function extract(body, mapping) {
   }
   return result;
 }
+// The names on the way to a value, to tell what kind of value it is.
+const pathNames = (path) => jsonPathKeys(String(path));
 module.exports = {
+  pathNames,
   interpolate,
   resolveRequestVariables,
   resolveRequestTarget,

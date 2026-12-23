@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const { BrowserWindow, Menu, safeStorage } = require("electron");
+const { connect } = require("./mcp-smoke.cjs");
 const { WorkspaceStore } = require("./modules/workspace/index.cjs");
 
 // Runs only from smoke.cjs: a large workspace whose window is closed, still loading or
@@ -148,15 +149,26 @@ async function run({ js, poll, win, baseUrl, workspacePath }) {
     await until(`!document.querySelector('.work-tab.active .dirty-dot')`);
     // The file before the last save is kept, encrypted.
     assert.equal((await stored(workspacePath + ".bak")).collections[0].requests.at(-1).url, "{{baseUrl}}/window/edited");
-    // MCP reads the file itself, so it may save while the page is loading.
+    // An agent's save reads the file itself, so it may come while the page is loading. The
+    // page's own save may not, and the file before the agent's is kept as well.
     slowSave = 0;
     slowLoad = 400;
     const again = new Promise((resolve) => page.webContents.once("did-finish-load", resolve));
     page.webContents.reload();
     await again;
-    assert.equal(await on(`window.client['workspace-save'](${JSON.stringify(workspace)},{peeked:true})`), true);
+    const { url } = await on(`window.client['mcp-state']()`);
+    const made = connect(url).tool("set_request", { collectionId: "large", name: "Made while loading", url: "{{baseUrl}}/window/made" });
+    const late = await on(`window.client['workspace-save']({collections:[]}).then(()=>'saved',error=>error.message)`);
+    assert.match(late, /아직 불러오지 않아서/);
+    assert.equal((await made).error, undefined);
     await until("Boolean(window.appReady)");
     await on("window.appReady");
+    const has = (value) => value.collections[0].requests.some(({ name }) => name === "Made while loading");
+    assert.deepEqual([has(await stored()), has(await stored(workspacePath + ".bak"))], [true, false]);
+    assert.equal((await stored()).collections[0].requests.length, REQUESTS + 3);
+    choose("Command+S");
+    await settled("저장했습니다");
+    assert.equal(has(await stored()), true, "the page took it over before saving");
     console.log(`[smoke] ${REQUESTS} requests: ${changing.length} commands held back while the window was closed or loading`);
   } finally {
     Object.assign(WorkspaceStore.prototype, { load, save });

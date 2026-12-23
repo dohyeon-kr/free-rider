@@ -94,11 +94,11 @@ function server(overrides = {}) {
     loadWorkspace: async () => fixture(),
     loadNetworkHistory: async () => [],
     runSavedRequest: async (value) => ({ status: 200, selected: value }),
-    saveCollectionInterceptors: async ({ interceptors }) => interceptors,
     loadGeneratedSpec: async () => ({ generated: [], title: "Example", baseUrl: "" }),
     saveWorkspace: async () => true,
     hasUnsavedChanges: () => false,
     reloadWorkspace: async () => {},
+    approve: async () => "allowed",
     ...overrides,
   });
 }
@@ -196,7 +196,9 @@ test("set_request patches editable request fields, preserves identity/sync metad
   assert.equal(request.authConfig.type, "bearer");
   assert.equal(request.authConfig.token, "{{token}}");
   assert.deepEqual(request.openapi, { path: "/users", method: "GET" });
-  assert.deepEqual(request.baseline, { method: "GET", url: "{{baseUrl}}/users" });
+  // The sync baseline is kept, but it only repeats the request, so it is not sent out.
+  assert.equal(request.baseline, undefined);
+  assert.deepEqual(saved.collections[0].requests[0].baseline, { method: "GET", url: "{{baseUrl}}/users" });
   assert.equal(request.manual, false);
   assert.equal(saved.collections[0].requests[0].name, "Create user");
   assert.equal(reloads, 1);
@@ -239,7 +241,7 @@ test("set_request requires an editable field and cannot rewrite request ids", as
   });
 
   assert.equal(result.result.isError, true);
-  assert.match(result.result.content[0].text, /At least one editable request field/);
+  assert.match(result.result.content[0].text, /Unknown argument: id\. set_request takes collectionId, requestId/);
 });
 
 test("get_collection_interceptors returns the saved collection scripts", async () => {
@@ -260,12 +262,9 @@ test("get_collection_interceptors returns the saved collection scripts", async (
 });
 
 test("set_collection_interceptors patches omitted fields and delegates persistence", async () => {
-  let received;
+  let saved;
   const result = await server({
-    saveCollectionInterceptors: async (value) => {
-      received = value;
-      return value.interceptors;
-    },
+    saveWorkspace: async (value) => { saved = value; },
   }).handle({
     jsonrpc: "2.0",
     id: 4,
@@ -279,15 +278,13 @@ test("set_collection_interceptors patches omitted fields and delegates persisten
       },
     },
   });
-  assert.deepEqual(received, {
-    collectionId: "collection-1",
-    interceptors: {
-      enabled: false,
-      before: 'req.headers.set("X-Agent", "1")',
-      after: 'ctx.log("done")',
-    },
+  const { interceptors } = saved.collections.find(({ id }) => id === "collection-1");
+  assert.deepEqual(interceptors, {
+    enabled: false,
+    before: 'req.headers.set("X-Agent", "1")',
+    after: 'ctx.log("done")',
   });
-  assert.deepEqual(JSON.parse(result.result.content[0].text), received.interceptors);
+  assert.deepEqual(JSON.parse(result.result.content[0].text), interceptors);
 });
 
 test("set_collection_interceptors requires at least one interceptor field", async () => {
@@ -342,6 +339,7 @@ test("course tools expose the saved ordered sequence", async () => {
       stepCount: 1,
       stopOnFailure: true,
       mockScenarioId: "",
+      useMockProxy: false,
     },
   ]);
 
@@ -574,6 +572,7 @@ test("network history can be filtered and summary URLs redact credential-like qu
   const entries = [
     {
       id: "entry-1",
+      hidden: [],
       at: 2000,
       collectionId: "collection-1",
       collectionTitle: "Example",
@@ -626,6 +625,7 @@ test("network history can be filtered and summary URLs redact credential-like qu
 test("get_network_entry redacts credential headers, cookies, query parameters and JSON credential fields", async () => {
   const entry = {
     id: "entry-secret",
+    hidden: [],
     at: 2000,
     request: {
       method: "POST",
@@ -682,9 +682,9 @@ test("get_network_entry redacts credential headers, cookies, query parameters an
   assert.equal(value.request.headers["X-Trace-Id"], "trace-1");
   assert.equal(value.cookies.request[0].value, "[REDACTED]");
   assert.equal(value.sensitiveFieldsRedacted, true);
-  assert.match(value.request.body, /"username": "dohyeon"/);
-  assert.match(value.request.body, /"password": "\[REDACTED\]"/);
-  assert.match(value.response.body, /"ok": true/);
+  assert.match(value.request.body, /"username":"dohyeon"/);
+  assert.match(value.request.body, /"password":"\[REDACTED\]"/);
+  assert.match(value.response.body, /"ok":true/);
 });
 
 test("review_openapi returns a short-lived three-way diff without saving", async () => {
@@ -1004,7 +1004,10 @@ test("set_request without requestId creates a new request like the app and retur
     "get_request",
     { collectionId: "collection-1", requestId: created.id },
   );
-  assert.deepEqual(JSON.parse(read.content[0].text), created);
+  const { environment, usedVariables, ...request } = JSON.parse(read.content[0].text);
+  assert.deepEqual(request, created);
+  assert.equal(environment, "Local");
+  assert.deepEqual(usedVariables, [{ name: "baseUrl", source: "environment" }]);
 });
 
 test("set_request create works with only collectionId and uses app defaults", async () => {
@@ -1068,8 +1071,8 @@ test("set_request patches form-urlencoded rows on an existing request", async ()
   const request = JSON.parse(result.content[0].text);
   assert.equal(request.id, "request-1");
   assert.equal(request.bodyType, "form-urlencoded");
-  assert.deepEqual(request.form, { username: "kim", password: "p+w/d=" });
-  assert.deepEqual(calls.saved.collections[0].requests[0].form, request.form);
+  assert.deepEqual(request.form, { username: "kim", password: "[REDACTED]" });
+  assert.deepEqual(calls.saved.collections[0].requests[0].form, { username: "kim", password: "p+w/d=" });
 
   const bad = await callTool(writableServer(fixture()).instance, "set_request", {
     collectionId: "collection-1",
@@ -1084,7 +1087,7 @@ test("tools/list advertises request creation and the form-urlencoded body type",
   const result = await server().handle({ jsonrpc: "2.0", id: 3, method: "tools/list", params: {} });
   const tool = result.result.tools.find((item) => item.name === "set_request");
   assert.deepEqual(tool.inputSchema.required, ["collectionId"]);
-  assert.match(tool.description, /Omit requestId to create/);
+  assert.match(tool.description, /omit requestId/);
   assert.deepEqual(tool.inputSchema.properties.bodyType.enum, [
     "json",
     "text",

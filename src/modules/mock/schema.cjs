@@ -1,9 +1,11 @@
 "use strict";
 
+const vm = require("node:vm");
+const { CHECK_TOO_LONG } = require("../../ui/mock-rules.mjs");
+
 // OpenAPI response contracts have already had local $refs expanded during sync.
 // Do not silently accept unresolved refs or unsatisfied generation constraints.
 const MAX_DEPTH = 18;
-function equal(a,b) { return JSON.stringify(a) === JSON.stringify(b); }
 function error(path, detail) { return path + ": " + detail; }
 function typeOf(value) { return value === null ? "null" : Array.isArray(value) ? "array" : typeof value; }
 function matchesType(value, type) {
@@ -12,29 +14,78 @@ function matchesType(value, type) {
   if (type === "number") return typeof value === "number" && Number.isFinite(value);
   return typeOf(value) === type;
 }
-function validate(schema, value, path="$", depth=0) {
+// A value that must not be described, only its type: MCP uses this for secrets.
+// Whether it fits a pattern or a constant would give it away piece by piece.
+class Hidden { constructor(value) { this.type = typeOf(value); this.whole = Number.isInteger(value); } }
+function fitsType(hidden, type) {
+  if (Array.isArray(type)) return type.some(t => fitsType(hidden,t));
+  return type === "integer" ? hidden.whole : type === hidden.type;
+}
+// Patterns and the size of a schema come from a document, and a bad one must not
+// stop the app. Every item of a list is checked, so the limit is for the whole
+// check. A check that was given up has no result: it throws CheckTooLong.
+class CheckTooLong extends Error {
+  constructor() { super(CHECK_TOO_LONG); }
+}
+class CheckTime {
+  constructor(ms=1000) { this.end = performance.now()+ms; this.work = 0; }
+  // `size`: how much is about to be done, in about a microsecond each.
+  spend(size=1) {
+    this.work += size;
+    if (this.work < 256) return;
+    this.work = 0;
+    if (performance.now() > this.end) throw new CheckTooLong();
+  }
+  get left() { return Math.ceil(this.end-performance.now()); }
+}
+let sandbox = null;
+function fitsPattern(pattern, value, time) {
+  if (time.left <= 0) throw new CheckTooLong();
+  sandbox ||= vm.createContext({});
+  Object.assign(sandbox,{pattern,value});
+  try {
+    return vm.runInContext('new RegExp(pattern,"u").test(value)',sandbox,{timeout:Math.min(100,time.left)});
+  } catch (cause) {
+    if (cause?.code === "ERR_SCRIPT_EXECUTION_TIMEOUT") throw new CheckTooLong();
+    throw cause;
+  }
+}
+function validate(schema, value, path="$", depth=0, time=new CheckTime()) {
+  time.spend();
   if (depth > MAX_DEPTH) return [error(path,"schema depth exceeded")];
   if (!schema || typeof schema !== "object") return [];
   if (schema.$ref) return [error(path,"unresolved $ref: " + schema.$ref)];
   if (schema.nullable === true && value === null) return [];
-  let problems = [];
+  if (value instanceof Hidden) return schema.type && !fitsType(value,schema.type)
+    ? [error(path,"expected " + JSON.stringify(schema.type) + ", got " + value.type)] : [];
+  const problems = [];
+  // Not push(...list): a long list of problems would be too many arguments.
+  const add = (list) => { for (const item of list) problems.push(item); };
+  const fits = (branch) => !validate(branch,value,path,depth+1,time).length;
   if (schema.type && !matchesType(value,schema.type))
     return [error(path,"expected " + JSON.stringify(schema.type) + ", got " + typeOf(value))];
-  if (schema.const !== undefined && !equal(value,schema.const)) problems.push(error(path,"const mismatch"));
-  if (schema.enum && !schema.enum.some(item=>equal(item,value))) problems.push(error(path,"enum mismatch"));
-  if (schema.allOf) for (const s of schema.allOf) problems.push(...validate(s,value,path,depth+1));
-  if (schema.anyOf?.length && !schema.anyOf.some(s=>!validate(s,value,path,depth+1).length))
+  if (schema.const !== undefined || schema.enum) {
+    const text = JSON.stringify(value);
+    const same = (item) => { time.spend(1+(text.length>>8)); return JSON.stringify(item) === text; };
+    if (schema.const !== undefined && !same(schema.const)) problems.push(error(path,"const mismatch"));
+    if (schema.enum && !schema.enum.some(same)) problems.push(error(path,"enum mismatch"));
+  }
+  if (schema.allOf) for (const s of schema.allOf) add(validate(s,value,path,depth+1,time));
+  if (schema.anyOf?.length && !schema.anyOf.some(fits))
     problems.push(error(path,"no anyOf branch matches"));
-  if (schema.oneOf?.length && schema.oneOf.filter(s=>!validate(s,value,path,depth+1).length).length !== 1)
+  if (schema.oneOf?.length && schema.oneOf.filter(fits).length !== 1)
     problems.push(error(path,"expected exactly one matching oneOf branch"));
   if (typeof value === "string") {
     if (value.length < (schema.minLength ?? 0)) problems.push(error(path,"below minLength"));
     if (schema.maxLength !== undefined && value.length > schema.maxLength) problems.push(error(path,"above maxLength"));
     if (schema.pattern) {
       try {
-        if (schema.pattern.length > 200 || value.length > 4000 || !new RegExp(schema.pattern,"u").test(value))
+        if (schema.pattern.length > 200 || value.length > 4000 || !fitsPattern(schema.pattern,value,time))
           problems.push(error(path,"pattern mismatch/unsupported"));
-      } catch { problems.push(error(path,"invalid pattern")); }
+      } catch (cause) {
+        if (cause instanceof CheckTooLong) throw cause;
+        problems.push(error(path,"invalid pattern"));
+      }
     }
     if (schema.format === "email" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)) problems.push(error(path,"invalid email"));
     if (schema.format === "uuid" && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) problems.push(error(path,"invalid uuid"));
@@ -61,15 +112,15 @@ function validate(schema, value, path="$", depth=0) {
     if (value.length < (schema.minItems??0)) problems.push(error(path,"below minItems"));
     if (schema.maxItems !== undefined && value.length>schema.maxItems) problems.push(error(path,"above maxItems"));
     if (schema.uniqueItems && new Set(value.map(JSON.stringify)).size !== value.length) problems.push(error(path,"items must be unique"));
-    if (schema.items) value.forEach((item,index)=>problems.push(...validate(schema.items,item,path+"["+index+"]",depth+1)));
+    if (schema.items) value.forEach((item,index)=>add(validate(schema.items,item,path+"["+index+"]",depth+1,time)));
   }
   if (value && !Array.isArray(value) && typeof value === "object") {
     for(const key of schema.required||[]) if(!Object.hasOwn(value,key)) problems.push(error(path+"."+key,"required"));
     for(const [key,item] of Object.entries(value)) {
-      if (Object.hasOwn(schema.properties||{},key)) problems.push(...validate(schema.properties[key],item,path+"."+key,depth+1));
+      if (Object.hasOwn(schema.properties||{},key)) add(validate(schema.properties[key],item,path+"."+key,depth+1,time));
       else if (schema.additionalProperties === false) problems.push(error(path+"."+key,"unexpected property"));
       else if (schema.additionalProperties && typeof schema.additionalProperties === "object")
-        problems.push(...validate(schema.additionalProperties,item,path+"."+key,depth+1));
+        add(validate(schema.additionalProperties,item,path+"."+key,depth+1,time));
     }
     if (Object.keys(value).length < (schema.minProperties??0)) problems.push(error(path,"below minProperties"));
     if (schema.maxProperties !== undefined && Object.keys(value).length > schema.maxProperties) problems.push(error(path,"above maxProperties"));
@@ -148,4 +199,4 @@ function responseFor(request, rule) {
   }
   return {status:Number(status),mediaType,body:JSON.stringify(body),headers:rule.headers||{}};
 }
-module.exports={validate,generate,responseFor};
+module.exports={CheckTooLong,Hidden,validate,generate,responseFor};

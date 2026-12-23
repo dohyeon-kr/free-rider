@@ -37,3 +37,11 @@ test("very long strings and escaped quotes are formatted", () => {
   const value = { long: "x".repeat(20 * 1024 * 1024), "a\\": "\\\"", b: "\\" };
   assert.equal(formatJson(JSON.stringify(value)) === JSON.stringify(value, null, 2), true);
 });
+
+test("extract goes into objects and lists only, never into a text", () => {
+  const body = '{"accessToken":"issued-token","n":12345,"list":["ab","cd"],"odd":{"length":3,"0":"zero"}}';
+  for (const path of ["$.accessToken[0]", "$.accessToken.0", "accessToken.0", '$["accessToken"]["3"]', "$.accessToken.length", "$.accessToken.at", "$.list[0][1]", "$.list[0].length", "$.n.0", "$.list.map.name", "$.odd.constructor.name"])
+    assert.throws(() => extract(body, { x: path }), /찾을 수 없/, path);
+  assert.deepEqual(extract(body, { a: "$.list[1]", b: "$.list.length", c: "$.odd.length", d: "$.odd[0]", e: "$.accessToken" }),
+    { a: "cd", b: "2", c: "3", d: "zero", e: "issued-token" });
+});

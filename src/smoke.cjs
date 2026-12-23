@@ -129,6 +129,7 @@ async function run(win) {
   };
   await poll(() => js("Boolean(window.appReady)"));
   await js("window.appReady");
+  await require("./mcp-smoke.cjs").notice({ js, poll, screenshot });
   // SMOKE_ONLY=daily runs one group of checks while working on it.
   if (process.env.SMOKE_ONLY) return require(`./${process.env.SMOKE_ONLY}-smoke.cjs`).run({ js, poll, win, baseUrl, screenshot, workspacePath });
   if(!await js(`!!document.querySelector("[data-view=overview]")&&document.querySelector("#activeTitle").textContent==="Workspace API"`))throw Error("Overview did not initialize");
@@ -341,6 +342,7 @@ async function run(win) {
   await require("./language-smoke.cjs").run({ js, poll, screenshot });
   await require("./git-create-smoke.cjs").run({ js, poll, win, gitPath });
   await require("./spec-auth-smoke.cjs").run({ js, poll, baseUrl, win });
+  await require("./mcp-smoke.cjs").run({ js, poll, win, screenshot, workspacePath });
   await require("./dialog-smoke.cjs").run({ js, poll, win, baseUrl, workspacePath });
   // Last: it closes the window.
   await require("./window-smoke.cjs").run({ js, poll, win, baseUrl, workspacePath });

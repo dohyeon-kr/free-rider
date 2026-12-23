@@ -42,7 +42,7 @@ const copy = {
     openapi: { body: 'OpenAPI 3.x 파일이나 URL을 연결해 바뀐 점과 BREAKING 표시를 확인하고, 체크한 항목만 적용해요.', frame: 'Free Rider 앱의 OpenAPI 변경 검토 화면' },
     git: { body: '환경 값과 Auth에 직접 적은 비밀값을 비운 open-api.collection.json 파일을 만들고, diff를 보여 준 뒤 커밋해요.', frame: 'Free Rider 앱의 Git 커밋 화면' },
     ride: { body: 'Ride는 저장한 HTTP 요청을 순서대로 실행해 상태와 시간을 보여 주고, 첫 실패에서 멈출 수도 있어요.', frame: 'Free Rider 앱의 Ride 실행 화면' },
-    mcp: { body: 'Claude Code, Codex 같은 에이전트가 요청을 만들고 보내고, 스펙 변경을 검토하고, Ride와 Mock Server를 실행해요.', off: '서버는 기본으로 꺼져 있고, 이 Mac에서만 연결할 수 있어요.' },
+    mcp: { body: 'Claude Code, Codex 같은 에이전트가 실패한 요청의 원인을 찾고, 말로 Ride를 만들고, 서버 코드로 컬렉션을 만들어요.', off: '처음부터 켜져 있고 언제든 끌 수 있어요. 이 Mac에서만 연결되고, 비밀값은 가려서 보내요.' },
     proof: {
       body: '항목마다 직접 확인할 수 있는 링크를 달았어요.',
       version: '최신 릴리스를 GitHub에서 읽어 와요', source: 'GitHub에 공개되어 있어요', price: '무료이고 유료 요금제가 없어요',
@@ -69,7 +69,7 @@ const copy = {
     openapi: { body: 'Connect an OpenAPI 3.x file or URL, check what changed and what is BREAKING, then apply only what you tick.', frame: 'The OpenAPI review screen of the Free Rider app' },
     git: { body: 'The app writes open-api.collection.json with environment values and Auth secrets left blank, shows the diff and commits it.', frame: 'The Git commit screen of the Free Rider app' },
     ride: { body: 'Ride runs saved HTTP requests with status and time for each, and can stop at the first failure.', frame: 'The Ride screen of the Free Rider app' },
-    mcp: { body: 'Claude Code, Codex and other agents can create and send requests, review spec changes, and run a Ride or the Mock Server.', off: 'The server is off by default and only this Mac can connect to it.' },
+    mcp: { body: 'Claude Code, Codex and other agents can find why a request failed, build a Ride from words, and make a collection from server code.', off: 'It is on from the start and you can turn it off any time. Only this Mac can connect, and secrets stay hidden.' },
     proof: {
       body: 'Each row links to where you can confirm it.',
       version: 'Read from the latest GitHub release', source: 'Public repository on GitHub', price: 'Free, with no paid tier',

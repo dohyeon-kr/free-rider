@@ -13,7 +13,7 @@ import { headerList, numberedLines, statusLine } from "./response-parts.js";
 const syncReviews = new Map();
 import { specAuthEditor } from "./spec-auth.js";
 import { mockServerView, focusMockEndpoint } from "./mock-server.js";
-import { ensureEndpointMockRule } from "./mock-rules.mjs";
+import { checkProblem, ensureEndpointMockRule, previewProblem } from "./mock-rules.mjs";
 import { mockServerConfig, mockUpstreamSetting } from "./mock-upstream.mjs";
 import { prepareCapturedRule, applyCapturedRule, matchRequest } from "./mock-capture.mjs";
 import { routeRideThroughMockProxy, resolveRideUpstream } from "./ride-proxy.mjs";
@@ -38,12 +38,15 @@ const requestHistory = new RequestHistory();
 import { isCurl, parseCurl } from "../modules/curl/index.mjs";
 import { $, el, button, icon, input, select, textarea, field, table } from "./dom.js";
 import { action, modal, showError, status } from "./dialog.js";
-import { isHeld, onHold, saveInTurn, setSaver, whenFree } from "./saving.mjs";
+import { isHeld, onHold, saveInTurn, setSaver, takeTurn, whenFree } from "./saving.mjs";
 import { commitSaved, mergeChanged, unsavedCollections } from "./save-commit.mjs";
+import { mergeObject, mergeSaved } from "./merge-saved.mjs";
 import { shareNotice } from "./share-notice.mjs";
 import { folderContents, movedPath, parentPath, removeFolder } from "./folders.mjs";
 import { binaryType } from "./response-text.mjs";
 import { formatJson } from "../modules/runner/json-text.mjs";
+import { readyToSend } from "../modules/runner/ready.mjs";
+import { mcpSetting } from "./mcp-control.js";
 import {
   openApiBadge,
   parameterSchemaView,
@@ -90,6 +93,7 @@ let state = {
   },
   dirty = new Set(),
   savedCollections = new Map(),
+  savedSelection = {},
   collapsed = new Set(),
   responses = new Map(),
   executionLogs = new Map(),
@@ -156,6 +160,7 @@ function mark(col = c(), { history: trackHistory = true } = {}) {
 const savedForm = (col, from = state) => JSON.stringify([col, from.mockServer]);
 function rememberSaved(from = state) {
   savedCollections = new Map(from.collections.map((col) => [col.id, savedForm(col, from)]));
+  savedSelection = structuredClone(from.selectedEnvironments || {});
 }
 // Discarding or undoing the last edit leaves nothing to save.
 function refreshDirty(col) {
@@ -2367,23 +2372,9 @@ async function sendRequest(col, r, {
   const off = offVariablesUsed(environment, [r, col.headers, col.authConfig, col.folders], fixedInterceptors || col.interceptors);
   if (off.length) logExecution(col.id + r.id, "info", tr`꺼 둔 환경변수라 쓰지 않음: ${off.join(", ")}`);
   status(tr`${r.name} 보내는 중…`);
-  let result;
+  let result, refused = false;
   try {
-    const ready = structuredClone(r);
-    if (ready.bodyType === "none") ready.body = "";
-    if (
-      ready.bodyType === "json" &&
-      ready.body &&
-      !rowList(ready.headers).some(
-        (h) => h.key.toLowerCase() === "content-type",
-      )
-    ) {
-      ready.headers = [
-        ...rowList(ready.headers),
-        { key: "Content-Type", value: "application/json", enabled: true },
-      ];
-    }
-    result = await api.send(ready, environment, col, structuredClone(fixedInterceptors || col.interceptors || {}));
+    result = await api.send(readyToSend(r), environment, col, structuredClone(fixedInterceptors || col.interceptors || {}));
     for(const line of result.logs || []) logExecution(col.id+r.id,"info",line);
     if(result.scriptError) logExecution(col.id+r.id,"error",result.scriptError);
     logExecution(col.id + r.id, "info", "HTTP " + result.status + " · " + result.elapsed + " ms");
@@ -2392,20 +2383,24 @@ async function sendRequest(col, r, {
       `${r.name}: ${result.status}${result.variables.length ? tr` · 변수 저장: ${result.variables.join(", ")}` : ""}`,
     );
   } catch (e) {
-    const cancelled = fromRunner ? rideManualStop : sending.cancelled;
+    // The person said no to the address: nothing was sent, and nothing went wrong.
+    refused = !fromRunner && e.message.includes(tr("보내지 않았어요. 주소를 확인한 뒤 다시 보내요."));
+    const cancelled = fromRunner ? rideManualStop : sending.cancelled || refused;
     const elapsed = Math.round(performance.now() - startedAt);
     result = { status: 0, body: "", error: e.message, headers: {}, elapsed, cancelled };
     logExecution(col.id + r.id, cancelled ? "info" : "error", e.message);
-    if (cancelled) status(tr`${r.name} 요청을 취소했습니다.`);
+    if (refused) status(tr("보내지 않았어요. 주소를 확인한 뒤 다시 보내요."));
+    else if (cancelled) status(tr`${r.name} 요청을 취소했습니다.`);
     else if (fromRunner) status(tr`${r.name} 요청 실패: ${e.message}`);
     else showError(tr`${r.name} 요청 실패: ${e.message}`);
   }
-  if (!apart) {
+  if (!apart && !refused) {
     responses.set(col.id + r.id, result);
     // Compare goes back to the newest pair, unless only the older side was chosen.
     if (compared.get(col.id + r.id)?.right) compared.delete(col.id + r.id);
   }
-  history = addResponse(history, {
+  // What was not sent has no answer to show or to compare.
+  if (!refused) history = addResponse(history, {
     id: col.id + r.id,
     time: Date.now(),
     environment: environment.name,
@@ -2748,14 +2743,19 @@ function beginSyncReview(col, result) {
   status(tr("변경 검토 후 반영할 엔드포인트를 선택하세요."));
 }
 async function saveCollectionTransaction(col,next) {
-  await saveInTurn(async () => {
-    const before=structuredClone(col), snapshot=structuredClone(state);
-    snapshot.collections=snapshot.collections.map(c=>c.id===col.id?next:c);
-    snapshot.collapsed=[...collapsed];
-    const kept=t=>t.cid!==col.id || t.kind!=="request" || next.requests.some(r=>r.id===t.id);
-    snapshot.tabs=snapshot.tabs.filter(kept);
-    await storeWorkspace(snapshot);
-    mergeChanged(col,before,next);
+  const before=structuredClone(col), kept=t=>t.cid!==col.id || t.kind!=="request" || next.requests.some(r=>r.id===t.id);
+  await saveInTurn(async()=>{
+    let written;
+    const snapshot=await storeWorkspace(()=>{
+      const value=structuredClone(state);
+      // An AI tool may have changed this collection since `next` was made from it.
+      if(JSON.stringify(col)!==JSON.stringify(before)) mergeObject(next,before,structuredClone(col));
+      written=structuredClone(col);
+      value.collections=value.collections.map(c=>c.id===col.id?structuredClone(next):c);
+      value.tabs=value.tabs.filter(kept);
+      return value;
+    });
+    mergeChanged(col,written,next);
     state.tabs=state.tabs.filter(kept);
     requestHistory.discardCollection(col.id);
     await markSaved(snapshot);
@@ -3386,15 +3386,23 @@ function applyRequestHistory(direction) {
   status(direction === "redo" ? tr("변경을 다시 적용했습니다.") : tr("변경을 되돌렸습니다."));
   return true;
 }
-async function storeWorkspace(snapshot) {
+// How many writes of AI tools the page has taken over; main.cjs counts them. It
+// refuses a save that has not seen the last one, because that save would put an
+// older copy over it. `build` makes the workspace again after taking it over.
+let seenRevision;
+async function storeWorkspace(build) {
   if (!ready) throw Error(tr("저장된 작업을 아직 불러오지 않아서 저장하지 않았어요. 잠시 뒤 다시 저장해 주세요."));
-  await api["workspace-save"](snapshot);
+  for (;;) {
+    const snapshot = build();
+    snapshot.collapsed = [...collapsed];
+    const result = await api["workspace-save"](snapshot, { seen: seenRevision });
+    if (!result?.stale) return snapshot;
+    await mergeFromFile();
+  }
 }
 function persist(only = null) {
   return saveInTurn(async () => {
-    const snapshot = drafts.snapshot(state, only);
-    snapshot.collapsed = [...collapsed];
-    await storeWorkspace(snapshot);
+    const snapshot = await storeWorkspace(() => drafts.snapshot(state, only));
     // Commit only after durable storage succeeds; preserve object references used by views.
     commitSaved(state, snapshot, only);
     await markSaved(snapshot);
@@ -3405,6 +3413,9 @@ function persist(only = null) {
 // except what changed while it was written.
 async function markSaved(snapshot) {
   rememberSaved(snapshot);
+  await countUnsaved();
+}
+async function countUnsaved() {
   dirty = unsavedCollections(state.collections, savedCollections, savedForm,
     (col) => col.requests.some((r) => drafts.changed(col.id, r)));
   await api["set-dirty"](dirty.size > 0);
@@ -3634,6 +3645,7 @@ function showSettings() {
     el("div", {},
       field(tr("화면 언어"), picker),
       el("p", { class: "hint", text: tr("바꾸면 바로 적용해요. 컬렉션과 직접 지은 이름은 그대로 둬요.") }),
+      api.onMcpChanged ? mcpSetting() : null,
     ),
     () => true,
     tr("닫기"),
@@ -3722,12 +3734,15 @@ const COMMANDS = {
   "find-next": () => isFinding() ? findStep(1) : COMMANDS["find-response"](),
   "find-previous": () => isFinding() ? findStep(-1) : COMMANDS["find-response"](),
 };
+// Behind an open dialog, a question of an AI tool included, nothing may change.
+// Quick find is one too, but takes some of the keys itself.
+const behindDialog = () => !!document.querySelector("dialog[open]:not(#quickFind)");
 // The keys, the macOS menu and quick find all come through here.
 function handleAppShortcut(shortcut) {
   if (!ready) return;
   // Cancelling changes nothing that is being saved.
   if (isHeld() && shortcut !== "cancel-request") return whenFree(() => handleAppShortcut(shortcut));
-  if ($("dialog").open) return;
+  if (behindDialog()) return;
   if (quickFindOpen()) {
     // The same keys close it again, and ⌘Enter sends or runs what is chosen.
     if (shortcut === "quick-find") closeQuickFind();
@@ -3811,7 +3826,7 @@ function quickFindItems() {
   for (const [id, name, icon, words] of [
     ["networkButton", "Track", "activity", "network history"], ["announcementButton", tr("공지"), "bell", "news"],
     ["newCollection", tr("새 컬렉션"), "plus", "collection"], ["exportActiveCollection", tr("현재 컬렉션 내보내기"), "file-down", "export share"],
-    ["mcpButton", $("mcpButton").title, "server", "mcp"], ["updateButton", tr("업데이트 확인"), "arrow-down", "update version"],
+    ["mcpButton", tr("MCP 열기"), "server", "mcp ai agent claude codex cursor"], ["updateButton", tr("업데이트 확인"), "arrow-down", "update version"],
   ]) {
     const control = $(id);
     const inMenu = control?.closest("[popover]");
@@ -3833,7 +3848,7 @@ api.onSaveBeforeClose?.(() =>
   }),
 );
 document.addEventListener("keydown", (e) => {
-  if (!ready || $("dialog").open) return;
+  if (!ready || behindDialog() || quickFindOpen()) return;
   if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "z" && active()?.kind === "request") {
     if (!undoesRequestEdit(document.activeElement)) return;
     e.preventDefault();
@@ -3897,7 +3912,7 @@ async function captureNetworkResponse(entryId) {
       const {request,rule}=proposed();
       const result=await api["mock-preview"](request,rule);
       error.textContent=tr`검증 통과: HTTP ${result.status}`;
-    }catch(e){error.textContent=tr`검증 실패: ${e.message}`;}
+    }catch(e){error.textContent=previewProblem(e);}
   });
   const content=el("div",{class:"mock-capture-dialog"},
     el("p",{text:tr("Network 응답을 선택한 컬렉션의 Mock 규칙으로 등록합니다. 실제 API 요청이나 기존 응답은 변경하지 않습니다.")}),
@@ -3933,7 +3948,7 @@ async function captureNetworkResponse(entryId) {
       status(tr`Mock 규칙을 추가했습니다. 워크스페이스 저장을 눌러 보관하세요.${note}`);
       return true;
     }catch(e) {
-      error.textContent=tr`추가 실패: ${e.message}`;
+      error.textContent=tr`추가 실패: ${checkProblem(e)}`;
       return false;
     }
   },tr("Mock 규칙 추가"));
@@ -4085,9 +4100,19 @@ function drawWorkspace() {
   }
 }
 async function loadWorkspace() {
-  let loadError = null, drawError = null;
   ready = false;
+  // In turn, so that what an AI tool saves meanwhile is taken over afterwards.
+  const { loadError, drawError } = await takeTurn(readWorkspace);
+  // From here on a save is taken from this page, and a command that waited for it runs.
+  await api["workspace-ready"]?.(!loadError);
+  if (loadError) return showLoadError(loadError);
+  if (drawError) showDrawError(drawError);
+  void reconnectRepositories();
+}
+async function readWorkspace() {
+  let loadError = null, drawError = null;
   try {
+    seenRevision = await api["workspace-revision"]?.();
     const saved = await api["workspace-load"]();
     if (saved) applyWorkspace(saved);
   } catch (error) {
@@ -4112,10 +4137,52 @@ async function loadWorkspace() {
   rememberSaved();
   ready = true;
   for (const node of document.body.children) node.inert = isHeld();
-  // From here on a save is taken from this page, and a command that waited for it runs.
-  await api["workspace-ready"]?.(!loadError);
-  if (loadError) return showLoadError(loadError);
-  if (drawError) showDrawError(drawError);
-  void reconnectRepositories();
+  return { loadError, drawError };
 }
+// An AI tool changed the saved workspace. What it changed is put into the one on
+// screen; what the person changed or is typing stays (merge-saved.mjs).
+let composing = false;
+document.addEventListener("compositionstart", () => { composing = true; });
+document.addEventListener("compositionend", () => { composing = false; });
+async function mergeFromFile() {
+  const revision = await api["workspace-revision"]();
+  const saved = await api["workspace-load"]({ peek: true });
+  if (!Array.isArray(saved?.collections)) throw Error(tr("저장된 작업 공간을 다시 읽지 못했어요."));
+  const theirs = saved.collections.map(normalize);
+  // Drawing the page again would end a Korean letter that is still being put together.
+  while (composing) await new Promise((resolve) => document.addEventListener("compositionend", resolve, { once: true }));
+  const parts = [...savedCollections].map(([id, text]) => [id, JSON.parse(text)]);
+  // From here to the end nothing waits, so no key can fall in between.
+  const changed = mergeSaved({ state, drafts, base: new Map(parts.map(([id, [col]]) => [id, col])), theirs });
+  for (const id of changed.requests) requestHistory.discard(...JSON.parse(id));
+  for (const id of [...changed.collections, ...changed.removed]) syncReviews.delete(id);
+  const selected = JSON.stringify(state.selectedEnvironments);
+  mergeObject(state.selectedEnvironments, savedSelection, saved.selectedEnvironments || {});
+  const mockServer = parts.length ? parts[0][1][1] ?? undefined : state.mockServer;
+  rememberSaved({ collections: theirs, mockServer, selectedEnvironments: saved.selectedEnvironments });
+  seenRevision = revision;
+  const exists = (tab) => {
+    const col = state.collections.find((item) => item.id === tab.cid);
+    return col && (tab.kind !== "request" || col.requests.some((item) => item.id === tab.id));
+  };
+  state.tabs = state.tabs.filter(exists);
+  if (!state.collections.some((col) => col.id === state.activeCollection)) state.activeCollection = state.collections[0]?.id || null;
+  if (!active()) state.activeTab = state.tabs.length ? key(state.tabs.at(-1)) : null;
+  const marked = countUnsaved();
+  if (!state.activeTab && c()) open("overview");
+  else if (changed.any || selected !== JSON.stringify(state.selectedEnvironments)) render();
+  await marked;
+  return changed;
+}
+async function takeSavedWorkspace() {
+  // Without holding the page still: putting it together is one step, and typing goes on.
+  const changed = await takeTurn(async () =>
+    await api["workspace-revision"]() === seenRevision ? null : mergeFromFile());
+  if (!changed) return;
+  if (changed.added.size) void reconnectRepositories();
+  const running = await api["mock-state"]();
+  const mocked = running.enabled && state.collections.find((col) => col.id === running.collectionId);
+  if (mocked && !running.scenarioLocked) await syncRunningMockEnvironment(mocked);
+}
+api.onWorkspaceChanged?.(() => action(takeSavedWorkspace));
 window.appReady = loadWorkspace();

@@ -186,7 +186,8 @@ export function createDemoClient({ delay = 420, onEvent = () => {}, copy, view =
     'request-file-select', 'request-file-status', 'request-file-release',
     'import-env', 'env-connect', 'env-read', 'env-write', 'env-parse',
     'open-collection', 'save-collection', 'git-open', 'git-status', 'git-save',
-    'git-diff', 'git-commit', 'mcp-state', 'mcp-toggle', 'announcement-list',
+    'git-diff', 'git-commit', 'mcp-state', 'mcp-toggle', 'mcp-notice-seen',
+    'mcp-answer', 'mcp-forget', 'mcp-undo', 'announcement-list',
     'announcement-open', 'docs-reference-get', 'docs-reference-open',
     'update-state', 'update-check', 'update-install',
   ]) api[name] = desktopOnly;

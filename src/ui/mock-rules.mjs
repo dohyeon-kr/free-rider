@@ -1,6 +1,14 @@
 import {endpointPath} from "./mock-capture.mjs";
 import { tr } from "../i18n.mjs";
 
+// Only the text of an error reaches the window, so this text says which one it is.
+export const CHECK_TOO_LONG="The check against the OpenAPI schema took too long and was stopped.";
+const stopped=(error)=>error.message.includes(CHECK_TOO_LONG);
+export const checkProblem=(error)=>stopped(error)
+  ? tr("검사를 끝내지 못했어요. 시간이 너무 오래 걸려서 멈췄어요. 응답이 명세와 맞는지는 알 수 없어요. 명세의 pattern이 느릴 수 있어요.")
+  : error.message;
+export const previewProblem=(error)=>stopped(error) ? checkProblem(error) : tr`검증 실패: ${error.message}`;
+
 export function filterMockEndpoints(endpoints, query) {
   const terms=String(query||"").trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
   if(!terms.length)return endpoints;

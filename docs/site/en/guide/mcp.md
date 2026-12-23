@@ -1,252 +1,247 @@
 # MCP Server
 
-When the app is running, Free Rider can expose a local MCP server. A separate MCP process does not read or decrypt workspace files directly. Instead, the MCP server reuses Free Rider's existing request execution path.
+While Free Rider is open, AI tools such as Claude Code, Codex and Cursor can read your collections, create and send requests, and run Rides and the Mock Server. The app does not run any AI itself. You connect the tool you already use.
 
-## Turn it on and off
+MCP opens on this computer only and refuses web pages. Secrets such as Auth, environment values and cookies are hidden. Deleting, committing and sending to a server for the first time are asked in the app first.
 
-Click the `MCP off` button at the bottom of the app to start the server.
+## Turn it on and off {#on-off}
 
-- Default state: off
+MCP is **on from the start**. The app says so once, at the bottom right of the window.
+
+- To turn it off or on, click **MCP on** at the bottom right and change **Turn on MCP**. **Settings** and [quick find](./requests.md#quick-find) also have **Open MCP**.
+- Once you turn it off, it stays off until you turn it on again, also after a restart or an update.
 - Address: `http://127.0.0.1:48173/mcp`
-- Binding: localhost only
-- Click the button again to stop it immediately
 
-When enabled, the button displays `MCP :48173`.
+If it says **MCP not running**, click it to see why. Usually another program uses port 48173, or a second Free Rider is open. Close that program and click **Try again**. The rest of the app works even when MCP does not start.
 
-::: tip Save before using MCP
-MCP reads collections, requests, Environments, and Interceptor settings from the saved workspace. Save the workspace first if you want an AI client to use edits that are still open in the editor or apply Interceptor/OpenAPI changes.
+## Connect an AI tool {#connect}
+
+Pick your tool on the app's MCP screen and click **Copy**, or add it yourself.
+
+**Claude Code**: run this once in a terminal.
+
+```sh
+claude mcp add --transport http --scope user free-rider http://127.0.0.1:48173/mcp
+```
+
+**Codex**: run this once in a terminal.
+
+```sh
+codex mcp add free-rider --url http://127.0.0.1:48173/mcp
+```
+
+**Cursor**: add this to `~/.cursor/mcp.json`.
+
+```json
+{ "mcpServers": { "free-rider": { "url": "http://127.0.0.1:48173/mcp" } } }
+```
+
+**VS Code**: add this to `.vscode/mcp.json`.
+
+```json
+{ "servers": { "free-rider": { "type": "http", "url": "http://127.0.0.1:48173/mcp" } } }
+```
+
+For other tools, add the address above as a Streamable HTTP server. To let an AI set up the connection, give it this prompt.
+
+<McpHandoffPrompt locale="en" />
+
+::: tip Check where the AI tool runs
+Free Rider MCP listens only on `127.0.0.1`. If the tool runs in a VM, a container or on a remote server, its `127.0.0.1` is not this computer, so it cannot connect.
 :::
 
-## Available tools
+## Three jobs to start with {#prompts}
 
-| Tool | Description |
+Three common jobs come as MCP prompts. In Claude Code, type `/` and pick one. Asking in your own words works too.
+
+- **`diagnose_request` · Find why a request failed**: looks at the request, response, script logs and OpenAPI spec. It tries a fixed request without saving, then saves it if you want. Leave the name empty to use the most recent failure.
+- **`build_ride` · Build a Ride from words**: say "sign up, log in, then order". It picks the order, passes response values on as variables, and runs it to check.
+- **`collection_from_code` · Make a collection from server code**: run it in the server's folder. It reads routes, bodies, auth and responses and builds a collection.
+
+## What the app asks you first {#approval}
+
+Reading, creating and sending to a server you already use are not asked. Neither is an AI tool changing something an AI tool made. For the following, a window opens in the app and nothing happens until you allow it.
+
+- **Asked every time**: deleting, Git commits, changing scripts, and changing where an existing request goes. This includes changing a variable or choosing another environment when that changes the address. The window shows the address before and after.
+- **Asked once per server**: sending to a server that you have not sent to or allowed in this collection. It is asked even when no secret is sent. Requests, Rides, SSE, WebSocket, the Mock Server's upstream and spec URLs all follow this rule.
+- **Changing something you made**: requests, the order of a course, names and values of environments, settings of collections and folders, Mock rules and the OpenAPI link. This includes moving a request or filling in a folder's settings when that changes the headers or auth a request inherits. You can choose not to be asked about that kind until the app closes. A change of address is still asked.
+
+Once you edit and save something an AI tool made, it is treated like something you made. The same goes for everything after the app restarts.
+
+Names and descriptions of requests, filling in empty fields, names and options of courses, and names of Mock scenarios are changed without asking. **Undo** takes all of these back.
+
+The window shows the real address with every variable filled in. For a request that goes through the app's Mock Server, it shows the server behind it.
+
+No answer within 50 seconds counts as a refusal. The AI tool is told that approval is needed in the app, so it does not hang.
+
+**Recent activity** on the MCP screen lists what AI tools did, and **Undo** takes a change back. The list is cleared when the app closes.
+
+AI tools cannot save while the app has unsaved edits. Click **Save all** first. What they change appears in the open window right away. If you are typing at the moment an AI tool saves, what you typed stays and only the other items it changed are merged in.
+
+### Requests you send yourself {#own-requests}
+
+- A value that an AI tool's request saved with `extract` does not replace a variable that already has a value. It is used only for names that had none.
+- If you send a request to a new server in a collection an AI tool changed, the app checks that address with you once before sending. This includes **Compare with another environment**. If you refuse, nothing is sent and nothing is added to the comparison.
+
+## Secrets {#secrets}
+
+- Auth, cookies, tokens, API keys and password fields are sent as `[REDACTED]`.
+- Environment values and values captured from responses are replaced by <code v-pre>{{NAME}}</code>, also inside bodies, logs and errors. Values that were encoded for a URL, a form or Basic Auth are found too. No tool reads environment values; only their names are visible.
+- Each Track record keeps which secrets it used, so they stay hidden after a restart or after you change a value. Records of earlier versions do not say what was secret, so their bodies, header values and similar content are left out. Send the request again to see them.
+- Git diffs hide anything that could be a secret. This can also hide values that are not.
+- Saving something that still contains `[REDACTED]` keeps the original value.
+- You can see the original values in the app, in Track and Environments.
+- When all secrets together come close to 1 MB, the app cannot look for them all. It then sends nothing instead of sending text that was not checked. Remove very long environment values and restart the app.
+
+These are not covered:
+
+- When a script or server changes the form of a secret, such as reversing or hashing it, the app cannot recognise it. That is why an AI tool changing a script shows you the code and asks every time.
+- Values shorter than 6 characters and plain numbers are hidden only when the variable's name, or the name of the field in the response, contains a word like `token` or `password`.
+- An AI tool that guesses a whole secret can find out that it was right. It cannot find out that part of a guess was right, except for about one character each time the app restarts after it saved its guesses.
+- Server addresses are not hidden.
+- Once you allow a server, AI tools can send any value to it. Allow only servers you trust.
+- MCP has no password. Other programs on this computer, and other people using it, can connect too. On a shared computer, turn it off when you do not need it.
+
+## Tools {#tools}
+
+Existing names and inputs have not changed, so tools you connected before keep working.
+
+### Collections, folders and environments
+
+| Tool | What it does |
 | --- | --- |
-| `list_collections` | List collection and Environment names and whether Interceptors are enabled |
-| `list_requests` | List requests in a collection |
-| `get_request` | Read saved request details |
-| `set_request` | Create a request (omit `requestId`) or patch and save editable fields on an existing request |
-| `get_collection_interceptors` | Read the collection's Before Request / After Response Interceptor configuration and source |
-| `set_collection_interceptors` | Patch and save collection Interceptor settings |
-| `get_openapi_spec` | Read the linked OpenAPI source and generated operation summaries |
-| `set_openapi_source` | Validate and link/change an HTTP/HTTPS OpenAPI specification URL without applying endpoint changes |
-| `unlink_openapi` | Disconnect the linked OpenAPI specification without deleting saved requests |
-| `review_openapi` | Review changes and conflicts between saved requests and the linked OpenAPI specification, then issue a temporary `reviewId` |
-| `apply_openapi_review` | Apply only explicitly selected endpoints from a prior review with explicit conflict resolutions |
-| `send_request` | Execute a saved request |
-| `list_courses` | List saved Courses in a collection |
-| `get_course` | Read one Course and its ordered endpoint steps |
-| `set_course` | Create or replace a Course from an ordered request ID list |
-| `delete_course` | Delete a saved Course |
-| `ride_course` | Ride a Course by executing its saved HTTP requests in order |
-| `list_network_history` | List and filter recent Track history summaries |
-| `get_network_entry` | Read a redacted Track history entry |
-| `get_mock_server` | Read Mock Server status and its scenarios |
-| `list_mock_rules` | List Mock rule summaries without response bodies or condition values |
-| `start_mock_server` / `stop_mock_server` | Start the Mock Server with its saved settings / stop it |
-| `select_mock_scenario` | Switch the scenario on the running Mock Server |
-| `set_mock_scenario` / `delete_mock_scenario` | Create or rename / delete a Mock scenario |
-| `set_mock_rule` / `delete_mock_rule` | Add or replace / delete a Mock rule |
+| `list_collections` | List collections, environment names and whether an OpenAPI spec is linked |
+| `get_collection` | Read a collection's description, folders and shared headers, vars and auth |
+| `set_collection` | Create or change a collection |
+| `set_folder` | Create, change, rename or move a folder |
+| `list_environments` | List environments, variable names and whether each has a value. Values are not sent |
+| `set_environment` | Create or select an environment, set values, switch variables on and off |
+| `export_collection` | Return the same file as the app's export, without secrets |
+| `delete_item` | Delete a request, folder, environment, variable or collection. Always asked |
 
-`list_collections` does not return Environment variable values or Interceptor source. `send_request` uses the same request execution handler as the main Free Rider app, including the same cookie session and collection Interceptors.
+### Requests and responses
 
-## Edit saved requests through MCP
+| Tool | What it does |
+| --- | --- |
+| `list_requests` | List and search requests |
+| `get_request` | Read a request, with the variables it uses or misses and the spec's parameters and responses |
+| `set_request` | Create (omit `requestId`), change or move a request |
+| `import_curl` | Create a request from a cURL command |
+| `send_request` | Send a request. `overrides` changes it for one send without saving. SSE and WebSocket listen for a set time |
+| `get_last_response` | Read the last response, script logs and spec check without sending again |
+| `check_responses` | Compare recorded responses with the OpenAPI spec. Lists the requests it could not check within 20 seconds |
+| `list_network_history` | List recent requests in Track. `failed` shows failures only |
+| `get_network_entry` | Read one Track entry in full |
+| `get_collection_interceptors` / `set_collection_interceptors` | Read / change the collection's scripts. Changing is always asked |
 
-Read the current saved request with `get_request`, then pass only the fields you want to change to `set_request`. Omitted fields are preserved.
+### Ride
+
+| Tool | What it does |
+| --- | --- |
+| `list_courses` / `get_course` | List courses / read the steps and what each one extracts |
+| `set_course` | Create or change a course from an ordered list of requests |
+| `delete_course` | Delete a course. Always asked |
+| `ride_course` | Run a course. Each step returns status, saved variable names, logs, spec check and the start of the body |
+
+### OpenAPI
+
+| Tool | What it does |
+| --- | --- |
+| `get_openapi_spec` | Read the linked spec and its operations |
+| `set_openapi_source` / `unlink_openapi` | Link a spec URL / unlink it. Saved requests stay |
+| `review_openapi` | Compare saved requests with the linked spec, or with one passed in `document`. Changes nothing |
+| `apply_openapi_review` | Apply the changes you select. `["*"]` takes all |
+
+### Mock Server
+
+| Tool | What it does |
+| --- | --- |
+| `get_mock_server` / `list_mock_rules` | Read status and scenarios / list rules |
+| `start_mock_server` / `stop_mock_server` | Start with the saved settings / stop |
+| `select_mock_scenario` | Pick the scenario of the running server |
+| `set_mock_scenario` / `delete_mock_scenario` | Create or rename / delete a scenario |
+| `set_mock_rule` / `delete_mock_rule` | Create or change / delete a rule |
+| `create_mock_from_history` | Make a Mock rule from a real response |
+
+### Git
+
+| Tool | What it does |
+| --- | --- |
+| `get_git_status` | Read the branch, changed files, recent commits and diff |
+| `commit_collection` | Commit the collection file only. Always asked. Never pushes |
+
+Anything that needs a file picker (a local spec file, linking `.env`, attachments) and clearing cookies stay in the app.
+
+The resource `free-rider://guide` explains variables, extracting values, scripts and Mock rules. AI tools read it when they need it.
+
+## Create and change requests {#requests}
+
+Pass only what you want to change to `set_request`. Everything you leave out stays. Omit `requestId` to create a request.
+
+```json
+{
+  "collectionId": "collection-1",
+  "name": "Log in",
+  "group": "users",
+  "method": "POST",
+  "url": "{{baseUrl}}/login",
+  "body": "{\"email\":\"{{EMAIL}}\",\"password\":\"{{PASSWORD}}\"}",
+  "extract": { "accessToken": "$.data.accessToken" }
+}
+```
+
+- Params, Headers, Vars, `form` and `extract` replace the whole field. `authConfig`, `sse` and `websocket` merge what you pass.
+- Put raw values in `form`, not encoded ones. The app encodes them when it sends.
+- Use an extracted value in later requests as <code v-pre>{{accessToken}}</code>. Values are extracted from 2xx responses only.
+- An unknown `requestId` returns `Request not found` instead of creating a request.
+
+To try something without saving, use `overrides` in `send_request`.
 
 ```json
 {
   "collectionId": "collection-1",
   "requestId": "request-1",
-  "method": "PATCH",
-  "url": "{{baseUrl}}/users/{{userId}}",
-  "headers": [
-    { "key": "Content-Type", "value": "application/json", "enabled": true }
-  ],
-  "body": "{\"name\":\"{{name}}\"}",
-  "authConfig": { "type": "bearer", "token": "{{accessToken}}" }
+  "overrides": { "body": "{\"quantity\":2}" }
 }
 ```
 
-Editable fields include the name/group, request type, HTTP method and URL, Params, Headers, Vars, Body/Body Type, form fields (`form`), Auth, response extraction mapping, documentation, and SSE/WebSocket settings. Nested `authConfig`, `sse`, and `websocket` objects merge the provided keys into the existing object. Params/Headers/Vars/`form`/`extract` replace that entire field when supplied.
+## Build a Ride {#build-ride}
 
-## Creating requests from MCP
-
-Omit `requestId` in `set_request` to create a new request. Omitted fields get the same defaults as the app's **New request** (<code v-pre>GET {{baseUrl}}/</code>, JSON body, inherited auth), and the response contains the new request's `id`, which you can pass to `get_request`, `send_request`, or `set_course`. An unknown `requestId` still returns `Request not found` so a typo never creates a stray request.
+Pass request ids in order to `set_course`, then call `ride_course` with the `courseId` it returns. The same request may appear more than once.
 
 ```json
 {
   "collectionId": "collection-1",
-  "name": "Issue token",
-  "group": "auth",
-  "method": "POST",
-  "url": "{{baseUrl}}/oauth/token",
-  "bodyType": "form-urlencoded",
-  "form": [
-    { "key": "grant_type", "value": "client_credentials", "enabled": true },
-    { "key": "assertion", "value": "{{assertion}}", "enabled": true }
-  ]
-}
-```
-
-With `bodyType` set to `form-urlencoded`, the `form` key/value rows are URL-encoded at send time. Store raw values, not pre-encoded ones (Base64 values containing `+`, `/`, `=` are safe as-is). Unless you set a `Content-Type` header yourself, `application/x-www-form-urlencoded` is added automatically. `form` accepts `[{ "key", "value", "enabled" }]` rows or a `{ "key": "value" }` object.
-
-`set_request` cannot change the request `id`, OpenAPI synchronization metadata such as `openapi`/`baseline`, or internal origin metadata. Use the existing `review_openapi` → `apply_openapi_review` flow for OpenAPI structural changes.
-
-Request writes are rejected while the app has unsaved editor changes. Save first so the renderer and MCP cannot overwrite each other with stale workspace state. After a successful write, MCP saves the workspace and reloads the app from that saved state.
-
-## Interceptor settings
-
-`get_collection_interceptors` returns the collection's current saved Interceptor configuration.
-
-```json
-{
-  "enabled": true,
-  "before": "req.headers.set(\"Authorization\", \"Bearer \" + ctx.vars.get(\"accessToken\"));",
-  "after": "if (res.status === 200) ctx.vars.set(\"lastStatus\", res.status);"
-}
-```
-
-`set_collection_interceptors` patches only the fields you provide. For example, you can enable Interceptors and replace Before Request while preserving the existing After Response script.
-
-```json
-{
-  "collectionId": "collection-id",
-  "enabled": true,
-  "before": "req.headers.set(\"X-Client\", \"free-rider\");"
-}
-```
-
-If the app has unsaved edits, MCP rejects Interceptor writes to prevent a stale renderer snapshot from overwriting them. Save the Free Rider workspace and try again. After a successful MCP write, the app reloads the saved state.
-
-See [Script API Reference](/en/reference/script-api) for the `req`, `res`, and `ctx` APIs available to Interceptors.
-
-::: warning Interceptor source and secrets
-`get_collection_interceptors` returns the saved script source. Do not hard-code tokens or passwords in scripts; use Environment/Vars instead.
-:::
-
-## Configure Courses and Ride through MCP
-
-A **Course** is a saved ordered sequence of HTTP requests. A **Ride** is the execution of that Course.
-
-Use `list_courses` and `get_course` to inspect existing Courses. Use `set_course` with an ordered `requestIds` array to create a Course or replace an existing one. Order is preserved and duplicate request IDs are allowed.
-
-```json
-{
-  "collectionId": "collection-1",
-  "name": "Login and verify",
-  "requestIds": ["login", "me", "me"],
+  "name": "Sign up and order",
+  "requestIds": ["signup", "login", "order"],
   "stopOnFailure": true
 }
 ```
 
-Pass the returned `courseId` to `ride_course` to execute the Course. You may optionally specify a saved `environmentId`; otherwise Free Rider uses the collection's selected/default Environment.
+`mockScenarioId` uses that Mock scenario for the length of the run, and `useMockProxy` sends the run through the Mock Server that is running. See [Ride](/en/guide/collection-runner) and [Mock Server](/en/guide/mock-server).
 
-Course writes are rejected while the app has unsaved editor changes. Save the workspace first so the renderer cannot overwrite MCP changes with stale state.
+## Fill a collection from OpenAPI {#from-openapi}
 
-## Manage the linked OpenAPI specification
-
-Use `get_openapi_spec` to inspect the source currently linked to a collection. It returns the source type, source location, parsed title/base URL, and generated operation summaries without changing saved requests.
-
-```json
-{
-  "collectionId": "collection-id"
-}
-```
-
-Use `set_openapi_source` to link or change an HTTP/HTTPS specification URL.
-
-```json
-{
-  "collectionId": "collection-id",
-  "source": "https://api.example.com/openapi.json"
-}
-```
-
-The URL is fetched and parsed before it is saved. This only changes the linked specification source; it does **not** apply endpoint changes. Run `review_openapi` afterwards to inspect the diff. `unlink_openapi` disconnects the source while keeping the collection's saved requests intact.
-
-Source writes are rejected while the app has unsaved edits. Basic Auth credentials used by the OpenAPI UI are intentionally session-only and are not exposed through MCP, while MCP can use the [configured Swagger origin](./openapi-sync.md#configure-viewup-swagger-for-the-app-and-mcp) for Viewup documents. Local specification files can be read when already linked, but linking a new local file remains an explicit file-picker action in the UI.
-
-## Review OpenAPI changes
-
-OpenAPI synchronization through MCP uses a **two-step review/apply flow**. Reading a linked specification never changes saved requests by itself.
-
-First call `review_openapi` with the collection ID.
-
-```json
-{
-  "collectionId": "collection-id"
-}
-```
-
-The response contains a `reviewId` valid for about 10 minutes, counts for added/updated/removed endpoints and conflicts, plus field-level changes. A field is marked `conflict: true` when both the locally saved request and the new specification changed it from the previous OpenAPI baseline.
-
-Then call `apply_openapi_review` with only the endpoint IDs you actually want to apply.
+`review_openapi` only compares. `apply_openapi_review` applies what you select.
 
 ```json
 {
   "reviewId": "review-id",
   "selectedIds": ["GET /users", "POST /users"],
   "resolutions": [
-    {
-      "requestId": "GET /users",
-      "field": "description",
-      "choice": "incoming"
-    }
+    { "requestId": "GET /users", "field": "description", "choice": "incoming" }
   ]
 }
 ```
 
-- Unselected additions, updates, and removals are left unchanged.
-- Every selected conflict must explicitly choose `local` or `incoming`.
-- If the workspace changed after the review, or the `reviewId` expired, run the review again.
-- Both review and apply are rejected while the app has unsaved edits.
-- A missing Environment `baseUrl` is returned only as `suggestedBaseUrl`; MCP does not silently edit Environment values.
-- A successful apply preserves the previous sync state in `syncUndo` and reloads the app from the saved workspace.
+- Without a spec URL, pass JSON or YAML text in `document`. This is how a collection is made from server code.
+- `conflict: true` marks a field where your edit and the new spec differ. Choose `local` (the saved value) or `incoming` (the spec's).
+- A `reviewId` works for 10 minutes. If the collection changes meanwhile, review again.
+- You can undo a sync on the app's OpenAPI screen.
+- MCP does not use spec credentials typed into the app. Review such a spec in the app, or set up the [Swagger environment variables](./openapi-sync.md#configure-viewup-swagger-for-the-app-and-mcp).
 
-A linked local OpenAPI file takes precedence over the saved **Specification URL**. If a URL requires credentials entered only in the OpenAPI UI, use the app's OpenAPI review screen because MCP does not expose those transient credentials.
+## Protocol {#protocol}
 
-## Read Track history
+The server supports the 2026-07-28 MCP protocol and older clients that start with `initialize`. It is stateless Streamable HTTP with JSON responses.
 
-`list_network_history` reads the same saved history shown in the app's **Track**. In addition to `limit`, it can filter by `collectionId`, `requestId`, `method`, exact `status`, minimum timestamp `since` (milliseconds), and free-text `search`.
-
-```json
-{
-  "collectionId": "collection-id",
-  "method": "GET",
-  "status": 200,
-  "since": 1789693200000,
-  "search": "/users",
-  "limit": 50
-}
-```
-
-Use the returned `id` with `get_network_entry` for request/response bodies, headers, cookies, timing, and error details.
-
-For MCP output, common credentials are redacted: Authorization/Cookie/Set-Cookie/API-key style headers, cookie values, credential-like URL query parameters, and credential-like JSON fields such as `password`, `token`, and `secret`. The app's Track remains the place to inspect the original local entry when a raw value is genuinely required.
-
-## MCP connection handoff prompt
-
-Give the following prompt to another AI agent or IDE when you want it to **configure the Free Rider MCP connection itself**.
-
-<McpHandoffPrompt locale="en" />
-
-::: tip Check where the client is running
-Free Rider MCP listens only on `127.0.0.1`. If the AI agent or IDE runs inside a separate VM, container, or remote server, that environment's `127.0.0.1` does not point to the Mac running Free Rider, so it cannot connect directly.
-:::
-
-## Security scope
-
-The server binds only to `127.0.0.1` and rejects requests from external web Origins. The current version is intended for local development-tool connections and does not provide separate user authentication.
-
-## Protocol
-
-The server handles MCP requests using the 2026-07-28 protocol as well as older MCP clients that negotiate through `initialize`. The HTTP endpoint uses stateless Streamable HTTP with JSON responses.
-
-
-## Mock scenario and proxy control
-
-MCP tools: `get_mock_server`, `list_mock_rules`, `start_mock_server`, `stop_mock_server`, `select_mock_scenario`, `set_mock_scenario`, `set_mock_rule`, `delete_mock_scenario` and `delete_mock_rule`.
-
-`start_mock_server` uses the saved port and upstream for the specified collection. `set_mock_rule` appends a validated rule, or replaces the rule at the specified zero-based `index`. Scenario and rule writes require a saved/clean workspace and refresh the running engine when possible.
-
-`set_course` accepts `mockScenarioId`. `ride_course` requires that the Mock server is running for the same collection; it locks the selected profile for the duration and restores the previous profile upon completion. See [Mock Server](/en/guide/mock-server).
+Requests whose `Host` is not `127.0.0.1` or `localhost`, or that carry another `Origin`, get a 403. MCP tools that run inside a browser therefore cannot connect.

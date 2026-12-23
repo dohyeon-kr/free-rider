@@ -1,4 +1,5 @@
 import { tr } from "../i18n.mjs";
+import { mergeObject } from "./merge-saved.mjs";
 
 let liveState = null;
 
@@ -12,20 +13,18 @@ export function getWorkspaceState() {
   return liveState;
 }
 
-function replaceState(target, source) {
-  for (const key of Object.keys(target)) delete target[key];
-  Object.assign(target, structuredClone(source));
-}
-
 export async function commitWorkspaceMutation(mutator, persist) {
   const state = getWorkspaceState();
   const previous = structuredClone(state);
+  let changed = previous;
   try {
     mutator(state);
+    changed = structuredClone(state);
     await persist();
     return state;
   } catch (error) {
-    replaceState(state, previous);
+    // Only what the mutation changed. An AI tool may have saved something meanwhile.
+    mergeObject(state, changed, previous);
     throw error;
   }
 }

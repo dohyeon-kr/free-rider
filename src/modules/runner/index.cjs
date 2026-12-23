@@ -96,10 +96,9 @@ function fetchHeaders(headers, body) {
       if (key.toLowerCase() === "content-type") delete next[key];
   return next;
 }
-async function execute(request, variables, signal, interceptors = {}, environment = variables, resolveFile, fetcher = fetch) {
+async function execute(request, variables, signal, interceptors = {}, environment = variables, resolveFile, fetcher = fetch, beforeSend) {
   let p = prepare(request, variables);
-  const
-    start = performance.now();
+  let start = performance.now();
   const logs=[],changes={},deleted=new Set();
   const capture=result=>{
     for(const key of result.deleted) {delete changes[key];deleted.add(key);}
@@ -122,6 +121,12 @@ async function execute(request, variables, signal, interceptors = {}, environmen
     }
   }
   const requestHeaders = fetchHeaders(p.headers, p.body);
+  if (beforeSend) {
+    // Asking a person may take a while; that is not the server's time.
+    await beforeSend({ url: p.url, method: p.method, headers: requestHeaders, body: p.body });
+    if (signal?.aborted) throw Error(cancelled());
+    start = performance.now();
+  }
   const response = await fetchText(p.url, {
     method: p.method,
     headers: requestHeaders,

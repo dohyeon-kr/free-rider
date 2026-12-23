@@ -17,10 +17,9 @@ class WorkspaceStore {
   // after a failed load, so only a load for the screen clears `unreadable`.
   async load({ peek = false } = {}) {
     try {
-      const bytes=await fs.readFile(this.filename);
-      const value=JSON.parse(this.codec.decryptString(bytes));
+      const value=JSON.parse(await this.#text());
       if(!value.formatVersion) {
-        try {await fs.writeFile(this.filename+".v1.bak",bytes,{flag:"wx",mode:0o600});}
+        try {await fs.writeFile(this.filename+".v1.bak",await fs.readFile(this.filename),{flag:"wx",mode:0o600});}
         catch(error) {if(error.code!=="EEXIST")throw error;}
         value.formatVersion=2;
       }
@@ -33,21 +32,38 @@ class WorkspaceStore {
       throw Error(tr`저장된 워크스페이스를 읽지 못했습니다: ${e.message}`);
     }
   }
-  save(value) {
+  // `wanted` is asked right before writing, after everything that waited in line.
+  // Returns false when it says no.
+  save(value, wanted = () => true) {
     value = structuredClone(value);
-    return this.#enqueue(() => this.#write(value, this.backup));
-  }
-  // Update a few fields of the stored file without saving other unsaved edits.
-  // Returns false when there is no stored workspace yet.
-  patch(change) {
     return this.#enqueue(async () => {
-      if (this.unreadable) return false;
-      const value = await this.load();
-      if (!value) return false;
-      change(value);
-      await this.#write(value);
+      if (!wanted()) return false;
+      await this.#write(value, this.backup);
       return true;
     });
+  }
+  // Update a few fields of the stored file without saving other unsaved edits.
+  // Returns false when there is no stored workspace yet, unless it may `create` one.
+  // `backup`: this is a save like the ones of the page, so it keeps the file before it.
+  patch(change, { create = false, backup = false } = {}) {
+    return this.#enqueue(async () => {
+      if (this.unreadable) return false;
+      const value = await this.load() || (create ? { collections: [] } : null);
+      if (!value) return false;
+      change(value);
+      await this.#write(value, backup && this.backup);
+      return true;
+    });
+  }
+  // MCP reads the workspace several times per call. Decrypting it again is only
+  // needed when the file is another one than last time.
+  async #text() {
+    const { mtimeMs, size, ino } = await fs.stat(this.filename), stamp = [mtimeMs, size, ino].join();
+    if (this.known?.stamp !== stamp) {
+      const text = this.codec.decryptString(await fs.readFile(this.filename));
+      this.known = { stamp, text };
+    }
+    return this.known.text;
   }
   #enqueue(run) {
     const task = this.queue.then(run);

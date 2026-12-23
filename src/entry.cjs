@@ -1,10 +1,7 @@
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { app, BrowserWindow, ipcMain, net, shell } = require("electron");
-const {
-  createMcpServer,
-  createLocalMcpHttpServer,
-} = require("./modules/mcp/server.cjs");
+const { createMcpApp } = require("./modules/mcp/app.cjs");
 const {
   loadAnnouncements,
   isAllowedAnnouncementUrl,
@@ -26,7 +23,8 @@ ipcMain.handle = (channel, listener) => {
   capturedHandlers.set(channel, listener);
   return registerHandle(channel, listener);
 };
-const { apiSession } = require("./main.cjs");
+const main = require("./main.cjs");
+const { apiSession } = main;
 ipcMain.handle = registerHandle;
 
 function appWindow() {
@@ -49,117 +47,50 @@ async function callApp(channel, ...args) {
   return handler(rendererEvent(), ...args);
 }
 
-async function loadWorkspace() {
-  return (await callApp("workspace-load", { peek: true })) || { collections: [] };
-}
-
-async function loadGeneratedSpec({ collection }) {
-  if (collection.sourceFile) {
-    const result = await callApp("sync-spec-file", collection.sourceFile);
-    return {
-      generated: result.requests || [],
-      title: result.title || collection.title || "",
-      baseUrl: result.baseUrl || "",
-    };
-  }
-  if (String(collection.source || "").trim()) {
-    return callApp("sync-spec", collection.source, collection.requests || [], { type: "swagger" });
-  }
-  throw Error("Collection has no linked OpenAPI specification.");
-}
-
-async function saveWorkspace(state) {
-  return callApp("workspace-save", state, { peeked: true });
-}
-
-function hasUnsavedChanges() {
-  return appWindow().isDocumentEdited?.() === true;
-}
-
-async function reloadWorkspace() {
-  const win = appWindow();
-  if (!win.isDestroyed()) win.webContents.reload();
-}
-
-async function saveCollectionInterceptors({ collectionId, interceptors }) {
-  const win = appWindow();
-  if (win.isDocumentEdited?.())
-    throw Error("Save the Free Rider workspace before changing interceptors through MCP.");
-
-  const state = await loadWorkspace();
-  if (win.isDocumentEdited?.())
-    throw Error("Save the Free Rider workspace before changing interceptors through MCP.");
-  const collection = (state.collections || []).find((item) => item.id === collectionId);
-  if (!collection) throw Error(`Collection not found: ${collectionId}`);
-
-  collection.interceptors = structuredClone(interceptors);
-  await callApp("workspace-save", state, { peeked: true });
-
-  // The renderer owns an in-memory workspace snapshot. Reload it only after a
-  // successful persisted MCP write so the UI cannot later overwrite this change
-  // with stale state. Unsaved renderer edits are rejected above.
-  if (!win.isDestroyed()) win.webContents.reload();
-  return collection.interceptors;
-}
-
-async function runSavedRequest({ collectionId, requestId, environmentId }) {
-  const state = await loadWorkspace();
-  const collection = (state.collections || []).find((item) => item.id === collectionId);
-  if (!collection) throw Error(`Collection not found: ${collectionId}`);
-  const request = (collection.requests || []).find((item) => item.id === requestId);
-  if (!request) throw Error(`Request not found: ${requestId}`);
-
-  const selectedId =
-    environmentId ||
-    state.selectedEnvironments?.[collection.id] ||
-    collection.defaultEnvironment;
-  const environment =
-    (collection.environments || []).find((item) => item.id === selectedId) ||
-    collection.environments?.[0];
-  if (!environment) throw Error("This collection has no environment.");
-
-  return callApp(
-    "send",
-    structuredClone(request),
-    structuredClone(environment),
-    structuredClone(collection),
-    structuredClone(collection.interceptors || state.globalScripts || {}),
-  );
-}
-
-const rpc = createMcpServer({
-  name: "free-rider",
+const smokeTest = process.argv.includes("--smoke-test");
+const pageWindow = () => {
+  const win = main.window();
+  return win && !win.isDestroyed() ? win : null;
+};
+const mcp = createMcpApp({
   version: app.getVersion(),
-  loadWorkspace,
-  runSavedRequest,
-  loadNetworkHistory: () => callApp("network-history"),
-  mockState: () => callApp("mock-state"),
-  mockStart: config => callApp("mock-start",config),
-  mockStop: () => callApp("mock-stop"),
-  mockSelectScenario: id => callApp("mock-scenario-select",id),
-  mockAcquireScenario: id => callApp("mock-scenario-acquire",id),
-  mockReleaseScenario: token => callApp("mock-scenario-release",token),
-  mockUpdate: config => callApp("mock-update",config),
-  saveCollectionInterceptors,
-  loadGeneratedSpec,
-  saveWorkspace,
-  hasUnsavedChanges,
-  reloadWorkspace,
+  // The smoke test keeps its own settings and stays off the real port, where
+  // the app of the person running it may be answering.
+  folder: smokeTest ? path.dirname(require("./smoke.cjs").workspacePath) : app.getPath("userData"),
+  port: smokeTest ? 0 : undefined,
+  main,
+  callApp,
+  notify: (state) => pageWindow()?.webContents.send("mcp-changed", state),
+  attention() {
+    const win = pageWindow();
+    if (!win || win.isFocused() || smokeTest) return;
+    if (process.platform === "darwin") app.dock?.bounce("informational");
+    else win.flashFrame(true);
+  },
+  fetcher: streamFetch,
 });
-const mcp = createLocalMcpHttpServer(rpc);
 
 function validateRenderer(event) {
   if (event.senderFrame?.url !== page) throw Error("Invalid sender");
 }
 
-registerHandle("mcp-state", async (event) => {
-  validateRenderer(event);
-  return mcp.status();
-});
-registerHandle("mcp-toggle", async (event, enabled) => {
-  validateRenderer(event);
-  return enabled ? mcp.start() : mcp.stop();
-});
+for (const [channel, run] of Object.entries({
+  "mcp-state": () => mcp.state(),
+  "mcp-toggle": (enabled) => mcp.toggle(enabled === true),
+  "mcp-notice-seen": () => mcp.noticeSeen(),
+  "mcp-answer": (id, allowed, remember) => mcp.answer(id, allowed, remember),
+  "mcp-forget": () => mcp.forget(),
+  "mcp-undo": (id) => mcp.undo(id),
+}))
+  registerHandle(channel, async (event, ...args) => {
+    validateRenderer(event);
+    return run(...args);
+  });
+// Start once the page is there: tools need it, and a slow or failing start
+// must not hold the window back.
+app.once("browser-window-created", (_event, win) =>
+  win.webContents.once("did-finish-load", () =>
+    mcp.launch().catch((error) => console.error("MCP server start failed", error))));
 
 const ANNOUNCEMENT_CACHE_MS = 5 * 60 * 1000;
 let announcementCache = { at: 0, items: [] };
@@ -202,30 +133,28 @@ registerHandle("docs-reference-open", async (event) => {
   return true;
 });
 
+async function streamFetch(url, options) {
+  // Chromium replaces a typed Cookie header with the cookie jar, so join them here.
+  const headers = await withCookieJar(options.headers, () => apiSession().cookies.get({ url }));
+  return apiSession().fetch(url, headers
+    ? { ...options, headers, credentials: "omit" }
+    : { ...options, credentials: "include" });
+}
 const realtime = createRealtimeManager({
   emit(value) {
     const win = BrowserWindow.getAllWindows()[0];
     if (win && !win.isDestroyed()) win.webContents.send("realtime-event", value);
   },
-  async fetcher(url, options) {
-    // Chromium replaces a typed Cookie header with the cookie jar, so join them here.
-    const headers = await withCookieJar(options.headers, () => apiSession().cookies.get({ url }));
-    return apiSession().fetch(url, headers
-      ? { ...options, headers, credentials: "omit" }
-      : { ...options, credentials: "include" });
-  },
+  fetcher: streamFetch,
 });
 
 registerHandle("realtime-open", async (event, config) => {
   validateRenderer(event);
   let prepared = config || {};
   if (prepared.request) {
-    const resolved = await callApp(
-      "realtime-prepare",
-      prepared.request,
-      prepared.environment,
-      prepared.collection,
-    );
+    const { request, environment, collection } = prepared;
+    const resolved = await callApp("realtime-prepare", request, environment, collection);
+    await mcp.door.person({ url: resolved.url, collection, request, environment });
     prepared = {
       ...prepared,
       url: resolved.url,
