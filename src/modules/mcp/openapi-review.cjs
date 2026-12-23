@@ -1,8 +1,9 @@
 const { randomUUID } = require("node:crypto");
 const { tr } = require("../../i18n.mjs");
-const { operations, parseSpec } = require("../../core.cjs");
 const { DEFAULT_BASE_URL } = require("../../ui/model.js");
 const { serverUrl } = require("../sync/server.cjs");
+// Loaded when a spec is read: the docs site lists the tools without the app's packages.
+const core = () => require("../../core.cjs");
 const { REDACTED, redactBody, redactUrl, sensitiveField } = require("./redact.cjs");
 
 const DEFAULT_REVIEW_TTL_MS = 10 * 60 * 1000;
@@ -285,8 +286,8 @@ function createOpenApiReviewTools(options = {}) {
     if (typeof document !== "string" || !document.trim())
       throw Error("document must be the OpenAPI document as JSON or YAML text.");
     if (document.length > 10 * 1024 * 1024) throw Error("document must be 10MB or smaller.");
-    const spec = parseSpec(document);
-    return { generated: operations(spec), title: spec.info?.title || "", baseUrl: serverUrl(spec.servers?.[0]) };
+    const spec = core().parseSpec(document);
+    return { generated: core().operations(spec), title: spec.info?.title || "", baseUrl: serverUrl(spec.servers?.[0]) };
   }
 
   async function reviewOpenApi(args) {
