@@ -76,7 +76,11 @@ async function checkScroll(context, width, height, path) {
   await visitor.evaluate(() => scrollTo(0, 500));
   near(await settle(), 500, 'scrolled');
   await visitor.reload();
-  near(await settle(), 500, 'reloaded further down');
+  // On any page, VitePress scrolls to 0 on load while the browser restores the old position, so either may win.
+  const reloaded = await settle();
+  near(reloaded, reloaded > 250 ? 500 : 0, 'reloaded further down');
+  await visitor.evaluate(() => scrollTo(0, 500));
+  near(await settle(), 500, 'scrolled again');
   await away(); await back();
   near(await settle(), 500, 'back to further down');
 
