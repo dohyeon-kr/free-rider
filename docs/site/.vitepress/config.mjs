@@ -15,7 +15,7 @@ function socialMeta({ relativePath, title, description }) {
     ? 'A free, open-source API client for macOS with no account and no server.'
     : '계정과 서버 없이 쓰는 무료 오픈소스 macOS API 클라이언트')
   const image = `${site}free-rider-og${english ? '-en' : ''}.png`
-  const alt = english ? 'The Free Rider motorcyclist on a road painted with “Toll $0”' : '통행료 0원이라고 적힌 도로를 달리는 Free Rider 라이더'
+  const alt = english ? 'The Free Rider request screen with a sample response' : '샘플 요청에 응답이 온 Free Rider 요청 화면'
   return [
     ['meta', { property: 'og:url', content: site + relativePath.replace(/(?:index)?\.md$/, '') }],
     ['meta', { property: 'og:locale', content: english ? 'en_US' : 'ko_KR' }],
@@ -29,8 +29,7 @@ function socialMeta({ relativePath, title, description }) {
     ['meta', { name: 'twitter:title', content: heading }],
     ['meta', { name: 'twitter:description', content: summary }],
     ['meta', { name: 'twitter:image', content: image }],
-    ['meta', { name: 'twitter:image:alt', content: alt }],
-    ...(home ? [['link', { rel: 'preload', href: `${base}fonts/black-han-sans-display.woff2`, as: 'font', type: 'font/woff2', crossorigin: '' }]] : [])
+    ['meta', { name: 'twitter:image:alt', content: alt }]
   ]
 }
 
@@ -40,12 +39,11 @@ export default defineConfig({
   lastUpdated: true,
   appearance: 'dark',
   cleanUrls: true,
-  srcExclude: ['fonts/README.md'],
   vite: { plugins: [outlineLifecycleGuard()] },
   head: [
     ['link', { rel: 'icon', type: 'image/png', href: `${base}${BRAND_ICON_PATH.slice(1)}` }],
-    ['meta', { name: 'theme-color', content: '#f7f9f8', media: '(prefers-color-scheme: light)' }],
-    ['meta', { name: 'theme-color', content: '#14191a', media: '(prefers-color-scheme: dark)' }],
+    ['meta', { name: 'theme-color', content: '#f8f9f8', media: '(prefers-color-scheme: light)' }],
+    ['meta', { name: 'theme-color', content: '#0c0e0f', media: '(prefers-color-scheme: dark)' }],
     ['meta', { property: 'og:type', content: 'website' }],
     ['meta', { property: 'og:site_name', content: 'Free Rider' }],
     ['meta', { name: 'twitter:card', content: 'summary_large_image' }]
@@ -58,8 +56,8 @@ export default defineConfig({
       description: '모든 기능을 무료로 공개하는 오픈소스 로컬 우선 API 클라이언트',
       themeConfig: {
         nav: [
-          { text: 'Guide', link: '/guide/getting-started' },
-          { text: 'API Reference', link: '/reference/script-api' },
+          { text: 'Guide', link: '/guide/getting-started', activeMatch: '^/guide/' },
+          { text: 'API Reference', link: '/reference/script-api', activeMatch: '^/reference/' },
           { text: 'Development', link: '/development' },
           { text: 'Open Source', link: '/license' },
           { text: 'Releases', link: 'https://github.com/dohyeon-kr/free-rider/releases' }
@@ -147,8 +145,8 @@ export default defineConfig({
       description: 'An all-free, open-source, local-first API client that works without a server or account',
       themeConfig: {
         nav: [
-          { text: 'Guide', link: '/en/guide/getting-started' },
-          { text: 'API Reference', link: '/en/reference/script-api' },
+          { text: 'Guide', link: '/en/guide/getting-started', activeMatch: '^/en/guide/' },
+          { text: 'API Reference', link: '/en/reference/script-api', activeMatch: '^/en/reference/' },
           { text: 'Development', link: '/en/development' },
           { text: 'Open Source', link: '/en/license' },
           { text: 'Releases', link: 'https://github.com/dohyeon-kr/free-rider/releases' }
@@ -207,6 +205,12 @@ export default defineConfig({
         docFooter: { prev: 'Previous', next: 'Next' },
         lastUpdated: { text: 'Last updated' },
         langMenuLabel: 'Change language',
+        notFound: {
+          title: 'Page not found',
+          quote: 'The address may have changed, or the page no longer exists.',
+          linkText: 'Go to the home page',
+          linkLabel: 'Go to the home page'
+        },
         outline: { level: [2, 3], label: 'On this page' },
         footer: {
           message: 'All free and open source, AGPL-3.0-only',

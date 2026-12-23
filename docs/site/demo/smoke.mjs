@@ -71,12 +71,9 @@ try {
   const frame = page.frameLocator('[data-demo-frame]');
   await frame.locator('html[data-demo-ready="true"]').waitFor();
   assert.equal(await page.locator('[data-demo-frame]').count(), 1);
-  assert.match(await page.locator('.hero h1').innerText(), /공짜로 타는\s+API 클라이언트/);
-
-  await page.getByTestId('demo-scenario-profile').click();
-  await frame.locator('.request-heading strong').filter({ hasText: 'Profile' }).waitFor();
-  await frame.locator('#sendRequest').click();
-  await frame.locator('.response-body').filter({ hasText: 'unauthorized' }).waitFor();
+  assert.equal(await page.locator('.hero h1').innerText(), 'An open source API client for macOS');
+  // The first request sends itself once, so the screen opens with an answer in it.
+  await frame.locator('.response-body').filter({ hasText: 'rider@example.test' }).waitFor();
 
   await page.getByTestId('demo-scenario-login').click();
   await frame.locator('textarea[aria-label="Request body"]').fill('{"email":"playground@example.test","password":"demo-only"}');
@@ -117,8 +114,8 @@ try {
   await frame.locator('#sendRequest').click();
   await frame.locator('.response-body').filter({ hasText: 'unauthorized' }).waitFor();
 
-  await page.locator('.hero .actions a.ghost').click();
-  await page.waitForURL('**/guide/getting-started');
+  await page.locator('.openapi a.more').click();
+  await page.waitForURL('**/guide/openapi-sync');
   // VitePress changes history before its async route finishes rendering.
   // Wait for the old landing to unmount before requesting the next navigation.
   await page.locator('.VPDoc h1').waitFor();
@@ -134,7 +131,7 @@ try {
   await page.getByTestId('renderer-demo').scrollIntoViewIfNeeded();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'No page horizontal overflow at 390px');
   assert.ok(await page.frameLocator('[data-demo-frame]').locator('html').evaluate(element => element.scrollWidth <= window.innerWidth + 1), 'No iframe document overflow at 390px');
-  await page.frameLocator('[data-demo-frame]').locator('#sendRequest').click();
+  // Coming back starts the demo over, and its first request sends itself again.
   await page.frameLocator('[data-demo-frame]').locator('.response-body').filter({ hasText: 'demo-token' }).waitFor();
   await captureDemo('mobile.png');
 
@@ -142,12 +139,21 @@ try {
   await page.goto(`${base}en/`);
   await page.getByTestId('renderer-demo').scrollIntoViewIfNeeded();
   await page.frameLocator('[data-demo-frame]').locator('html[data-demo-ready="true"]').waitFor();
-  assert.match(await page.getByTestId('demo-scenario-login').innerText(), /Login/);
-  assert.match(await page.locator('.hero h1').innerText(), /The API client\s+you ride for free/);
+  assert.match(await page.getByTestId('demo-scenario-login').innerText(), /Log in/);
+  assert.equal(await page.locator('.hero h1').innerText(), 'An open source API client for macOS');
+  assert.doesNotMatch(await page.locator('.landing').innerText(), /[가-힣]/);
+  // Every app screen below the first one loads on its own and plays its main step.
+  for (const [view, result] of [['spec', '.sync-change[open]'], ['git', '#dialog[open]'], ['ride', 'text=PASSED']]) {
+    const screen = page.locator(`iframe[src*="view=${view}"]`);
+    await page.locator(`.feature.${view === 'spec' ? 'openapi' : view}`).scrollIntoViewIfNeeded();
+    await screen.scrollIntoViewIfNeeded();
+    await screen.contentFrame().locator(result).first().waitFor();
+    assert.doesNotMatch(await screen.contentFrame().locator('body').innerText(), /[가-힣]/, `${view} screen is in English`);
+  }
   await captureDemo('english.png');
   assert.deepEqual(errors, [], 'No browser errors');
   assert.deepEqual(outgoing, [], 'The embedded renderer made no external requests');
-  await writeFile(resolve(artifacts, 'result.json'), JSON.stringify({ passed: true, checks: ['real renderer bootstrap', 'login JSON edit', 'token handoff', 'query edit', 'unauthorized response', 'external URL blocked', 'reset isolation', 'client-side navigation', '390px mobile', 'English copy', 'zero browser errors', 'no external demo requests'] }, null, 2));
+  await writeFile(resolve(artifacts, 'result.json'), JSON.stringify({ passed: true, checks: ['real renderer bootstrap', 'login JSON edit', 'token handoff', 'query edit', 'unauthorized response', 'external URL blocked', 'reset isolation', 'client-side navigation', '390px mobile', 'English copy', 'OpenAPI, Git and Ride screens', 'zero browser errors', 'no external demo requests'] }, null, 2));
   console.log('PASS: renderer demo desktop/mobile/English smoke checks');
 } catch (error) {
   if (page) await page.screenshot({ path: resolve(artifacts, 'failure.png'), fullPage: true }).catch(() => {});

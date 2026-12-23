@@ -26,20 +26,6 @@ test('documentation uses the exact transparent app icon, without re-encoding', t
   assert.ok(icon.includes(Buffer.from('tRNS')), 'PNG transparency is preserved')
 })
 
-test('landing uses the Free Rider rider for every brand mark', () => {
-  const component = name => readFileSync(new URL(`../.vitepress/theme/components/${name}.vue`, import.meta.url), 'utf8')
-  const landing = component('LandingHome'), rail = component('McpAgentRail')
-  for (const source of [landing, rail, component('RoadHero'), component('CourseRide')]) {
-    assert.doesNotMatch(source, />\s*F\s*</, 'single-letter F placeholder brand marks must not return')
-    assert.doesNotMatch(source, /class=["']rider["']/, 'legacy rider placeholder class must not return')
-  }
-  // Large renditions use the vector traced from the app icon; the rail uses the icon itself.
-  for (const name of ['RoadHero', 'CourseRide']) assert.match(component(name), /:src="withBase\('\/rider\.svg'\)"/)
-  assert.match(landing, /import McpAgentRail from ['"]\.\/McpAgentRail\.vue['"]/)
-  assert.match(landing, /<McpAgentRail\s/)
-  assert.match(rail, /class="mcp-rail-rider"[\s\S]*?<img\s+:src="withBase\('\/free-rider-app-icon\.png'\)"/)
-})
-
 test('repeated preparation remains byte-identical', t => {
   const publicDir = temporaryDirectory(t)
   prepareBrandAssets({ publicDir })

@@ -1,6 +1,5 @@
 import { createDemoClient, SCENARIOS, VIEWS } from './client.mjs';
 import { createFlight } from './flight.mjs';
-import { fillEnglishGaps } from './english-gaps.mjs';
 
 // The app makes its ids with crypto.randomUUID, which browsers leave out on plain http previews.
 if (!crypto.randomUUID) crypto.randomUUID = () => {
@@ -80,12 +79,14 @@ export async function startDemo(scripts) {
   try {
     document.documentElement.lang = locale;
     document.documentElement.dataset.demoView = view;
+    let played = false;
     const flight = view === 'request' ? createFlight() : null;
     const samples = ['spec', 'git'].includes(view) ? (await import('./samples.mjs')).default : null;
     window.client = createDemoClient({
       view, layout, samples, delay: view === 'request' ? 620 : 420,
       onEvent: event => {
-        if (event.type === 'request-start') flight?.send();
+        // A visitor who already pressed Send does not need the opening one.
+        if (event.type === 'request-start') { played = true; flight?.send(); }
         else if (event.type === 'response') flight?.land();
         else if (event.type === 'cancelled') flight?.stop();
         post(event);
@@ -95,13 +96,12 @@ export async function startDemo(scripts) {
     // Installing the adapter BEFORE evaluating app.js is essential: it captures window.client.
     for (const script of scripts) await import(script);
     await window.appReady;
-    if (locale === 'en') fillEnglishGaps();
     if (view === 'request') selectScenario('login');
     document.getElementById('appVersion').textContent = 'BROWSER DEMO';
     document.getElementById('status').textContent = text.ready;
     document.getElementById('saveWorkspace').title = locale === 'en'
       ? 'Save in this session only. Reset clears all changes.' : '현재 세션에만 저장합니다. 초기화하면 변경 내용이 지워집니다.';
-    let selected = null, played = false;
+    let selected = null;
     const syncSelection = () => {
       document.getElementById('requestUrl')?.setAttribute('aria-label', 'Request URL');
       const name = document.querySelector('.request-heading strong')?.textContent;

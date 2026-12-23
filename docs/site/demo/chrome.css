@@ -98,6 +98,8 @@
   [data-free-rider-demo] .response-toolbar .subtabs button { font-size: 12px; }
   [data-free-rider-demo] .response-tools button { display: none; }
 }
+/* The app hides this without its desktop settings, but its own display rule wins. */
+[data-free-rider-demo] #settingsButton[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) {
   [data-free-rider-demo] *, [data-free-rider-demo] *::before, [data-free-rider-demo] *::after {
     animation: none !important; transition: none !important; scroll-behavior: auto !important;

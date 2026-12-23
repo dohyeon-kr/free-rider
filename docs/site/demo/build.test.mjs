@@ -25,7 +25,7 @@ async function fixture(t) {
   await writeFile(join(sourceDir, 'ui/dialog-enter.mjs'), 'export {};');
   await writeFile(join(sourceDir, 'ui/reveal-passwords.js'), 'export {};');
   await writeFile(join(sourceDir, 'ui/lucide-icons.js'), 'export {};');
-  for (const name of ['client.mjs', 'bootstrap.mjs', 'flight.mjs', 'english-gaps.mjs', 'chrome.css']) await writeFile(join(demoDir, name), '/* demo asset */');
+  for (const name of ['client.mjs', 'bootstrap.mjs', 'flight.mjs', 'chrome.css']) await writeFile(join(demoDir, name), '/* demo asset */');
   await writeFile(join(demoDir, 'samples.json'), '{"git":{}}');
   return { root, sourceDir, demoDir, outDir };
 }

@@ -6,15 +6,15 @@
 export const MESSAGES = Object.freeze({
   login: {
     request: ['POST /auth/login HTTP/1.1', 'host: api.freerider.example', 'content-type: application/json', '', '{', '  "email": "rider@example.test",', '  "password": "demo-only"', '}'],
-    response: ['HTTP/1.1 200', 'content-type: application/json', '', '{', '  "token": "demo-token-not-a-real-credential",', '  "user": { "id": "user_demo", "name": "Rider" }', '}'],
+    response: ['HTTP/1.1 200', 'content-type: application/json', '', '{', '  "token": "demo-token-not-a-real-credential",', '  "user": { "id": "user_demo" }', '}'],
   },
   profile: {
     request: ['GET /users/me HTTP/1.1', 'host: api.freerider.example', 'authorization: Bearer {{authToken}}', 'accept: application/json'],
-    response: ['HTTP/1.1 200', 'content-type: application/json', '', '{', '  "id": "user_demo", "name": "Rider",', '  "email": "rider@example.test", "plan": "free"', '}'],
+    response: ['HTTP/1.1 200', 'content-type: application/json', '', '{', '  "id": "user_demo", "name": "Rider",', '  "email": "rider@example.test",', '  "plan": "free"', '}'],
   },
   orders: {
     request: ['GET /orders?limit=2 HTTP/1.1', 'host: api.freerider.example', 'authorization: Bearer {{authToken}}', 'accept: application/json'],
-    response: ['HTTP/1.1 200', 'content-type: application/json', '', '{ "data": [', '  { "id": "FR-1042", "total": 129, "status": "paid" },', '  { "id": "FR-1043", "total": 89, "status": "shipped" }', '] }'],
+    response: ['HTTP/1.1 200', 'content-type: application/json', '', '{ "data": [', '  { "id": "FR-1042", "status": "paid" },', '  { "id": "FR-1043", "status": "shipped" }', '] }'],
   },
 })
 

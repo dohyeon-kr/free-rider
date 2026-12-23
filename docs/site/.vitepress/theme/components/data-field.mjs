@@ -16,7 +16,7 @@ export const looseness = (row, rows, settled) => smooth((rows - settled - row) /
 
 export function createField(canvas, { request, response }) {
   const context = canvas.getContext('2d')
-  let width = 0, height = 0, columns = 0, rows = 0, inset = 0, cell = SIZE * .6, ratio = 1
+  let width = 0, height = 0, columns = 0, rows = 0, inset = 0, size = SIZE, cell = SIZE * .6, ratio = 1
   let atlas = null, message = { request, response }, answered = false, front = null
   let frame = 0, last = 0, clock = 0, running = false
 
@@ -27,7 +27,7 @@ export function createField(canvas, { request, response }) {
     const sheet = document.createElement('canvas'), w = Math.ceil(cell * ratio) + 2, h = Math.ceil(ROW * ratio)
     sheet.width = w * characters.length; sheet.height = h * 2
     const pen = sheet.getContext('2d')
-    pen.font = `${SIZE * ratio}px ${style.fontFamily}`; pen.textBaseline = 'middle'
+    pen.font = `${size * ratio}px ${style.fontFamily}`; pen.textBaseline = 'middle'
     ;[style.color, style.getPropertyValue('--mark')].forEach((color, line) => {
       pen.fillStyle = color
       characters.forEach((char, i) => pen.fillText(char, i * w + 1, (line + .5) * h))
@@ -40,7 +40,9 @@ export function createField(canvas, { request, response }) {
     ratio = Math.min(window.devicePixelRatio || 1, 2)
     width = box.width; height = box.height
     canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio)
-    context.font = `${SIZE}px ${getComputedStyle(canvas).fontFamily}`
+    // The longest sample line is 46 characters; it has to fit a 360px phone.
+    size = width < 360 ? 12 : SIZE
+    context.font = `${size}px ${getComputedStyle(canvas).fontFamily}`
     cell = context.measureText('0').width
     columns = Math.ceil(width / cell); rows = Math.floor(height / ROW)
     // Where the field fades out on the left, the settled message starts further in.
@@ -51,7 +53,7 @@ export function createField(canvas, { request, response }) {
   function draw() {
     if (!atlas) return
     context.clearRect(0, 0, canvas.width, canvas.height)
-    const settled = Math.min(Math.max(message.request.length, message.response.length), Math.max(2, rows - 5))
+    const settled = Math.min(Math.max(message.request.length, message.response.length), Math.max(2, rows - 3))
     const time = clock / 1000
     const loops = [message.request, message.response].map(lines => lines.filter(Boolean).map(line => line.trim()).join('  ') + '  ')
     for (let row = 0; row < rows; row++) {

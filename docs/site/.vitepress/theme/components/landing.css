@@ -22,9 +22,10 @@
 .hero-field { --inset: .2; position: absolute; inset: 0 0 20px 46%; mask-image: linear-gradient(90deg, transparent, #000 24%), linear-gradient(transparent, #000 22%); mask-composite: intersect; }
 .demo-note { padding: 16px var(--gutter) 0; color: var(--ink-2); font-size: 14px; }
 
+@media (min-width: 961px) and (max-width: 1199px) { .hero .lead { max-width: 26em; } }
 @media (max-width: 960px) {
   .hero-text { padding-bottom: 0; }
-  .hero-field { --inset: 0; position: relative; inset: auto; height: 176px; margin-top: 12px; padding-left: var(--gutter); mask-image: linear-gradient(transparent, #000 40%); }
+  .hero-field { --inset: 0; position: relative; inset: auto; height: 204px; margin-block: 12px 14px; padding-left: var(--gutter); mask-image: linear-gradient(transparent, #000 34%); }
   .hero { display: flex; flex-direction: column-reverse; }
 }
 @media (max-width: 480px) {
@@ -110,6 +111,8 @@
   .guides ul { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 767px) {
+  /* Twelve gaps alone are wider than a small phone. */
+  .feature, .proof { column-gap: 0; }
   .feature { margin-top: 104px; }
   .landing .words p { font-size: 16px; }
   .landing .feature > :is(.words, h2, .data-morph) { grid-column: 1 / -1; grid-row: auto; }

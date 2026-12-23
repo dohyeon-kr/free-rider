@@ -62,7 +62,7 @@ export async function buildDemo({
     }
   }
   for (const asset of [...styles, ...scripts, ...images]) await copyAsset(asset);
-  for (const name of ['client.mjs', 'bootstrap.mjs', 'flight.mjs', 'english-gaps.mjs', 'chrome.css']) {
+  for (const name of ['client.mjs', 'bootstrap.mjs', 'flight.mjs', 'chrome.css']) {
     await copyFile(join(demoDir, name), join(outDir, name));
   }
   // The page's CSP blocks fetch, so the sample data travels as a module.
