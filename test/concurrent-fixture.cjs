@@ -54,16 +54,20 @@ function certificate(t) {
   execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert, "-days", "2", "-config", path.join(folder, "c.cnf")], { stdio: "ignore" });
   return { key: fs.readFileSync(key, "utf8"), cert: fs.readFileSync(cert, "utf8") };
 }
-// answer(stream, headers, number) instead of the usual one.
-async function shop2(t, { settings, waitMs = 20, answer } = {}) {
+// answer(stream, headers, number) instead of the usual one. greet(session, number) runs for each connection.
+async function shop2(t, { settings, waitMs = 20, answer, greet, mostConnections = Infinity } = {}) {
   const files = certificate(t), seen = [];
   const server = http2.createSecureServer({ ...files, settings });
-  let connections = 0;
-  server.on("session", (session) => { connections++; session.on("error", () => {}); });
+  let connections = 0, asked = 0, open = 0, most = 0, early = null;
+  server.on("connection", (socket) => { if (++asked > mostConnections) socket.destroy(); });
+  server.on("session", (session) => { connections++; session.on("error", () => {}); greet?.(session, connections); });
   server.on("stream", (stream, headers) => {
     const at = performance.now();
     let body = "";
+    most = Math.max(most, ++open);
+    stream.on("close", () => { open--; });
     stream.on("error", () => {});
+    if (early) return early(stream);
     stream.on("data", (chunk) => { body += chunk; });
     stream.on("end", async () => {
       seen.push({ at, headers, body, ended: performance.now() });
@@ -73,7 +77,7 @@ async function shop2(t, { settings, waitMs = 20, answer } = {}) {
     });
   });
   const port = await listen(t, server);
-  return { url: `https://127.0.0.1:${port}`, seen, cert: files.cert, connections: () => connections };
+  return { url: `https://127.0.0.1:${port}`, seen, cert: files.cert, most: () => most, asked: () => asked, early: (answer) => { early = answer; }, connections: () => connections };
 }
 
 // HTTP/2 written by hand, for what Node's own server would never send. answer(id, number)
@@ -96,15 +100,16 @@ const frames = {
   },
   data: (id, body, end = false) => frame(0, end ? 1 : 0, id, body),
   reset: (id, code) => frame(3, 0, id, word(code)),
-  goaway: () => frame(7, 0, 0, Buffer.concat([word(2 ** 31 - 1), word(0)])),
+  goaway: (last = 2 ** 31 - 1) => frame(7, 0, 0, Buffer.concat([word(last), word(0)])),
 };
-async function byHand(t, answer) {
+// limit: how many requests it says it takes at once in a connection.
+async function byHand(t, answer, { limit } = {}) {
   const files = certificate(t), sockets = new Set(), seen = [];
   const server = tls.createServer({ ...files, ALPNProtocols: ["h2"] }, (socket) => {
     let left = Buffer.alloc(0), greeted = false;
     sockets.add(socket);
     socket.on("error", () => {});
-    socket.write(frame(4, 0, 0));
+    socket.write(frame(4, 0, 0, limit === undefined ? "" : Buffer.concat([Buffer.from([0, 3]), word(limit)])));
     socket.on("data", (chunk) => {
       left = Buffer.concat([left, chunk]);
       if (!greeted) {

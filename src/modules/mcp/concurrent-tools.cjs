@@ -128,6 +128,7 @@ function createConcurrentTools({ concurrent, workspace, collectionById, requestB
       bodyGroups: groups, ...(sum.bodies.length > MOST_GROUPS ? { moreBodyGroups: sum.bodies.length - MOST_GROUPS } : {}),
       medianMs: round(sum.median), p95Ms: round(sum.p95), slowest: sum.slowest ? { number: sum.slowest.index + 1, ms: round(sum.slowest.elapsed) } : null,
       sendSpreadMs: round(view.oneWrite ? view.written : sum.spread), protocol: view.protocol, connections: view.connections,
+      ...(over && view.atMost ? { atMostAtOnce: view.atMost, atMostNote: "The server did not take more connections, so fewer than concurrency were open at once." } : {}),
       ...(sum.scriptErrors ? { scriptErrors: sum.scriptErrors } : {}),
       note: "sendSpreadMs is when the requests left this computer. When they reached the server is not known. Times and ids that change on every response are left out when bodies are grouped.",
       ...(over ? {} : { next: "Still running. Call get_concurrent_result with runId to wait for the rest, or stop_concurrent." }),
