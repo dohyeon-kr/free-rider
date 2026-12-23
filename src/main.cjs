@@ -8,6 +8,7 @@ const {
   safeStorage,
   clipboard,
   Menu,
+  shell,
 } = require("electron");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -28,6 +29,9 @@ const { createWindowCommands } = require("./window-commands.cjs");
 const { macMenu } = require("./mac-menu.cjs");
 const { createSender, withHidden } = require("./modules/runner/send.cjs");
 const { EnvironmentFiles } = require("./modules/env/files.cjs");
+const { createOAuth } = require("./modules/auth/oauth.cjs");
+const { hasAuthOwner } = require("./modules/runner/context.cjs");
+const { TokenStore } = require("./modules/auth/token-store.cjs");
 const { createUpdateController } = require("./modules/update/index.cjs");
 const { LanguagePreference } = require("./modules/language.cjs");
 const { setLanguage, tr } = require("./i18n.mjs");
@@ -175,8 +179,19 @@ function forPage({ hidden: _hidden, ...entry }) {
   return entry;
 }
 const mockServer = createMockServer({
-  onEntry: (entry, collection) => publishNetworkEntry(withHidden(entry, { collection, runtime })),
+  onEntry: (entry, collection) => publishNetworkEntry(withHidden(entry, { collection, runtime, tokens: oauth.secrets(collection?.id) })),
   beforeForward: (target) => door?.forward(target),
+});
+const smokeTest = process.argv.includes("--smoke-test");
+const oauth = createOAuth({
+  store: new TokenStore(
+    smokeTest ? require("./smoke.cjs").workspacePath + ".oauth" : path.join(app.getPath("userData"), "oauth-tokens.enc"),
+    safeStorage,
+  ),
+  // The proxy and certificates of the other requests, but none of their cookies.
+  fetcher: (url, options) => apiSession.fetch(url, { ...options, credentials: "omit", cache: "no-store" }),
+  openBrowser: smokeTest ? require("./oauth-smoke.cjs").openBrowser : (url) => shell.openExternal(url),
+  onChange: () => { if (win && !win.isDestroyed()) win.webContents.send("oauth-changed"); },
 });
 const agentControllers = new Set();
 // The check on where a request goes, set by MCP (entry.cjs).
@@ -188,6 +203,7 @@ const sender = createSender({
   fetcher: (url, options) => apiSession.fetch(url, { ...options, credentials: "include" }),
   door: () => door,
   publish: (entry, replay) => publishNetworkEntry(entry, replay),
+  oauth,
 });
 // `agent` is set for MCP: it sends next to the person's own request instead of
 // blocking it, checks the destination first and leaves a mark in Track.
@@ -232,6 +248,16 @@ handle("send", (request, environment, collection, interceptors) =>
 handle("realtime-prepare", (request, environment, collection) =>
   sender.prepareRealtime(request, environment, collection),
 );
+// The Auth tab. The page gets to know when a token ends, never the token.
+handle("oauth-status", (place) => sender.oauthTarget(place) ? sender.oauthActions(place).status() : null);
+for (const name of ["obtain", "refresh", "clear"])
+  handle("oauth-" + name, async (place) => {
+    const actions = sender.oauthActions(place);
+    // Pressing Cancel is an answer, not a failure.
+    try { await actions[name](); } catch (error) { if (!error.cancelled) throw error; }
+    return actions.status();
+  });
+handle("oauth-cancel", () => oauth.cancel());
 handle("network-replay", async (id) => {
   const replay = replayRequests.get(String(id));
   if (!replay) throw Error(tr("이 기록은 앱을 다시 연 뒤에는 재실행할 수 없습니다."));
@@ -416,12 +442,15 @@ handle("workspace-save", async (value, { seen } = {}) => {
   if (!commands.loaded)
     throw Error(tr("저장된 작업을 아직 불러오지 않아서 저장하지 않았어요. 잠시 뒤 다시 저장해 주세요."));
   const ids = new Set((value.collections || []).map((col) => col.id));
+  const before = await workspace.load({ peek: true }).catch(() => null);
   const saved = await workspace.save(
     { ...value, gitRoots: Object.fromEntries([...gitRoots].filter(([id]) => ids.has(id))) },
     () => seen === undefined || seen === agentRevision,
   );
   if (!saved) return { stale: true };
   for (const id of gitRoots.keys()) if (!ids.has(id)) gitRoots.delete(id);
+  // Not the tokens of what the page has not saved yet: that is in neither.
+  await oauth.forget((place) => hasAuthOwner(before?.collections, place) && !hasAuthOwner(value.collections, place));
   dirty = false;
   win.setDocumentEdited(false);
   return true;
@@ -596,7 +625,6 @@ app.whenReady().then(async () => {
     app.setAboutPanelOptions({ applicationName: "Free Rider" });
     showMenu();
   }
-  const smokeTest = process.argv.includes("--smoke-test");
   if (smokeTest)
     await require("./smoke.cjs").start();
   session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false));
@@ -621,6 +649,9 @@ app.whenReady().then(async () => {
     console.error("network history load failed", error);
     networkEntries = [];
   }
+  await oauth.load(); // MCP hides these tokens from its first answer on.
+  const stored = await workspace.load({ peek: true }).catch(() => null);
+  if (stored) await oauth.forget((place) => !hasAuthOwner(stored.collections, place));
   // Initialize before loading the renderer: its first update-state IPC call
   // must never see the temporary "initializing" fallback.
   updater = createUpdateController({
@@ -642,6 +673,7 @@ app.on("before-quit", () => {
 });
 app.on("window-all-closed", () => {
   quitting = false;
+  oauth.cancel();
   mockServer.stop().catch(error => console.error("Mock server stop failed", error));
   runtime.clear();
   requestFiles.clear();
@@ -656,14 +688,19 @@ module.exports = {
   window: () => win,
   isDirty: () => dirty,
   capturedValues: () => runtime.captured(),
+  oauthSecrets: () => oauth.secrets(),
+  oauthStatus: (request, environment, collection) => {
+    const place = { request, environment, collection };
+    return sender.oauthTarget(place) ? sender.oauthActions(place).status() : null;
+  },
   networkEntries: () => networkEntries,
   mockStatus: () => mockServer.status(),
   mockTarget: (sent) => mockServer.target(sent),
   useDoor: (value) => { door = value; },
-  prepareRealtimeForAgent: (request, environment, collection) => sender.prepareRealtime(request, environment, collection, { agent: true }),
+  prepareRealtimeForAgent: (request, environment, collection, agent) => sender.prepareRealtime(request, environment, collection, { agent }),
   saveForAgent,
   gitFor: (id) => git.get(id) || null,
-  sendForAgent: (request, environment, collection, interceptors, beforeSend) =>
-    runRequest(request, environment, collection, interceptors, { beforeSend }),
+  sendForAgent: (request, environment, collection, interceptors, agent) =>
+    runRequest(request, environment, collection, interceptors, agent),
   stopAgentRequests: () => agentControllers.forEach((item) => item.abort()),
 };

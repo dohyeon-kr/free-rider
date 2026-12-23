@@ -6,6 +6,11 @@ for (const name of [
   "sync-spec-file",
   "merge-spec",
   "send",
+  "oauth-status",
+  "oauth-obtain",
+  "oauth-refresh",
+  "oauth-clear",
+  "oauth-cancel",
   "network-replay",
   "network-history",
   "response-history",
@@ -105,6 +110,11 @@ api.onNetworkEntry = (callback) => {
   const listener = (_event, value) => callback(value);
   ipcRenderer.on("network-entry", listener);
   return () => ipcRenderer.removeListener("network-entry", listener);
+};
+api.onOAuthChanged = (callback) => {
+  const listener = () => callback();
+  ipcRenderer.on("oauth-changed", listener);
+  return () => ipcRenderer.removeListener("oauth-changed", listener);
 };
 api.onMcpChanged = (callback) => {
   const listener = (_event, value) => callback(value);

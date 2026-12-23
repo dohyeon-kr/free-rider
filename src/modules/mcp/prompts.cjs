@@ -111,6 +111,8 @@ It runs on 2xx responses. The value stays for the same collection and environmen
 - query, headers, vars and form are rows: [{"key":"page","value":"1","enabled":true}].
 - bodyType is json, text, none, form-urlencoded (rows in form) or multipart. Files for multipart are picked by the user in the app.
 - authConfig: {"type":"inherit"} takes the folder's or collection's auth. A request made from a spec that asks for auth sends "Bearer {{token}}" until you set authConfig.
+- OAuth 2.0: {"type":"oauth2","grantType":"client_credentials","tokenUrl":"...","clientId":"...","password":"{{CLIENT_SECRET}}","scope":"..."}; password is the client secret. grantType authorization_code (always with PKCE) also needs authUrl. Set it on the collection or a folder so requests share one token.
+  The app gets, renews and sends the token; you never see it. get_request shows its state in oauthToken. When a login is needed, send_request asks the user, the login opens in their browser, and you send again after they have finished.
 
 ## Scripts (collection interceptors)
 Plain JavaScript function bodies. before runs right before sending, after runs once the response is in.
@@ -132,8 +134,8 @@ Track records of earlier versions come without bodies and header values, because
 Values shorter than 6 characters and plain numbers are only hidden when the variable's name, or the field's name in the response, looks secret.
 
 ## When the user is asked in the app
-Every time: deleting, committing, changing scripts, and changing where an existing request goes (its URL, a variable in it, or the chosen environment).
-Once per server: sending to a server the user has not sent to or allowed in this collection, with or without a secret. This includes Courses, SSE, WebSocket, the Mock upstream and spec URLs.
+Every time: deleting, committing, changing scripts, and changing where an existing request goes (its URL, a variable in it, the chosen environment, or the addresses of its OAuth login), and opening an OAuth login in the user's browser.
+Once per server: sending to a server the user has not sent to or allowed in this collection, with or without a secret. This includes Courses, SSE, WebSocket, the Mock upstream, spec URLs and OAuth token addresses.
 Replacing something the user made is asked too, and the user can allow that kind until the app closes. This includes renaming an environment and changing the headers or auth their requests inherit from a folder. What you made yourself is not asked, until the user edits it. Reading, creating and sending to known servers are not asked.
 To ask less often, make related changes in one call and use {{baseUrl}} instead of other addresses.
 `;
