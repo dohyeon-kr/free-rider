@@ -80,10 +80,12 @@ function setup() {
     );
   };
 
-  resizer.ondblclick = () => {
+  const toggle = () => {
     const collapsed = document.body.classList.contains("sidebar-collapsed");
     applyWidth(collapsed ? Math.max(expandedWidth, 260) : COLLAPSED_WIDTH, true);
   };
+  resizer.ondblclick = toggle;
+  window.addEventListener("free-rider:toggle-sidebar", toggle);
 
   const stored = localStorage.getItem(STORAGE_KEY);
   const saved = Number(stored);

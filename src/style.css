@@ -264,8 +264,6 @@ dialog[open] { animation: rise 140ms ease-out; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 .request-type-select { display: grid; gap: 7px; }
 .request-type-description { color: var(--mute); font-size: var(--small); }
-.shortcut-list { grid-template-columns: 1fr auto; gap: 10px 24px !important; }
-.shortcut-list span:nth-child(even) { color: var(--soft); text-align: right; }
 .share-notice { display: grid; gap: 10px; }
 #dialogContent .share-secrets { color: var(--warn); }
 .share-secret-list { margin: 0; padding-left: 18px; color: var(--soft); font-size: var(--small); overflow-wrap: anywhere; }

@@ -119,3 +119,62 @@ The Body tab of the response area displays the server response. If no response a
 Script logs appear in the Console tab. Free Rider reads response bodies up to **10MB**.
 
 The network timeout is **30 seconds**. HTTP redirects are not followed automatically and are treated as errors.
+
+### Find in response {#find-in-response}
+
+<kbd>Cmd</kbd> + <kbd>F</kbd> searches the response tab you are looking at. <kbd>Enter</kbd> or <kbd>Cmd</kbd> + <kbd>G</kbd> goes to the next match, adding <kbd>Shift</kbd> goes back, and <kbd>Esc</kbd> closes the search.
+
+## Compare responses {#compare-responses}
+
+The **Compare** tab of the response area puts two responses to the same request side by side and shows only what changed. It compares the status code, headers, and body. For JSON, key order and indentation do not count: only lines whose value changed are marked.
+
+- **With an earlier response**: send the request again and open **Compare** to see it against the one before. Pick an older one from the list at the top, or with **Compare with current** in the **History** tab.
+- **With another environment**: choose **Compare with another environment** and pick one. The same request is sent there too, and your selected environment stays the same. Methods other than GET, HEAD, OPTIONS, and QUERY can change data, so Free Rider asks before sending them.
+
+You can leave out values that change on every send. **Ignore times and ids** leaves out times, ids, and trace headers at once. To leave out a single value, hover over its line and choose **Ignore**. Ignored values are listed at the top; click one to compare it again. The choice is remembered per request on this Mac only, and never goes into the collection or a Git repository.
+
+After a restart you can still compare with responses kept in Track. Track keeps up to 512KB of each body, so larger bodies are not compared.
+
+## Quick find {#quick-find}
+
+Press <kbd>Cmd</kbd> + <kbd>K</kbd> and type part of a name, address, or method to find requests, collections, folders, environments, Ride courses, menus, and actions. Choose with the arrow keys and open with <kbd>Enter</kbd>. On a request or course, <kbd>Cmd</kbd> + <kbd>Enter</kbd> opens it and sends or runs it right away.
+
+With nothing typed, what you opened recently comes first. Spaces do not have to match, and Korean names can be found by their first consonants.
+
+## Keyboard shortcuts {#shortcuts}
+
+In the app, press <kbd>Cmd</kbd> + <kbd>/</kbd> or choose **Shortcuts** at the bottom left.
+
+| Request | Keys |
+| --- | --- |
+| Send / cancel | <kbd>⌘Enter</kbd> / <kbd>⌘.</kbd> |
+| Save / save all | <kbd>⌘S</kbd> / <kbd>⇧⌘S</kbd> |
+| New request / new folder | <kbd>⌘N</kbd> <kbd>⌘T</kbd> / <kbd>⇧⌘N</kbd> |
+| Duplicate / rename | <kbd>⌘D</kbd> / <kbd>⇧⌘R</kbd> <kbd>F2</kbd> |
+| Go to the URL | <kbd>⌘L</kbd> |
+| Params to Docs tabs | <kbd>⌥⌘1</kbd> to <kbd>⌥⌘6</kbd> |
+| Undo / redo an edit | <kbd>⌘Z</kbd> / <kbd>⇧⌘Z</kbd> |
+
+| Response | Keys |
+| --- | --- |
+| Find in response, next / previous | <kbd>⌘F</kbd>, <kbd>⌘G</kbd> / <kbd>⇧⌘G</kbd> |
+| Copy body | <kbd>⇧⌘C</kbd> |
+| Compare responses | <kbd>⇧⌘D</kbd> |
+| Body to Schema tabs | <kbd>⌥⇧⌘1</kbd> to <kbd>⌥⇧⌘6</kbd> |
+
+| Find and go | Keys |
+| --- | --- |
+| Quick find | <kbd>⌘K</kbd> <kbd>⌘P</kbd> <kbd>⇧⌘P</kbd> |
+| Find a request in the list | <kbd>⇧⌘F</kbd> |
+| Switch environment / set up variables | <kbd>⇧⌘E</kbd> / <kbd>⌘E</kbd> |
+| Collapse or expand the request list | <kbd>⌘&#92;</kbd> |
+| Import collection file | <kbd>⌘O</kbd> |
+| Settings / shortcuts | <kbd>⌘,</kbd> / <kbd>⌘/</kbd> |
+
+| Tabs | Keys |
+| --- | --- |
+| Close / reopen closed tab | <kbd>⌘W</kbd> / <kbd>⇧⌘T</kbd> |
+| Next tab | <kbd>⌃Tab</kbd> <kbd>⇧⌘]</kbd> <kbd>⌥⌘→</kbd> |
+| Previous tab | <kbd>⌃⇧Tab</kbd> <kbd>⇧⌘[</kbd> <kbd>⌥⌘←</kbd> |
+| Move left / right | <kbd>⌘[</kbd> / <kbd>⌘]</kbd> |
+| Go to tab (9 is the last) | <kbd>⌘1</kbd> to <kbd>⌘9</kbd> |

@@ -26,7 +26,7 @@ const { activeValues, explainOff } = require("./modules/env/active.mjs");
 const { WorkspaceStore } = require("./modules/workspace/index.cjs");
 const { shareCollection } = require("./modules/workspace/share.mjs");
 const { parseCollectionFile } = require("./modules/workspace/collection-file.cjs");
-const { resolveShortcut } = require("./shortcut-keys.mjs");
+const { resolveShortcut, repeats } = require("./shortcut-keys.mjs");
 const { macMenu } = require("./mac-menu.cjs");
 const {
   effectiveRequest,
@@ -245,6 +245,7 @@ async function runRequest(request, environment, collection, interceptors) {
       collectionId: collection?.id || "",
       collectionTitle: collection?.title || "",
       requestId: request?.id || "",
+      environmentName: environment?.name || "",
       name: request?.name || preparedRequest.url,
       replayable: true,
       request: {
@@ -269,6 +270,7 @@ async function runRequest(request, environment, collection, interceptors) {
       collectionId: collection?.id || "",
       collectionTitle: collection?.title || "",
       requestId: request?.id || "",
+      environmentName: environment?.name || "",
       name: request?.name || preparedRequest.url || "Request",
       replayable: true,
       request: {
@@ -368,6 +370,20 @@ handle("network-replay", async (id) => {
   );
 });
 handle("network-history", () => networkEntries);
+// What one request answered before, without the bodies: up to 200 of them can be 512 KB each.
+handle("response-history", (collectionId, requestId) =>
+  networkEntries
+    .filter((entry) => entry.source !== "mock-proxy" && entry.collectionId === collectionId && entry.requestId === requestId)
+    .map(({ id, at, environmentName, request, response }) => ({
+      id, at, environment: environmentName || "", method: request?.method || "",
+      status: response?.status || 0, elapsed: response?.elapsed || 0, bytes: response?.bytes || 0,
+    })),
+);
+handle("response-history-get", (id) => {
+  const entry = networkEntries.find((item) => item.id === String(id));
+  if (!entry) throw Error(tr("Track 기록을 찾을 수 없습니다."));
+  return entry.response;
+});
 handle("mock-candidate", id => {
   if(typeof id !== "string"||id.length>128)throw Error("Invalid Network entry ID");
   const entry=networkEntries.find(item=>item.id===id);
@@ -543,7 +559,9 @@ handle("language-set", (choice) => {
   } catch (error) {
     throw Error(tr`언어 설정을 저장하지 못했습니다: ${error.message}`, { cause: error });
   }
-  return applyLanguage();
+  const applied = applyLanguage();
+  showMenu();
+  return applied;
 });
 handle("copy", (text) => clipboard.writeText(String(text)));
 handle("update-state", () => updater?.getState() || {
@@ -554,10 +572,14 @@ handle("update-state", () => updater?.getState() || {
 });
 handle("update-check", () => updater?.check());
 handle("update-install", () => updater?.install());
-function openSettings() {
-  if (win && !win.isDestroyed()) return win.webContents.send("ui-shortcut", "settings");
+function runFromMenu(shortcut) {
+  if (win && !win.isDestroyed()) return win.webContents.send("ui-shortcut", shortcut);
   createWindow(); // macOS keeps the menu after the window is closed.
-  win.webContents.once("did-finish-load", () => win.webContents.send("ui-shortcut", "settings"));
+  win.webContents.once("did-finish-load", () => win.webContents.send("ui-shortcut", shortcut));
+}
+function showMenu() {
+  if (process.platform === "darwin")
+    Menu.setApplicationMenu(Menu.buildFromTemplate(macMenu("Free Rider", runFromMenu)));
 }
 function createWindow() {
   win = new BrowserWindow({
@@ -623,8 +645,8 @@ function createWindow() {
   win.webContents.on("before-input-event", (event, input) => {
     const shortcut = resolveShortcut(input);
     if (!shortcut) return;
-    event.preventDefault();
-    win.webContents.send("ui-shortcut", shortcut);
+    event.preventDefault(); // The menu does not see the keys either.
+    if (!input.isAutoRepeat || repeats(shortcut)) win.webContents.send("ui-shortcut", shortcut);
   });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (e) => e.preventDefault());
@@ -657,7 +679,7 @@ app.whenReady().then(async () => {
   applyLanguage();
   if (process.platform === "darwin") {
     app.setAboutPanelOptions({ applicationName: "Free Rider" });
-    Menu.setApplicationMenu(Menu.buildFromTemplate(macMenu("Free Rider", openSettings)));
+    showMenu();
   }
   const smokeTest = process.argv.includes("--smoke-test");
   if (smokeTest)

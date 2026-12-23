@@ -1,0 +1,102 @@
+/* Quick find, find in response, comparing responses, and the shortcut screen. */
+kbd {
+  display: inline-block; padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--field);
+  color: var(--soft); font: 500 var(--small)/1.5 var(--sans); white-space: nowrap;
+}
+
+/* Quick find */
+.quick-find { width: 640px; margin-top: 12vh; padding: 0; overflow: hidden; }
+.quick-find[open] { display: flex; flex-direction: column; max-height: 66vh; }
+.quick-find-box { display: flex; align-items: center; gap: 10px; flex: none; padding: 0 16px; border-bottom: 1px solid var(--line); }
+.quick-find-box .icon { color: var(--mute); }
+#quickFindInput { flex: 1; min-height: 50px; padding: 0; border: 0; background: none; font-size: 15px; outline: none; }
+.quick-find-list { flex: 1; min-height: 0; padding: 6px; overflow: auto; }
+.quick-find-list:empty { display: none; }
+.quick-find-group { padding: 8px 10px 4px; color: var(--mute); font-size: var(--small); }
+.quick-find-item {
+  display: grid; grid-template-columns: 52px minmax(0, auto) minmax(0, 1fr) auto auto; align-items: center; gap: 10px; min-height: 34px; padding: 0 10px;
+  border-radius: 5px; cursor: pointer; scroll-margin: 6px;
+}
+.quick-find-item[aria-selected="true"] { background: var(--sel); }
+.quick-find-item > .icon { justify-self: end; color: var(--mute); }
+.quick-find-item > .method { overflow: hidden; text-overflow: ellipsis; }
+.quick-find-item > :last-child { grid-column: 5; }
+.quick-find-name, .quick-find-place, .quick-find-kind { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-find-place { color: var(--mute); font-size: var(--small); }
+.method ~ .quick-find-place { font-family: var(--mono); }
+.quick-find-kind { max-width: 190px; color: var(--mute); font-size: var(--small); }
+.quick-find-empty { padding: 28px 16px; color: var(--mute); text-align: center; }
+.quick-find-help { display: flex; gap: 16px; flex: none; padding: 8px 16px; border-top: 1px solid var(--line); color: var(--mute); font-size: var(--small); }
+#quickFindNow { margin-left: auto; }
+
+/* Find in response */
+.response-find { display: flex; align-items: center; gap: 4px; flex: none; margin: 0 var(--inset) 8px; }
+.response-find input { flex: 0 1 300px; margin-right: 6px; }
+.find-count { min-width: 72px; margin-right: auto; color: var(--mute); font-size: var(--small); }
+.response-find.none .find-count { color: var(--bad); }
+.response-find .icon-button { width: 28px; min-height: 28px; }
+::highlight(find) { background: color-mix(in srgb, var(--info) 34%, transparent); }
+::highlight(find-current) { background: var(--warn); color: #17120a; }
+
+/* History */
+.response-history { flex: 1; min-height: 60px; overflow: auto; }
+.response-history .history-entry { display: flex; align-items: center; gap: 6px 20px; min-height: 38px; white-space: normal; }
+.history-detail { color: var(--mute); }
+.history-entry > :last-child { margin-left: auto; font-family: var(--sans); }
+
+/* Compare */
+.compare { display: flex; flex-direction: column; flex: 1; min-height: 0; container-type: inline-size; }
+.compare-pickers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: none; padding: 0 var(--inset); }
+.compare-pickers select { width: 100%; border-color: var(--line); }
+.compare-options { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 20px; flex: none; padding: 8px var(--inset); }
+.compare-options label { color: var(--soft); }
+.compare-send { margin-left: auto; }
+.compare-empty { place-content: center; gap: 12px; }
+.compare-empty .compare-send { margin: 0; }
+.compare-chips { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; flex: none; padding: 0 var(--inset) 8px; color: var(--mute); font-size: var(--small); }
+.compare-chip { min-height: 24px; max-width: 100%; padding: 0 6px 0 8px; border-radius: 4px; color: var(--soft); font: var(--small)/1.4 var(--mono); }
+.compare-chip > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.compare-chip .icon, .compare-chip svg.lucide { width: 12px; height: 12px; }
+.compare-result { flex: 1; min-height: 60px; padding-bottom: 16px; overflow: auto; border-top: 1px solid var(--line); }
+.compare-result > :is(p, h3) { padding: 0 var(--inset); }
+.compare-result > .hint:only-child { padding-top: 14px; }
+.compare-summary { display: flex; align-items: baseline; gap: 12px; padding-top: 12px !important; }
+.compare-summary strong { font-weight: 600; }
+.compare-summary.same strong { color: var(--ok); }
+.compare-summary span { color: var(--mute); font-size: var(--small); }
+.compare-heading { display: flex; gap: 8px; margin: 14px 0 6px; color: var(--soft); font-size: var(--small); }
+.compare-heading span { color: var(--mute); font-weight: 400; }
+.compare-rows { font: var(--text)/1.6 var(--mono); overflow-wrap: anywhere; word-break: normal; }
+.compare-line { position: relative; display: grid; grid-template-columns: 1fr 1fr; content-visibility: auto; contain-intrinsic-size: auto 1.6em; }
+.compare-cell { position: relative; min-width: 0; padding: 0 12px 0 24px; white-space: pre-wrap; color: var(--mute); }
+.compare-cell + .compare-cell { border-left: 1px solid var(--line); }
+.compare-line:is(.change, .add, .remove) .compare-cell { color: var(--ink); }
+.compare-line:is(.change, .remove) .compare-cell:first-child:not(:empty) { background: color-mix(in srgb, var(--bad) 11%, transparent); }
+.compare-line:is(.change, .add) .compare-cell + .compare-cell:not(:empty) { background: color-mix(in srgb, var(--ok) 11%, transparent); }
+.compare-line:is(.change, .remove) .compare-cell:first-child:not(:empty)::before { content: "−"; position: absolute; left: 9px; color: var(--bad); }
+.compare-line:is(.change, .add) .compare-cell + .compare-cell:not(:empty)::before { content: "+"; position: absolute; left: 9px; color: var(--ok); }
+.compare-line.skip .compare-cell { font-style: italic; }
+.compare-line.skip .compare-cell:not(:empty)::before { content: "~"; position: absolute; left: 9px; font-style: normal; }
+.compare-line :is(del, ins) { border-radius: 2px; text-decoration: none; }
+.compare-line del { background: color-mix(in srgb, var(--bad) 30%, transparent); }
+.compare-line ins { background: color-mix(in srgb, var(--ok) 30%, transparent); }
+.compare-ignore { position: absolute; top: 1px; right: 8px; min-height: 0; height: calc(1.6em - 2px); padding: 0 8px; border-radius: 4px; background: var(--raised); color: var(--soft); font: var(--small)/1 var(--sans); opacity: 0; }
+.compare-line:hover > .compare-ignore, .compare-ignore:focus-visible { opacity: 1; }
+.compare-gap { display: flex; width: 100%; min-height: 26px; border: 0; border-radius: 0; background: var(--pane); color: var(--mute); font: var(--small)/1 var(--sans); }
+.compare-more { margin: 10px var(--inset); }
+/* Beside the request there is no room for two columns: old above new. */
+@container (max-width: 620px) {
+  .compare-pickers { grid-template-columns: 1fr; gap: 8px; }
+  .compare-line { grid-template-columns: 1fr; }
+  .compare-line.same .compare-cell + .compare-cell, .compare-cell:empty { display: none; }
+  .compare-cell + .compare-cell { border-left: 0; }
+}
+
+/* Shortcut screen */
+dialog:has(.shortcut-groups) { width: 900px; }
+#dialogContent > div.shortcut-groups:not(.actions) { display: block; columns: 2; column-gap: 40px; }
+.shortcut-groups section { margin-bottom: 20px; break-inside: avoid; }
+.shortcut-groups h3 { padding-bottom: 6px; border-bottom: 1px solid var(--line); color: var(--soft); }
+.shortcut-groups dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; margin: 0; }
+.shortcut-groups :is(dt, dd) { display: flex; align-items: center; gap: 4px; min-height: 30px; margin: 0; }
+.shortcut-groups dd { justify-content: flex-end; }

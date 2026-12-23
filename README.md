@@ -80,6 +80,9 @@ npm start
 - Cmd+S는 열린 요청을, Shift+Cmd+S는 워크스페이스 전체를 저장합니다. 워크스페이스는 암호화해서 이 Mac에 보관합니다.
 - 응답을 받지 못하면 응답 자리에 실패한 이유를 표시합니다. 자세한 기록과 스크립트 로그는 **Console** 탭에 남습니다.
 - GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS, QUERY와 사용자 메서드를 입력할 수 있습니다. CONNECT 터널과 TRACE/TRACK은 현재 전송 엔진에서 지원하지 않습니다.
+- **Compare** 탭에서 지난 응답이나 다른 환경의 응답과 비교해 바뀐 곳만 봅니다. 매번 바뀌는 시각과 id는 뺄 수 있습니다.
+- Cmd+K로 요청, 컬렉션, 폴더, 환경, 코스, 메뉴를 찾아 바로 엽니다. 한글은 초성으로도 찾습니다.
+- 단축키는 Cmd+/로 봅니다. 전체 목록은 [단축키 문서](https://dohyeon-kr.github.io/free-rider/guide/requests#shortcuts)에 있습니다.
 - 화면 언어는 설정(Cmd+,)에서 시스템 언어 따르기, 한국어, English 중에 고릅니다.
 
 ## 환경변수와 Vars

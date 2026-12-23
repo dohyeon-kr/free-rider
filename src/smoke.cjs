@@ -17,7 +17,7 @@ async function start() {
   await fs.writeFile(specPath,JSON.stringify({openapi:"3.0.3",info:{title:"File fixture",version:"1"},paths:{"/file-test":{get:{summary:"File endpoint",responses:{"200":{description:"OK"}}}}}}));
   server = http.createServer((req, res) => {
     res.setHeader("Content-Type", "application/json");
-    if (require("./spec-auth-smoke.cjs").serve(req, res) || require("./request-screen-smoke.cjs").serve(req, res)) return;
+    if (require("./spec-auth-smoke.cjs").serve(req, res) || require("./request-screen-smoke.cjs").serve(req, res) || require("./daily-smoke.cjs").serve(req, res)) return;
     if (req.url === "/spec") return res.end(JSON.stringify({
       openapi:"3.0.3",info:{title:"Fixture",version:"1"},
       servers:[{url:"/api"}],paths:{"/review-test":{get:{summary:"Review fixture",responses:{"200":{description:"OK"}}}}}
@@ -129,6 +129,8 @@ async function run(win) {
   };
   await poll(() => js("Boolean(window.appReady)"));
   await js("window.appReady");
+  // SMOKE_ONLY=daily runs one group of checks while working on it.
+  if (process.env.SMOKE_ONLY) return require(`./${process.env.SMOKE_ONLY}-smoke.cjs`).run({ js, poll, win, baseUrl, screenshot });
   if(!await js(`!!document.querySelector("[data-view=overview]")&&document.querySelector("#activeTitle").textContent==="Workspace API"`))throw Error("Overview did not initialize");
   await js(`document.querySelector('#newCollection').click(); if (![...document.querySelectorAll('#dialogContent button')].some(b=>b.textContent==='OpenAPI로 시작하기')) throw new Error('OpenAPI collection start option missing'); document.querySelector('#dialogCancel').click()`);
   if (await js(`document.querySelector('#dialog').open`))
@@ -335,6 +337,7 @@ async function run(win) {
   await poll(()=>js(`document.querySelector('[data-view=git]').textContent.includes('최근 컬렉션 커밋')`));
   await screenshot("git");
   await require("./request-screen-smoke.cjs").run({ js, poll, win, baseUrl });
+  await require("./daily-smoke.cjs").run({ js, poll, win, baseUrl, screenshot });
   await require("./language-smoke.cjs").run({ js, poll, screenshot });
   await require("./git-create-smoke.cjs").run({ js, poll, win, gitPath });
   await require("./spec-auth-smoke.cjs").run({ js, poll, baseUrl, win });

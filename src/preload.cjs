@@ -8,6 +8,8 @@ for (const name of [
   "send",
   "network-replay",
   "network-history",
+  "response-history",
+  "response-history-get",
   "mock-state",
   "mock-scenario-select",
   "mock-scenario-acquire",
