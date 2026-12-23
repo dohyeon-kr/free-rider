@@ -121,8 +121,10 @@ onBeforeUnmount(() => { observer?.disconnect(); clearTimer(); window.removeEvent
 </template>
 
 <style scoped>
-.demo-bar { display: flex; align-items: stretch; min-height: 60px; padding-right: calc(var(--gutter) - 12px); border-block: 1px solid var(--rule); }
-.demo-scenarios { display: flex; min-width: 0; padding-left: calc(var(--gutter) - 20px); }
+/* A container, so the height below follows the width the app itself gets. */
+.renderer-demo { container-type: inline-size; margin-inline: var(--gutter); border: 1px solid var(--rule); }
+.demo-bar { display: flex; align-items: stretch; min-height: 64px; padding-right: 8px; border-bottom: 1px solid var(--rule); }
+.demo-scenarios { display: flex; min-width: 0; }
 .demo-scenarios button { position: relative; display: grid; align-content: center; gap: 1px; padding: 8px 20px; color: var(--ink-2); font-size: 14px; line-height: 1.4; text-align: left; transition: color .15s, background-color .15s; }
 .demo-scenarios button::before { content: ''; position: absolute; inset: -1px 0 auto; height: 2px; background: var(--mark); transform: scaleX(0); transform-origin: 0 50%; transition: transform .28s cubic-bezier(.2,.7,.2,1); }
 .demo-scenarios button:hover { color: var(--ink); }
@@ -139,15 +141,14 @@ onBeforeUnmount(() => { observer?.disconnect(); clearTimer(); window.removeEvent
 .demo-viewport { height: clamp(560px, 68vh, 760px); background: #151718; }
 .demo-viewport iframe { display: block; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity .3s; }
 .demo-viewport iframe.is-ready { opacity: 1; }
-@media (max-width: 1199px) { .demo-viewport { height: 800px; } }
+@container (max-width: 1199px) { .demo-viewport { height: 800px; } }
 @media (max-width: 860px) {
   .demo-bar { flex-wrap: wrap; padding: 0; }
-  .demo-scenarios { flex: 1 0 100%; padding: 0; }
-  .demo-scenarios button { flex: 1 1 0; min-width: 0; padding: 10px 8px 9px 14px; }
-  .demo-scenarios button:first-child { padding-left: var(--gutter); }
-  .demo-bar p { min-height: 52px; display: flex; align-items: center; padding: 8px 0 8px var(--gutter); border-top: 1px solid var(--rule); text-align: left; }
-  .demo-reset { align-self: stretch; min-height: 52px; padding: 0 var(--gutter); border-top: 1px solid var(--rule); border-radius: 0; }
+  .demo-scenarios { flex: 1 0 100%; }
+  .demo-scenarios button { flex: 1 1 0; min-width: 0; padding: 10px 4px 9px 15px; }
+  .demo-bar p { min-height: 52px; display: flex; align-items: center; padding: 8px 0 8px 15px; border-top: 1px solid var(--rule); text-align: left; }
+  .demo-reset { align-self: stretch; min-height: 52px; padding: 0 15px; border-top: 1px solid var(--rule); border-radius: 0; }
 }
-@media (max-width: 480px) { .demo-viewport { height: 860px; } .demo-scenarios code { font-size: 11px; letter-spacing: -.03em; } }
+@media (max-width: 480px) { .renderer-demo { margin-inline: 8px; } .demo-viewport { height: 860px; } .demo-scenarios code { font-size: 11px; letter-spacing: -.03em; } }
 @media (prefers-reduced-motion: reduce) { .demo-viewport iframe { transition: none; } }
 </style>
