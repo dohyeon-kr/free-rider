@@ -13,7 +13,7 @@ import { headerList, numberedLines, statusLine } from "./response-parts.js";
 const syncReviews = new Map();
 import { specAuthEditor } from "./spec-auth.js";
 import { mockServerView, focusMockEndpoint } from "./mock-server.js";
-import { ensureEndpointMockRule } from "./mock-rules.mjs";
+import { checkProblem, ensureEndpointMockRule, previewProblem } from "./mock-rules.mjs";
 import { mockServerConfig, mockUpstreamSetting } from "./mock-upstream.mjs";
 import { prepareCapturedRule, applyCapturedRule, matchRequest } from "./mock-capture.mjs";
 import { routeRideThroughMockProxy, resolveRideUpstream } from "./ride-proxy.mjs";
@@ -3912,7 +3912,7 @@ async function captureNetworkResponse(entryId) {
       const {request,rule}=proposed();
       const result=await api["mock-preview"](request,rule);
       error.textContent=tr`검증 통과: HTTP ${result.status}`;
-    }catch(e){error.textContent=tr`검증 실패: ${e.message}`;}
+    }catch(e){error.textContent=previewProblem(e);}
   });
   const content=el("div",{class:"mock-capture-dialog"},
     el("p",{text:tr("Network 응답을 선택한 컬렉션의 Mock 규칙으로 등록합니다. 실제 API 요청이나 기존 응답은 변경하지 않습니다.")}),
@@ -3948,7 +3948,7 @@ async function captureNetworkResponse(entryId) {
       status(tr`Mock 규칙을 추가했습니다. 워크스페이스 저장을 눌러 보관하세요.${note}`);
       return true;
     }catch(e) {
-      error.textContent=tr`추가 실패: ${e.message}`;
+      error.textContent=tr`추가 실패: ${checkProblem(e)}`;
       return false;
     }
   },tr("Mock 규칙 추가"));
