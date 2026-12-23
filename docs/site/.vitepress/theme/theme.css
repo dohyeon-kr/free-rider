@@ -101,8 +101,7 @@ html:lang(ko) body { word-break: keep-all; overflow-wrap: anywhere; }
 /* Header, on every page. */
 .VPNavBar, .VPNavBar .content-body { transition: background-color .2s; }
 .VPNavBar .divider-line { background: var(--rule) !important; }
-.VPNavBarTitle .title { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
-.VPNavBarTitle .logo { width: 26px; height: 26px; margin-right: 10px; object-fit: contain; }
+.VPNavBarTitle .logo { width: auto; height: 22px; margin: 0; }
 .VPNavBarMenuLink { font-size: 14px !important; font-weight: 450 !important; color: var(--ink-2) !important; }
 .VPNavBarMenuLink span { background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 calc(50% + 14px) / 0 1px; transition: background-size .24s cubic-bezier(.2,.7,.2,1); }
 .VPNavBarMenuLink:hover, .VPNavBarMenuLink.active { color: var(--ink) !important; }
@@ -113,7 +112,10 @@ html:lang(ko) body { word-break: keep-all; overflow-wrap: anywhere; }
   .VPNav .VPNavBar .wrapper { padding-inline: var(--gutter); }
   .VPLocalNav .menu { padding-inline: var(--gutter); }
 }
-@media (min-width: 768px) and (max-width: 959px) { .VPContent .VPDoc { padding-inline: var(--gutter); } }
+@media (min-width: 768px) and (max-width: 959px) {
+  .VPContent .VPDoc { padding-inline: var(--gutter); }
+  .VPNavBarTitle .logo { height: 20px; }
+}
 @media (min-width: 960px) {
   .VPNav .VPNavBar.has-sidebar .container > .title, .Layout .VPSidebar { padding-left: var(--gutter); }
   .VPNav .VPNavBar.has-sidebar .container > .content { padding-right: var(--gutter); }

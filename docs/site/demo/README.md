@@ -55,4 +55,5 @@ npm install                              # repository root, for the app's YAML p
 node docs/site/demo/build-samples.mjs    # samples.json, from the app's own modules
 npm run --prefix docs/site build
 node docs/site/demo/build-og.mjs         # public/free-rider-og*.png, the link preview images
+node docs/site/demo/build-icons.mjs      # build/icon-source/app-icon-*.png, the app icon and favicon
 ```

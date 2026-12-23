@@ -3,5 +3,5 @@ node_modules/
 .vitepress/dist/
 .vitepress/demo-artifacts/
 public/demo/
-# Generated from the desktop app's build/icon-source artwork.
-public/free-rider-app-icon.png
+# Copied from build/icon-source, which the desktop app uses too.
+public/brand/

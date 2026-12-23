@@ -13,11 +13,11 @@ const html = lang => `<!doctype html><meta charset="utf-8"><style>
 @font-face { font-family: Geist; src: url(/geist.woff2); font-weight: 100 900; }
 * { box-sizing: border-box; margin: 0; }
 body { width: 1200px; height: 630px; overflow: hidden; background: #0c0e0f; color: #edf0ee; font-family: Geist; }
-header { display: flex; align-items: center; gap: 12px; padding: 44px 60px 0; font-size: 24px; font-weight: 600; }
-header img { width: 40px; height: 40px; object-fit: contain; }
+header { height: 84px; padding: 46px 60px 0; }
+header img { display: block; height: 36px; }
 h1 { padding: 22px 60px 34px; font-size: 57px; font-weight: 550; line-height: 1.08; letter-spacing: -.04em; white-space: nowrap; }
 iframe { display: block; width: 1202px; height: 720px; margin-left: 60px; border: 1px solid #262b2c; transform: scale(.9); transform-origin: 0 0; }
-</style><header><img src="/free-rider-app-icon.png" alt="">Free Rider</header><h1>An open source API client for macOS</h1>
+</style><header><img src="/brand/lockup-dark.svg" alt="Free Rider"></header><h1>An open source API client for macOS</h1>
 <iframe src="/demo/index.html?lang=${lang}"></iframe>`;
 
 const browser = await chromium.launch();
