@@ -40,8 +40,7 @@ jobs:
   notarization-preflight:
     # Check the Apple account before semantic-release creates a draft release.
     # PR builds remain unsigned and require no Apple credentials.
-    # Off on this branch only: nothing is notarized here, the draft already is.
-    if: false
+    if: ${{ github.event_name != 'pull_request' }}
     needs: test
     runs-on: macos-15-intel
     timeout-minutes: 5
@@ -86,7 +85,7 @@ jobs:
 
   release:
     if: ${{ github.event_name != 'pull_request' }}
-    needs: [test]
+    needs: [test, notarization-preflight]
     concurrency:
       group: semantic-release-${{ github.ref }}
       cancel-in-progress: false
@@ -198,8 +197,7 @@ jobs:
   build:
     # Every tested commit gets a native macOS validation build, even without
     # a new release tag. Only tagged releases use signing and publishing.
-    # Off on this branch only: the draft already holds the checked files.
-    if: false
+    if: ${{ always() && needs.test.result == 'success' }}
     needs: [test, release]
     concurrency:
       group: macos-build-${{ matrix.arch }}-${{ github.event_name == 'pull_request' && github.ref || needs.release.outputs.tag }}
@@ -211,7 +209,7 @@ jobs:
       matrix:
         include:
           - arch: arm64
-            os: macos-15-intel
+            os: macos-26
           - arch: x64
             os: macos-15-intel
     runs-on: ${{ matrix.os }}
@@ -339,8 +337,8 @@ jobs:
             --clobber
 
   publish-release:
-    needs: [release]
-    if: ${{ needs.release.outputs.released == 'true' }}
+    needs: [release, build]
+    if: ${{ needs.release.outputs.released == 'true' && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
