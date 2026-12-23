@@ -108,8 +108,7 @@ function createSender({ runtime, resolveFile, cookies, fetcher, door = () => nul
     door()?.person({ ...sent, collection, environment, name: tr("OAuth 2.0 토큰") });
 
   // Puts a token into the request that is about to be sent. Returns what to say about it.
-  async function giveToken(context, { request, environment, collection, signal, agent }) {
-    const target = oauthTarget({ request, environment, collection }, { agent: !!agent });
+  async function giveToken(context, { request, environment, collection, signal, agent }, target = oauthTarget({ request, environment, collection }, { agent: !!agent })) {
     if (!target) return [];
     try {
       const { token, renewed } = await oauth.authorize(target, { signal, check: agent?.beforeSend || personCheck({ environment, collection }) });
@@ -255,7 +254,7 @@ function createSender({ runtime, resolveFile, cookies, fetcher, door = () => nul
       if (!good) tokenFrom = new URL(settings.tokenUrl).origin;
       // Returns the values nobody may see afterwards.
       authorize = async (signal) => {
-        await giveToken(context, { ...place, signal });
+        await giveToken(context, { ...place, signal }, target); // From where the question said.
         return [...new Set([context.request.authConfig.accessToken, ...tokensOf(collection)])];
       };
     }

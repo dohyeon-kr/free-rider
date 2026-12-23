@@ -155,16 +155,17 @@ test('concurrent requests play the app\'s own events with simulated answers, and
   const plan = await client['concurrent-plan'](config);
   assert.deepEqual([plan.total, plan.targets[0].method, plan.targets[0].path, plan.targets[0].count], [5, 'POST', '/auth/login', 5]);
   const over = async () => { while (!['done', 'stopped'].includes(events.at(-1)?.phase)) await new Promise(resolve => setTimeout(resolve, 10)); return events.at(-1); };
-  const { id } = await client['concurrent-start'](config, plan.targets);
+  const { id } = await client['concurrent-start'](plan.id);
   const done = await over();
   assert.deepEqual(done.rows.map(row => [row.state, row.status]), Array(5).fill(['done', 200]));
+  assert.deepEqual([done.sent.environment, done.sent.targets[0].method, done.sent.targets[0].path], [environment.name, 'POST', '/auth/login']);
   const item = await client['concurrent-item'](id, 4);
   assert.match(item.response.body, /demo-token/);
   assert.equal(item.request.url, 'https://api.freerider.example/auth/login');
   assert.equal((await client.send(profile, environment, collection)).status, 401, 'the token of a concurrent login is not kept');
 
   events.length = 0;
-  const slow = await client['concurrent-start']({ ...config, options: { mode: 'steady', concurrency: 2, total: 50, expect: null } }, plan.targets);
+  const slow = await client['concurrent-start']((await client['concurrent-plan']({ ...config, options: { mode: 'steady', concurrency: 2, total: 50, expect: null } })).id);
   while (!events.some(event => event.changed)) await new Promise(resolve => setTimeout(resolve, 5));
   await client['concurrent-stop'](slow.id);
   assert.ok((await over()).rows.filter(row => row.state === 'unsent').length > 40);

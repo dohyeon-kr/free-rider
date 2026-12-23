@@ -5,6 +5,8 @@ const http = require("node:http");
 const http2 = require("node:http2");
 const os = require("node:os");
 const path = require("node:path");
+const tls = require("node:tls");
+const { createWire } = require("../src/modules/concurrent/wire.cjs");
 const { createConcurrent } = require("../src/modules/concurrent/index.cjs");
 const { createSender } = require("../src/modules/runner/send.cjs");
 const { EnvironmentStore } = require("../src/modules/env/index.cjs");
@@ -52,7 +54,8 @@ function certificate(t) {
   execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert, "-days", "2", "-config", path.join(folder, "c.cnf")], { stdio: "ignore" });
   return { key: fs.readFileSync(key, "utf8"), cert: fs.readFileSync(cert, "utf8") };
 }
-async function shop2(t, { settings, waitMs = 20 } = {}) {
+// answer(stream, headers, number) instead of the usual one.
+async function shop2(t, { settings, waitMs = 20, answer } = {}) {
   const files = certificate(t), seen = [];
   const server = http2.createSecureServer({ ...files, settings });
   let connections = 0;
@@ -64,6 +67,7 @@ async function shop2(t, { settings, waitMs = 20 } = {}) {
     stream.on("data", (chunk) => { body += chunk; });
     stream.on("end", async () => {
       seen.push({ at, headers, body, ended: performance.now() });
+      if (answer) return answer(stream, headers, seen.length);
       await pause(waitMs);
       if (!stream.destroyed) { stream.respond({ ":status": 200, "content-type": "application/json" }); stream.end('{"ok":true}'); }
     });
@@ -71,6 +75,69 @@ async function shop2(t, { settings, waitMs = 20 } = {}) {
   const port = await listen(t, server);
   return { url: `https://127.0.0.1:${port}`, seen, cert: files.cert, connections: () => connections };
 }
+
+// HTTP/2 written by hand, for what Node's own server would never send. answer(id, number)
+// returns what to write for one request: frames, or a function that writes them itself.
+const frame = (type, flags, id, body = "") => {
+  const data = Buffer.from(body), head = Buffer.alloc(9);
+  head.writeUIntBE(data.length, 0, 3);
+  head[3] = type;
+  head[4] = flags;
+  head.writeUInt32BE(id, 5);
+  return Buffer.concat([head, data]);
+};
+const word = (number) => { const bytes = Buffer.alloc(4); bytes.writeUInt32BE(number); return bytes; };
+const frames = {
+  // `encoding` and `length` are literals with a name from the static table.
+  headers(id, { status = 200, encoding = "", length, end = false } = {}) {
+    const literal = (name, value) => Buffer.concat([Buffer.from([0x0f, name - 15, value.length]), Buffer.from(value)]);
+    return frame(1, end ? 5 : 4, id, Buffer.concat([status === 200 ? Buffer.from([0x88]) : Buffer.concat([Buffer.from([8, 3]), Buffer.from(String(status))]),
+      ...(encoding ? [literal(26, encoding)] : []), ...(length === undefined ? [] : [literal(28, String(length))])]));
+  },
+  data: (id, body, end = false) => frame(0, end ? 1 : 0, id, body),
+  reset: (id, code) => frame(3, 0, id, word(code)),
+  goaway: () => frame(7, 0, 0, Buffer.concat([word(2 ** 31 - 1), word(0)])),
+};
+async function byHand(t, answer) {
+  const files = certificate(t), sockets = new Set(), seen = [];
+  const server = tls.createServer({ ...files, ALPNProtocols: ["h2"] }, (socket) => {
+    let left = Buffer.alloc(0), greeted = false;
+    sockets.add(socket);
+    socket.on("error", () => {});
+    socket.write(frame(4, 0, 0));
+    socket.on("data", (chunk) => {
+      left = Buffer.concat([left, chunk]);
+      if (!greeted) {
+        if (left.length < 24) return;
+        left = left.subarray(24);
+        greeted = true;
+      }
+      while (left.length >= 9) {
+        const length = left.readUIntBE(0, 3), type = left[3], flags = left[4], id = left.readUInt32BE(5);
+        if (left.length < 9 + length) return;
+        const body = left.subarray(9, 9 + length);
+        left = left.subarray(9 + length);
+        if (type === 4 && !(flags & 1)) socket.write(frame(4, 1, 0));
+        if (type === 6 && !(flags & 1)) socket.write(frame(6, 1, 0, body));
+        if (type > 1 || !(flags & 1)) continue;
+        const reply = answer(id, seen.push(id));
+        if (typeof reply === "function") reply(socket); else socket.write(reply);
+      }
+    });
+  });
+  t.after(() => { for (const socket of sockets) socket.destroy(); });
+  return { url: `https://127.0.0.1:${await listen(t, server)}`, cert: files.cert, seen };
+}
+
+const items = (url, count, body = "", more = {}) => Array.from({ length: count }, (_, index) => ({ index, url: `${url}/claim?n=${index}`, method: body ? "POST" : "GET", headers: { "X-Row": String(index), Connection: "close" }, body: Buffer.from(body), ...more }));
+async function overWire(t, server, work, options = {}) {
+  const sent = new Map(), done = new Map(), failed = new Map();
+  const wire = createWire({ ca: () => [server.cert], on: { sent: (index, at) => sent.set(index, at), done: (index, answer) => done.set(index, answer), failed: (index, error, wasSent) => failed.set(index, { error, wasSent }) }, ...options });
+  t.after(() => wire.close());
+  const spans = await work(wire);
+  return { wire, sent, done, failed, spans };
+}
+const steadily = (list, count) => (wire) => wire.steady(async () => list.shift() || null, count);
 
 // The app's own sender and runner, without Electron.
 function open(t, more = {}) {
@@ -81,7 +148,7 @@ function open(t, more = {}) {
   t.after(() => concurrent.close());
   const run = async (config, extra) => {
     const plan = await concurrent.plan(config);
-    const { id } = await concurrent.start(config, { targets: plan.targets, ...extra });
+    const { id } = await concurrent.start(plan.id, extra);
     return { plan, id, ...await concurrent.wait(id) };
   };
   return { runtime, sender, concurrent, events, tracked, run };
@@ -95,4 +162,4 @@ const config = (baseUrl, { request: changed, interceptors, environment = {}, col
   options: { mode: "race", concurrency: 10 }, rows: [], ...more,
 });
 
-module.exports = { config, open, pause, request, shop, shop2 };
+module.exports = { byHand, config, frames, items, open, overWire, pause, request, shop, shop2, steadily };

@@ -25,8 +25,8 @@ async function setup(t, { auth, server: options, interceptors = {}, usual, answe
       rows: [], ...more, options: { mode: "race", concurrency: 100, ...more.options } };
   };
   const start = async (id, more) => {
-    const wanted = config(id, more), plan = await app.concurrent.plan(wanted);
-    return { plan, ...await app.concurrent.start(wanted, { targets: plan.targets }) };
+    const plan = await app.concurrent.plan(config(id, more));
+    return { plan, ...await app.concurrent.start(plan.id) };
   };
   return { server, app, config, start, run: async (id, more) => { const { plan, id: runId } = await start(id, more); return { plan, ...await app.concurrent.wait(runId) }; },
     clean(value) { for (const secret of [server.client.secret, ...server.accessTokens, ...server.refreshTokens]) assert.ok(!JSON.stringify(value).includes(secret), "a secret is in " + JSON.stringify(value).slice(0, 300)); } };

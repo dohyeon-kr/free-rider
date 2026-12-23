@@ -50,6 +50,7 @@ function receive(event) {
     return;
   }
   const { run } = panel;
+  if (event.seq <= run.seq) return; // It is in what this page got when it took the run over.
   if (event.rows) Object.assign(run, event);
   else {
     if (!OVER.includes(run.phase)) run.phase = event.phase;
@@ -59,21 +60,41 @@ function receive(event) {
     if (event.prepared !== undefined) run.prepared = event.prepared;
     if (event.waitsForToken !== undefined) run.waitsForToken = event.waitsForToken;
   }
-  if (OVER.includes(run.phase)) {
+  const over = OVER.includes(run.phase);
+  if (over) {
     byRun.delete(event.id);
     sendingIn = null;
     status(run.phase === "done" ? tr("동시 요청을 다 보냈어요.") : run.phase === "stopped" ? tr("동시 요청을 멈췄어요.") : run.error);
     if (run.phase === "failed") showError(run.error);
   }
   panel.draw?.(event.changed ? Object.keys(event.changed) : null);
+  if (over) panel.view?.lead();
 }
 api.onConcurrentEvent?.(receive);
+
+// Shows a run in its panel from now on, with what was heard about it before.
+function show(panel, run) {
+  Object.assign(panel, { run, chosen: null, only: null });
+  byRun.set(run.id, panel);
+  sendingIn = panel;
+  for (const event of early.get(run.id) || []) receive(event);
+  early.clear();
+}
+// The page was opened again while main went on sending. `id` as in concurrentView().
+export function takeOverConcurrent(id, run) {
+  const panel = panelOf(id, run.sent.targets[0].method);
+  panel.open = true;
+  show(panel, run);
+  panel.draw?.();
+}
 
 /* ---- Before sending ---- */
 
 const targetNames = () => ({ "2xx": tr("성공(2xx) 응답"), distinct: tr("서로 다른 성공 응답"), "4xx": tr("4xx 응답"), "5xx": tr("5xx 응답") });
 const opNames = () => ({ exactly: tr("정확히"), atMost: tr("많아야"), atLeast: tr("적어도") });
 const targetName = (target) => targetNames()[target] || tr`${target} 응답`;
+
+const scriptNote = ({ scriptMoves }) => scriptMoves ? tr("주소는 스크립트가 정해요. 경로는 요청마다 다를 수 있지만, 여기 적힌 메서드와 서버로만 보내요.") : tr("스크립트가 여기 적힌 주소를 바꾸면 보내지 않아요.");
 
 // What is about to happen, before anything is sent. Asked every time.
 function question(plan) {
@@ -92,33 +113,30 @@ function question(plan) {
     el("p", { text: mode === "race" ? tr`${total}개를 한꺼번에 보내요.` : tr`동시에 ${concurrency}개씩, 모두 ${total}개를 보내요.` }),
     plan.tokenFrom ? el("p", { text: tr`먼저 ${plan.tokenFrom}에서 OAuth 2.0 토큰을 한 번 받아요.` }) : null,
     warnings.length ? el("div", { class: "concurrent-warning", role: "alert" }, icon("triangle-alert"), el("div", {}, warnings.map((text) => el("p", { text })))) : null,
-    plan.script ? el("p", { class: "hint", text: tr("스크립트가 주소를 바꿔도 여기 적힌 곳으로만 보내요.") }) : null);
+    plan.script ? el("p", { class: "hint", text: scriptNote(plan) }) : null);
 }
 
 async function begin(panel, config) {
   if (sendingIn) throw Error(tr("동시 요청을 이미 보내고 있어요."));
   const rows = parseRows(panel.list), options = readOptions(panel);
-  const asked = { ...config, options, rows };
-  const plan = await api["concurrent-plan"](asked);
+  const plan = await api["concurrent-plan"]({ ...config, options, rows });
   modal(tr`요청 ${plan.total}개를 보낼까요?`, question(plan), async () => {
     const shown = panel.run;
     panel.preparing = true;
     panel.draw?.();
     try {
-      const run = await api["concurrent-start"](asked, plan.targets);
-      if (shown && shown.phase === "done") panel.before = { options: shown.options, summary: summarize(shown.rows, { expect: shown.options.expect }) };
-      Object.assign(panel, { run, chosen: null, only: null, started: performance.now() });
-      byRun.set(run.id, panel);
-      sendingIn = panel;
+      const run = await api["concurrent-start"](plan.id); // What was just read, whatever has changed since.
+      if (shown && shown.phase === "done") panel.before = { options: shown.options, sent: sentKey(shown), summary: summarize(shown.rows, { expect: shown.options.expect }) };
       status(tr`요청 ${plan.total}개를 보내는 중…`);
-      for (const event of early.get(run.id) || []) receive(event);
-      early.clear();
+      show(panel, run);
     } finally {
       panel.preparing = false;
       panel.draw?.();
+      setTimeout(() => panel.view?.lead()); // The question is closed by then.
     }
   }, tr`${plan.total}개 보내기`);
 }
+const sentKey = ({ sent }) => JSON.stringify([sent.environment, sent.targets.map(({ method, origin, path, paths }) => [method, origin, path, paths])]);
 const halt = (panel) => action(() => api["concurrent-stop"](panel.run.id));
 
 // For the shortcut that stops a request. False when nothing is being sent.
@@ -137,6 +155,7 @@ export function concurrentView({ id, request, place, environmentName, config, cl
   panel.view.show({ request, place, environmentName, config, close: () => { panel.open = false; close(); } });
   return panel.view.root;
 }
+export const focusConcurrent = (id) => panels.get(id)?.view?.enter();
 
 function build(panel) {
   let now = {};
@@ -236,7 +255,9 @@ function build(panel) {
 
   /* ---- Results ---- */
 
-  const verdict = el("div", { class: "concurrent-verdict", role: "status" }), stats = el("dl", { class: "concurrent-stats" }), note = el("p", { class: "hint concurrent-note" });
+  // The request may have changed since: this is the one the results are of.
+  const sentTo = el("div", { class: "concurrent-sent-to" });
+  const verdict = el("div", { class: "concurrent-verdict", role: "status", tabIndex: -1 }), stats = el("dl", { class: "concurrent-stats" }), note = el("p", { class: "hint concurrent-note" });
   const statuses = el("div", { class: "concurrent-group-list" }), bodies = el("div", { class: "concurrent-group-list" });
   const loose = el("input", { type: "checkbox", checked: panel.loose, onChange: (event) => { panel.only = null; panel.loose = event.target.checked; remember(panel); drawResults(); } });
   const bodyCount = el("span");
@@ -245,7 +266,7 @@ function build(panel) {
   const axisEnd = el("span");
   const empty = el("div", { class: "empty-response" });
   const shown = el("div", { class: "concurrent-shown" },
-    el("div", { class: "concurrent-top" }, verdict, stats, note),
+    el("div", { class: "concurrent-top" }, sentTo, verdict, stats, note),
     el("div", { class: "concurrent-columns" },
       el("div", { class: "concurrent-groups" },
         el("h2", { text: tr("상태 코드") }), statuses,
@@ -306,7 +327,9 @@ function build(panel) {
     const over = OVER.includes(run.phase), { expect, mode } = run.options;
     const sum = summarize(run.rows, { loose: panel.loose, expect, over });
     // Two runs say something about each other only when they were asked to do the same.
-    const before = over && panel.before?.options.mode === mode && panel.before.options.total === run.options.total ? panel.before.summary : null;
+    const same = panel.before?.options.mode === mode && panel.before.options.total === run.options.total && panel.before.options.concurrency === run.options.concurrency && panel.before.sent === sentKey(run);
+    const before = over && same ? panel.before.summary : null;
+    drawSentTo(run.sent);
     const span = Math.max(sum.took || 0, 1);
     rowsView.style.setProperty("--span", span);
     axisEnd.textContent = ms(span);
@@ -348,6 +371,11 @@ function build(panel) {
     mark();
   }
 
+  function drawSentTo({ targets, environment: name }) {
+    const [{ method: verb, origin, path, paths }] = targets, others = paths - 1 + targets.slice(1).reduce((sum, target) => sum + target.paths, 0);
+    sentTo.replaceChildren(el("span", { class: "hint", text: tr("보낸 요청") }), el("span", { class: "method " + verb, text: verb }), el("code", { text: origin + path, title: origin + path }),
+      ...(others ? [el("span", { class: "hint", text: tr`외 주소 ${others}개` })] : []), ...(name ? [el("span", { class: "pill", text: name })] : []));
+  }
   function drawVerdict(run, sum, over) {
     const { expect, total: all } = run.options;
     let head = "", more = "", look = "";
@@ -422,7 +450,16 @@ function build(panel) {
     if (panel.run && panel.chosen !== null && changed?.includes(String(panel.chosen))) drawDetail();
   };
   panel.draw();
-  return { root, language: language(), show(next) {
+  // Sending turns off the field that had the keyboard, and the end takes the button to stop
+  // away. Then it goes on to what matters next, unless somebody went somewhere else.
+  function lead() {
+    const { activeElement: at } = document;
+    const free = at === document.body || setup.contains(at) || at.closest("dialog:not([open])"); // The question that just closed.
+    if (!root.isConnected || document.querySelector("dialog[open]") || !free || !panel.run) return;
+    (running() ? go : verdict).focus();
+  }
+  const enter = () => (running() ? go : atOnce.querySelector("input")).focus();
+  return { root, language: language(), lead, enter, show(next) {
     now = next;
     placeText.textContent = next.place;
     title.textContent = tr`${next.request.name} 동시 요청`;

@@ -14,6 +14,18 @@ test("a JSON list gives an object to each request", () => {
   assert.deepEqual(parseRows('[{"id": 7, "on": true, "none": null, "tags": ["a"]}]'), [{ id: "7", on: "true", none: "", tags: '["a"]' }]);
   assert.deepEqual(parseRows('{"id": 1}'), [{ id: "1" }]);
 });
+test("numbers of a JSON list go out as they were written", () => {
+  const [row] = parseRows('[{"id":9007199254740993,"price":1.10,"big":1e400,"small":-0,"in":{"ids":[12345678901234567890,2],"rate":2.0,"name":"kim"},"yes":true,"none":null}]');
+  assert.deepEqual(row, { id: "9007199254740993", price: "1.10", big: "1e400", small: "-0", in: '{"ids":[12345678901234567890,2],"rate":2.0,"name":"kim"}', yes: "true", none: "" });
+  assert.throws(() => parseRows("[5]"), /1번째/);
+  assert.throws(() => parseRows('[{"id":}]'), /JSON 목록을 읽지 못했어요/);
+});
+test("a number that already lost its last digits is refused", () => {
+  assert.throws(() => readRows([{ ok: 1 }, { id: JSON.parse("9007199254740993") }]), /2번째.*id.*따옴표/s);
+  assert.throws(() => readRows([{ in: { ids: [JSON.parse("12345678901234567890")] } }]), /따옴표/);
+  assert.deepEqual(readRows([{ a: 1.5, b: 9007199254740991 }]), [{ a: "1.5", b: "9007199254740991" }]);
+});
+
 test("a list that cannot be used says where", () => {
   for (const [text, says] of [["a,b\n1,2,3", /2번째 줄/], ["a,a\n1,2", /같은 이름/], ["a,,c\n1,2,3", /빈 이름/], ["token", /값이 없어요/], ['a\n"open', /2번째 줄의 큰따옴표/],
     ["[1]", /1번째/], ["[{]", /읽지 못했어요/], ['[{"a}b": 1}]', /변수로 쓸 수 없어요/], ['[{"__proto__": 1}]', /변수로 쓸 수 없어요/]])

@@ -8,6 +8,7 @@ for (const name of [
   "send",
   "concurrent-plan",
   "concurrent-start",
+  "concurrent-current",
   "concurrent-stop",
   "concurrent-item",
   "oauth-status",

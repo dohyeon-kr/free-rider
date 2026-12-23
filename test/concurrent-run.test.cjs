@@ -1,8 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createWire } = require("../src/modules/concurrent/wire.cjs");
 const { summarize } = require("../src/modules/concurrent/results.mjs");
-const { config, open, pause, request, shop, shop2 } = require("./concurrent-fixture.cjs");
+const { config, items, open, overWire, pause, shop, shop2 } = require("./concurrent-fixture.cjs");
 
 test("ten claims at one moment all get the coupon of a server that checks too late", async (t) => {
   const server = await shop(t), { run } = open(t);
@@ -107,7 +106,7 @@ test("scripts, cookies and captured values of one request do not reach another",
 test("the script of one request that fails says so and stops everything before it is sent", async (t) => {
   const server = await shop(t), { concurrent } = open(t);
   const input = config(server.url, { interceptors: { before: 'if (ctx.vars.get("$index") === "7") throw Error("no seven");' } });
-  const { targets } = await concurrent.plan(input), { id } = await concurrent.start(input, { targets });
+  const { id } = await concurrent.start((await concurrent.plan(input)).id);
   const result = await concurrent.wait(id);
   assert.equal(result.phase, "failed");
   assert.match(result.error, /no seven/);
@@ -142,7 +141,7 @@ test("a script does not hold steady requests back: all are made ready first", as
 test("stopping sends nothing more, and says which ones got no answer", async (t) => {
   const server = await shop(t, { answer: (_req, res) => setTimeout(() => res.end("late"), 5000).unref() }), { concurrent } = open(t);
   const input = config(server.url, { options: { mode: "steady", concurrency: 4, total: 50 } });
-  const { targets } = await concurrent.plan(input), { id } = await concurrent.start(input, { targets });
+  const { id } = await concurrent.start((await concurrent.plan(input)).id);
   while (server.seen.length < 4) await pause(5);
   concurrent.stop(id);
   const result = await concurrent.wait(id);
@@ -159,7 +158,7 @@ test("stopping sends nothing more, and says which ones got no answer", async (t)
 test("stopping while it is still made ready sends nothing", async (t) => {
   const server = await shop(t), { concurrent } = open(t);
   const input = config(server.url, { interceptors: { before: "let x=0; for (let i=0;i<1e5;i++) x+=i;" }, options: { mode: "race", concurrency: 60 } });
-  const { targets } = await concurrent.plan(input), { id } = await concurrent.start(input, { targets });
+  const { id } = await concurrent.start((await concurrent.plan(input)).id);
   await pause(80);
   concurrent.stop(id);
   assert.equal((await concurrent.wait(id)).phase, "stopped");
@@ -192,7 +191,7 @@ test("our own Mock server is not this computer when it passes requests on", asyn
 test("an address behind a proxy is not sent around it", async (t) => {
   const server = await shop(t), { concurrent } = open(t, { proxyFor: async () => "PROXY proxy.example:8080" });
   const input = config(server.url);
-  await assert.rejects(concurrent.start(input, { targets: (await concurrent.plan(input)).targets }), /프록시/);
+  await assert.rejects(concurrent.start((await concurrent.plan(input)).id), /프록시/);
   assert.equal(server.seen.length, 0);
   assert.equal(concurrent.busy(), false);
 });
@@ -228,15 +227,6 @@ test("compressed answers are read, and equal ones are one group", async (t) => {
 });
 
 /* ---- HTTP/2 ---- */
-
-const items = (url, count, body = "") => Array.from({ length: count }, (_, index) => ({ index, url: `${url}/claim?n=${index}`, method: body ? "POST" : "GET", headers: { "X-Row": String(index), Connection: "close" }, body: Buffer.from(body) }));
-async function overWire(t, server, work, options = {}) {
-  const sent = new Map(), done = new Map(), failed = new Map();
-  const wire = createWire({ ca: () => [server.cert], on: { sent: (index, at) => sent.set(index, at), done: (index, answer) => done.set(index, answer), failed: (index, error) => failed.set(index, error) }, ...options });
-  t.after(() => wire.close());
-  const spans = await work(wire);
-  return { wire, sent, done, failed, spans };
-}
 
 test("HTTP/2 carries a hundred in one connection and one write", async (t) => {
   const server = await shop2(t);
@@ -278,4 +268,107 @@ test("a certificate nobody trusts is refused, in the app's own words", async (t)
   const result = await run(config(server.url));
   assert.ok(result.rows.every(({ state, error }) => state === "failed" && /인증서를 신뢰할 수 없습니다/.test(error)), result.rows[0].error);
   assert.equal(server.seen.length, 0);
+});
+
+/* ---- What was agreed to is what goes out ---- */
+
+const captured = (runtime, values) => runtime.capture("shop:local", values, "http://127.0.0.1");
+test("a value that changes after the question does not change what is sent", async (t) => {
+  const server = await shop(t, { answer: (_req, res) => res.end("ok") }), { concurrent, runtime } = open(t);
+  const input = config(server.url, { request: { method: "DELETE", url: "{{baseUrl}}/users/{{id}}", headers: [{ key: "X-Name", value: "{{name}}", enabled: true }] } });
+  captured(runtime, { id: "1", name: "one" });
+  const plan = await concurrent.plan(input);
+  assert.equal(plan.targets[0].path, "/users/1");
+  captured(runtime, { id: "2", name: "two" });
+  Object.assign(input, { request: { ...input.request, url: "{{baseUrl}}/everything" }, rows: [{ id: "3" }] });
+  input.environment.values.name = "three";
+  await concurrent.wait((await concurrent.start(plan.id)).id);
+  assert.deepEqual([...new Set(server.seen.map(({ method, url, headers }) => `${method} ${url} ${headers["x-name"]}`))], ["DELETE /users/1 one"]);
+  assert.equal(server.seen.length, 10);
+  assert.match((await concurrent.plan(config(server.url, { request: { url: "{{baseUrl}}/users/{{id}}" } }))).targets[0].path, /2$/, "the next question has the new one");
+});
+
+test("one answer sends once, and only what was asked about can be sent", async (t) => {
+  const server = await shop(t), { concurrent } = open(t);
+  const { id } = await concurrent.plan(config(server.url));
+  await concurrent.wait((await concurrent.start(id)).id);
+  await assert.rejects(concurrent.start(id), /다시 보내요/);
+  await assert.rejects(concurrent.start("unknown"), /다시 보내요/);
+  const theirs = await concurrent.plan(config(server.url), { agent: { beforeSend: async () => {} } });
+  await assert.rejects(concurrent.start(theirs.id), /다시 보내요/, "the page cannot start what an AI tool asked about");
+  assert.equal(server.seen.length, 10);
+});
+
+test("cookies are the ones from the time of the question as well", async (t) => {
+  let sid = "mine";
+  const server = await shop(t, { answer: (_req, res) => res.end("ok") }), { concurrent } = open(t, { cookies: async () => [{ name: "sid", value: sid }] });
+  const { id } = await concurrent.plan(config(server.url));
+  sid = "another";
+  await concurrent.wait((await concurrent.start(id)).id);
+  assert.deepEqual([...new Set(server.seen.map(({ headers }) => headers.cookie))], ["sid=mine"]);
+});
+
+test("a script that leaves the address alone in the question may not change its path later", async (t) => {
+  const server = await shop(t, { answer: (_req, res) => res.end("ok") }), { run } = open(t);
+  const one = { request: { url: "{{baseUrl}}/users/{{$index}}" } };
+  const result = await run(config(server.url, { ...one, interceptors: { before: 'if (ctx.vars.get("$index") === "4") req.url = req.url.replace("users", "admins");' } }));
+  assert.equal(result.phase, "failed");
+  assert.match(result.error, /확인한 곳이 아닌 POST .*\/admins\/4/);
+  assert.equal(server.seen.length, 0);
+  const signed = await run(config(server.url, { ...one, interceptors: { before: 'req.url += "?sign=" + ctx.vars.get("$index");' } }));
+  assert.deepEqual([signed.phase, server.seen.length, signed.plan.scriptMoves, signed.plan.targets[0].paths], ["done", 10, false, 10], "what follows the path is the script's to add");
+});
+
+test("a script that chooses the address is said to, and the result has where they really went", async (t) => {
+  const server = await shop(t, { answer: (_req, res) => res.end("ok") }), { run } = open(t);
+  const { plan, sent } = await run(config(server.url, { interceptors: { before: 'req.url = req.url.replace("claim", "claims/" + ctx.vars.get("$index")); req.method = "PUT";' } }));
+  assert.equal(plan.scriptMoves, true);
+  assert.deepEqual(plan.targets.map(({ method, path, count }) => [method, path, count]), [["PUT", "/claims/1", 10]]);
+  assert.deepEqual(sent.targets.map(({ method, origin, path, paths, count }) => [method, origin, path, paths, count]), [["PUT", server.url, "/claims/1", 10, 10]]);
+});
+
+test("a result says which method, address and environment it is of", async (t) => {
+  const server = await shop(t, { answer: (_req, res) => res.end("ok") }), { run } = open(t);
+  const { sent } = await run(config(server.url, { request: { method: "delete", url: "{{baseUrl}}/users/{{$index}}?key=abc" } }));
+  assert.deepEqual(sent, { environment: "Local", targets: [{ method: "DELETE", origin: server.url, path: "/users/1", paths: 10, count: 10, local: true, passedTo: "" }] });
+});
+
+test("a header value that cannot be sent is said before anything leaves", async (t) => {
+  const server = await shop2(t), plain = await shop(t, { answer: (_req, res) => res.end("ok") }), { run } = open(t);
+  const input = { request: { headers: [{ key: "X-Name", value: "{{name}}", enabled: true }] }, rows: [{ name: "kim" }, { name: "한글" }] };
+  for (const url of [server.url, plain.url]) {
+    const all = await run(config(url, input));
+    assert.equal(all.phase, "failed");
+    assert.match(all.error, /헤더 이름이나 값에 보낼 수 없는 문자/);
+    assert.ok(all.rows.every(({ state }) => state === "unsent"));
+  }
+  assert.equal(server.seen.length + plain.seen.length, 0);
+  const some = await run(config(plain.url, { ...input, options: { mode: "steady", concurrency: 2, total: 6 } }));
+  assert.deepEqual(some.rows.map(({ state }) => state), ["done", "failed", "done", "failed", "done", "failed"]);
+  assert.match(some.rows[1].error, /헤더 이름이나 값에 보낼 수 없는 문자/);
+});
+
+/* ---- A page that is opened again ---- */
+
+test("a page that comes back takes over the person's run that is still going", async (t) => {
+  const server = await shop(t, { answer: () => {} }), { concurrent, events } = open(t);
+  assert.equal(concurrent.current(), null);
+  const input = config(server.url, { options: { mode: "steady", concurrency: 3, total: 20 } });
+  const { id } = await concurrent.start((await concurrent.plan(input)).id);
+  while (server.seen.length < 3) await pause(5);
+  await pause(100);
+  const found = concurrent.current();
+  assert.deepEqual([found.run.id, found.collectionId, found.requestId, found.run.rows.length], [id, "shop", "claim", 20]);
+  assert.equal(found.run.sent.targets[0].path, "/claim");
+  const heard = events.length;
+  assert.ok(events.every(({ seq }, at) => !at || seq > events[at - 1].seq), "events are numbered");
+  assert.equal(found.run.seq, events.at(-1).seq, "so the page knows which ones are in here already");
+  concurrent.stop(found.run.id);
+  await concurrent.wait(id);
+  assert.ok(events.slice(heard).every(({ seq }) => seq > found.run.seq));
+  assert.equal(concurrent.current(), null);
+  const agents = await concurrent.start((await concurrent.plan(input, { agent: { beforeSend: async () => {} } })).id, { agent: true });
+  assert.equal(concurrent.current(), null, "a run of an AI tool is not the page's");
+  concurrent.stop(agents.id);
+  await concurrent.wait(agents.id);
 });

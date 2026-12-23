@@ -35,8 +35,9 @@ async function run({ js, poll, win, baseUrl, screenshot }) {
     await pause();
   };
   const mod = process.platform === "darwin" ? "meta" : "control";
-  const newRequest = async (name, path, method) => {
-    win.webContents.sendInputEvent({ type: "keyDown", keyCode: "N", modifiers: [mod] });
+  const newRequest = async (name, path, method, { keys = true } = {}) => {
+    if (keys) win.webContents.sendInputEvent({ type: "keyDown", keyCode: "N", modifiers: [mod] });
+    else await click(".new-request-tab");
     await until(`$('#dialog').open`);
     await type("#dialogName", name);
     await click("#dialogConfirm");
@@ -58,9 +59,12 @@ async function run({ js, poll, win, baseUrl, screenshot }) {
     return question;
   };
 
+  const focused = `(document.activeElement.id || document.activeElement.dataset.name || document.activeElement.className)`;
+
   // Double processing: this server gives the same coupon to everyone who asks at the same moment.
   await newRequest("Coupon", "/concurrent/coupon", "POST");
   assert.equal(await read(`$('#sendConcurrent').textContent`), "10개 보내기");
+  await until(`${focused}==='concurrency'`); // The keyboard starts at the first number.
   assert.equal(await read(`all('.concurrent-expect select')[0].value`), "2xx", "a request that changes data starts with a condition");
   const before = received.length;
   win.webContents.sendInputEvent({ type: "keyDown", keyCode: "Enter", modifiers: [mod] }); // The key that sends asks here too.
@@ -84,12 +88,27 @@ async function run({ js, poll, win, baseUrl, screenshot }) {
   assert.match(await read(`$('.concurrent-stats').textContent`), /보낸 시각 차이[\d.,]+ ms/);
   assert.match(await read(`$('.concurrent-note').textContent`), /HTTP\/1\.1.*연결 10개.*서버에 도착한 시각은 여기서 알 수 없어요/);
   assert.equal(await read(`all('.concurrent-rows .concurrent-row').length`), 10);
+  assert.equal(await read(`$('.concurrent-sent-to').textContent`), `보낸 요청POST${baseUrl}/concurrent/coupon` + await read(`$('.concurrent-target .pill').textContent`));
+  await until(`${focused}.startsWith('concurrent-verdict')`); // From the button that is over to what came back.
   await screenshot("concurrent-fail");
   // Again: the coupon is used now, so all get 409.
   await confirm();
   await until(over);
   assert.match(await read(`$('.concurrent-verdict').textContent`), /^실패성공\(2xx\) 응답 0개/);
   assert.match(await read(`$('.concurrent-stats').textContent`), /지난번/);
+
+  // The request changes: the results still say what they are of, and are not compared.
+  const other = await read(`$('.concurrent-target .pill').textContent`);
+  await click(".concurrent-back");
+  await type("#httpMethod", "PUT");
+  await type("#requestUrl", baseUrl + "/concurrent/coupon/2");
+  await click(".request-concurrent-button");
+  assert.equal(await read(`$('.concurrent-target .method').textContent`), "PUT");
+  assert.equal(await read(`$('.concurrent-sent-to').textContent`), `보낸 요청POST${baseUrl}/concurrent/coupon` + other);
+  await confirm();
+  await until(over);
+  assert.equal(await read(`$('.concurrent-sent-to').textContent`), `보낸 요청PUT${baseUrl}/concurrent/coupon/2` + other);
+  assert.doesNotMatch(await read(`$('.concurrent-stats').textContent`), /지난번/);
 
   // The same with a server that does it right, and one request looked at in full.
   coupons = 0;
@@ -186,6 +205,7 @@ async function run({ js, poll, win, baseUrl, screenshot }) {
   assert.match(await confirm(), /동시에 5개씩, 모두 50개/);
   await poll(() => held.size === 5).catch(() => { throw Error(`only ${held.size} of 5 arrived`); });
   assert.equal(await read(`$('#sendConcurrent').textContent`), "멈추기");
+  await until(`${focused}==='sendConcurrent'`); // One key press away from stopping.
   win.webContents.sendInputEvent({ type: "keyDown", keyCode: ".", modifiers: [mod] });
   await until(over);
   await pause(200);
@@ -234,5 +254,56 @@ async function run({ js, poll, win, baseUrl, screenshot }) {
   await click(".request-concurrent-button");
   assert.deepEqual(await read(`[$('[data-name=concurrency]').value, $('[data-name=total]').value, $('.concurrent-shown').hidden]`), ["50", "1000", true]);
   await click(".concurrent-back");
+
+  // Opened again while requests are going out: the page takes the run over, and can stop it.
+  await newRequest("Reload", "/concurrent/hold", "GET");
+  await click("[data-mode=steady]");
+  await type("[data-name=concurrency]", 4);
+  await type("[data-name=total]", 40);
+  await click("#saveWorkspace");
+  await until(`$('#status').textContent.includes('워크스페이스를 저장했습니다.')`);
+  await confirm();
+  await poll(() => held.size === 4);
+  await js(`[...document.querySelectorAll('.work-tab')].find(node=>node.querySelector('.label').textContent==='Large').click()`);
+  const reload = async () => {
+    await new Promise((resolve) => { win.webContents.once("did-finish-load", resolve); win.webContents.reload(); });
+    await js("window.appReady");
+  };
+  await reload();
+  await until(`$('.work-tab.active .label').textContent==='Reload' && $('#sendConcurrent')?.textContent==='멈추기'`);
+  assert.match(await read(`$('.concurrent-verdict').textContent`), /보내는 중.*0\/40개/);
+  assert.equal(await read(`$('.concurrent-sent-to').textContent.includes('/concurrent/hold')`), true);
+  const [answered] = held;
+  held.delete(answered);
+  answered.end("{}");
+  await until(`/1\\/40개/.test($('.concurrent-verdict').textContent)`);
+  await poll(() => held.size === 4);
+  await screenshot("concurrent-reload");
+  await click("#sendConcurrent");
+  await until(over);
+  assert.match(await read(`$('.concurrent-groups').textContent`), /200.*1개응답 없음4개안 보냄35개/);
+  for (const res of held) res.destroy();
+  held.clear();
+  await confirm();
+  await poll(() => held.size === 4); // Nothing is in the way of the next one.
+  await click("#sendConcurrent");
+  await until(over);
+  for (const res of held) res.destroy();
+  held.clear();
+
+  // The same with a request that was never saved: there is no place to show it, so it stops.
+  // Made without a key press, after which the page would not let itself be reloaded.
+  await newRequest("Never saved", "/concurrent/hold", "GET", { keys: false });
+  await click("[data-mode=steady]");
+  await type("[data-name=concurrency]", 2);
+  await type("[data-name=total]", 30);
+  await confirm();
+  await poll(() => held.size === 2);
+  await reload();
+  await until(`$('#status').textContent.includes('동시 요청을 멈췄어요')`);
+  for (const res of held) res.end("{}");
+  await pause(300);
+  assert.equal(held.size, 2, "nothing more arrived");
+  held.clear();
 }
 module.exports = { run, serve };

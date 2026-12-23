@@ -3,7 +3,7 @@ const pause = delay => new Promise(resolve => setTimeout(resolve, delay));
 
 // answer(request, environment, collection, interceptors, values): the simulated response, or an error.
 export function createDemoConcurrent({ answer, step = 40 }) {
-  const runs = new Map();
+  const runs = new Map(), plans = new Map();
   let listener = () => {}, busy = false;
   const valuesOf = ({ rows = [] }, index) => ({ $index: String(index + 1), ...(rows.length ? rows[index % rows.length] : {}) });
   const ask = (config, index) => answer(config.request, config.environment, config.collection, config.interceptors, valuesOf(config, index));
@@ -48,13 +48,20 @@ export function createDemoConcurrent({ answer, step = 40 }) {
     onConcurrentEvent: callback => { listener = callback; return () => { listener = () => {}; }; },
     'concurrent-plan': async config => {
       const { mode, concurrency, total, expect } = config.options, url = new URL(ask(config, 0).url);
-      return { mode, concurrency, total, expect, script: false, rows: config.rows?.length || 0,
+      const id = crypto.randomUUID();
+      plans.set(id, structuredClone(config));
+      return { id, mode, concurrency, total, expect, script: false, scriptMoves: false, rows: config.rows?.length || 0,
         targets: [{ method: String(config.request.method).toUpperCase(), origin: url.origin, path: url.pathname, paths: 1, count: total, local: true, passedTo: '' }] };
     },
-    'concurrent-start': async config => {
+    'concurrent-current': async () => null, // A page that is opened again starts the demo over.
+    'concurrent-start': async planId => {
       if (busy) throw new Error('A demo run is already going.');
+      const config = plans.get(planId);
+      if (!config) throw new Error('Nothing was confirmed.');
+      plans.delete(planId);
+      const url = new URL(ask(config, 0).url);
       busy = true;
-      const run = { id: crypto.randomUUID(), phase: 'preparing', options: config.options, samples: {}, connections: 0, protocol: '', oneWrite: false, written: 0, error: '', startedAt: Date.now(), config, answers: [], stop: false,
+      const run = { id: crypto.randomUUID(), sent: { environment: config.environment?.name || '', targets: [{ method: String(config.request.method).toUpperCase(), origin: url.origin, path: url.pathname, paths: 1 }] }, phase: 'preparing', options: config.options, samples: {}, connections: 0, protocol: '', oneWrite: false, written: 0, error: '', startedAt: Date.now(), config, answers: [], stop: false,
         rows: Array.from({ length: config.options.total }, (_, index) => ({ index, state: 'waiting', status: 0, sentAt: null, elapsed: null, bytes: 0, exact: -1, loose: -1, error: '', scriptError: '' })) };
       runs.set(run.id, run);
       void play(run);

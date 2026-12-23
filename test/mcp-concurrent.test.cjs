@@ -31,6 +31,7 @@ test("every run is asked about, with method, address and count, and there is no 
   assert.equal(server.seen.length, 8);
   assert.deepEqual([result.state, result.statuses, result.verdict.result], ["done", { 200: 1, 409: 7 }, "pass"]);
   assert.deepEqual(result.bodyGroups.map(({ status, count, body }) => [status, count, body]), [[409, 7, '{"error":"used"}'], [200, 1, '{"coupon":1}']]);
+  assert.deepEqual([result.request, result.environment], [[`POST ${server.url}/coupon`], "Local"], "what was sent, also when the saved request changes later");
   assert.equal(typeof result.sendSpreadMs, "number");
   assert.match(result.note, /not known/);
   const again = await app.call("send_concurrent", args);
@@ -97,7 +98,7 @@ test("steady runs can be stopped, by the tool and by turning MCP off, and the pe
   assert.equal(server.seen.length, 2);
 
   const col = app.collection();
-  const own = await app.concurrent.start({ request: { ...col.requests[0], url: server.url + "/own" }, environment: col.environments[0], collection: col, options: { concurrency: 1 } }, { targets: [{ method: "GET", origin: server.url }] });
+  const own = await app.concurrent.start((await app.concurrent.plan({ request: { ...col.requests[0], url: server.url + "/own" }, environment: col.environments[0], collection: col, options: { concurrency: 1 } })).id);
   assert.match((await app.raw("get_concurrent_result", { runId: own.id })).text, /Run not found/);
   app.concurrent.stop(own.id);
   await app.concurrent.wait(own.id);

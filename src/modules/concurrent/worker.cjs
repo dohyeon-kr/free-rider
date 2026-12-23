@@ -66,7 +66,10 @@ const wake = () => { while (waiting.length && (stopped || queue.length || last))
 async function run(work) {
   started = true;
   let spans = [];
-  try { spans = await work() || []; } catch (error) { parentPort.postMessage({ type: "failed", error: String(error?.stack || error) }); }
+  try { spans = await work() || []; } catch (error) {
+    parentPort.postMessage({ type: "failed", error: String(error?.stack || error) });
+    wire.stop(); // Each that is under way says that it got no answer.
+  }
   wire.close();
   flush();
   parentPort.postMessage({ type: "over", stopped, protocol: wire.info.protocol, connections: wire.info.connections, oneWrite: wire.info.oneWrite && wire.info.connections === 1,

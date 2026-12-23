@@ -75,7 +75,7 @@ function createConcurrentTools({ concurrent, workspace, collectionById, requestB
   };
 
   function question(plan, { collection, request, unknown }) {
-    const { targets, total, concurrency, mode, script, tokenFrom } = plan;
+    const { targets, total, concurrency, mode, script, scriptMoves, tokenFrom } = plan;
     const writing = [...new Set(targets.map(({ method }) => method).filter((method) => !onlyReads(method)))];
     return {
       kind: "concurrent", also: unknown.length ? ["address"] : [],
@@ -90,7 +90,7 @@ function createConcurrentTools({ concurrent, workspace, collectionById, requestB
         ...(unknown.length ? [tr`이 컬렉션에서 처음 쓰는 주소예요: ${unknown.join(", ")}`] : []),
         ...(targets.some(({ local }) => !local) ? [tr("이 컴퓨터가 아닌 서버로 보내요. 보내도 되는 서버인지 확인해요.")] : []),
         ...(writing.length ? [tr`${writing.join(", ")} 요청은 서버의 데이터를 바꿀 수 있어요. ${total}번 처리될 수 있어요.`] : []),
-        ...(script ? [tr("스크립트가 주소를 바꿔도 여기 적힌 곳으로만 보내요.")] : []),
+        ...(script ? [scriptMoves ? tr("주소는 스크립트가 정해요. 경로는 요청마다 다를 수 있지만, 여기 적힌 메서드와 서버로만 보내요.") : tr("스크립트가 여기 적힌 주소를 바꾸면 보내지 않아요.")] : []),
         tr`컬렉션: ${short(collection.title)} · 요청: ${short(request.name || request.url)}`,
       ],
     };
@@ -119,6 +119,8 @@ function createConcurrentTools({ concurrent, workspace, collectionById, requestB
     }));
     return {
       runId: view.id, state: over ? phase : "running", mode: options.mode, concurrency: options.concurrency, total: options.total,
+      request: view.sent.targets.slice(0, MOST_TARGETS).map(({ method, origin, path, paths }) => `${method} ${mask()(origin + path)}${paths > 1 ? ` and ${paths - 1} more paths` : ""}`),
+      environment: view.sent.environment,
       ...(view.error ? { error: view.error } : {}),
       sent: sum.sent, unsent: sum.unsent, answered: sum.answered, noResponse: sum.lost, failed: sum.failed,
       ...(options.expect ? { expect: options.expect, verdict: over ? sum.verdict : "running" } : {}),
@@ -156,7 +158,7 @@ function createConcurrentTools({ concurrent, workspace, collectionById, requestB
       await approve(question(plan, { collection, request: sent, unknown }));
       for (const origin of unknown) door.remember(collection.id, origin);
       // Each one still passes the door: a script may turn to another address later.
-      const { id: runId } = await concurrent.start(config, plan.targets, agent);
+      const { id: runId } = await concurrent.start(plan.id);
       mine.add(runId);
       const view = await concurrent.wait(runId, WAIT_MS);
       return result(view);

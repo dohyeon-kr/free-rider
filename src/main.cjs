@@ -286,7 +286,8 @@ handle("network-replay", async (id) => {
   );
 });
 handle("concurrent-plan", (config) => concurrent.plan(config));
-handle("concurrent-start", (config, targets) => concurrent.start(config, { targets }));
+handle("concurrent-start", (id) => concurrent.start(id));
+handle("concurrent-current", () => concurrent.current());
 handle("concurrent-stop", (id) => concurrent.stop(id));
 handle("concurrent-item", (id, index) => concurrent.item(id, index));
 handle("network-history", () => networkEntries.map(forPage));

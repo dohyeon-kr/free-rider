@@ -11,8 +11,10 @@ This is not a tool for large load tests. It sends up to **100** at once and **1,
 
 1. Open an HTTP request and choose **Concurrent requests** at the top. It uses the request on your screen and the selected environment.
 2. Enter how many under **At once**. It starts at 10. With **Keep sending**, enter a **Total** too.
-3. Choose **Send 10**. Free Rider shows the method, address, and count, and asks every time. It points out a server that is not this computer, and requests that can change data, such as POST, PUT, PATCH, and DELETE.
+3. Choose **Send 10**. Free Rider shows the method, address, and count, and asks every time. It points out a server that is not this computer, and requests that can change data, such as POST, PUT, PATCH, and DELETE. Once you confirm, it sends exactly the addresses and values you saw, even if a variable or cookie changes while you read.
 4. Choose **Stop** while it runs, and requests that have not gone out are not sent. For requests already sent, it stops waiting and shows **No response**. The server may still have processed them.
+
+Reloading the window while it runs does not lose it. The request opens again with its results so far, and **Stop** still works. If the request was never saved there is nowhere to show it, so the run stops.
 
 The counts and the pass condition are remembered per request on this Mac only, and never go into the collection or a Git repository.
 
@@ -37,17 +39,20 @@ lee@example.com,token-2
 
 In the request, write <code v-pre>{{email}}</code> and <code v-pre>{{token}}</code>. A value from the list wins over another variable with the same name. Without a list, <code v-pre>{{$index}}</code> still gives the number of the request, starting at 1. When you send a single request, <code v-pre>{{$index}}</code> is 1.
 
+Numbers in a JSON list are sent as written. A large ID such as `9007199254740993` does not change.
+
 The list may hold tokens, so it is not saved. It is gone when you close the app.
 
 ## Reading the result {#result}
 
+- **Sent request**: the method, address, and environment that were really used. It stays the same when you change the request afterwards.
 - **Send spread**: the time between the first and the last request leaving this computer. When they reached the server is not known here.
 - **Median, 95%, Slowest**: the time from sending to the whole response. Time to connect is not included.
 - **Status codes**: how many responses had each status code.
 - **Responses by body**: how many responses had the same body. If something should happen once and there are two or more kinds of successful responses, it may have been processed twice. Turn off **Ignore times and ids** to compare the bodies as they are.
 - **In the order sent**: a bar for each request shows when it was sent and when it finished. Click one to see the whole request and response.
 
-Click a status code or a body to keep only those requests. When you send again with the same settings, the times of the last run appear next to the new ones.
+Click a status code or a body to keep only those requests. When you send again to the same address and environment with the same settings, the times of the last run appear next to the new ones.
 
 Results are not written to a file or to Track. The last 6 runs are kept until you close the app.
 
@@ -69,7 +74,12 @@ Each request is handled on its own. All of them start with the same variables an
 
 Before Request scripts all run first, and sending starts when they are done. A time or signature made by a script can be slightly older than the moment it is sent. If a script fails, **All at once** sends nothing, and **Keep sending** marks only that request as **Failed**.
 
-Even if a script changes the address, requests only go to the servers shown in the confirmation. If one is about to go elsewhere, the run stops.
+Before the confirmation, the script runs once for the first request to find out the address.
+
+- If the script leaves the address alone, every request must keep the method and path shown in the confirmation. The script may still change the part after `?`.
+- If the script chooses the address, the confirmation says so. Paths may then differ between requests, but the method and server must be the ones shown.
+
+If any request is about to go elsewhere, the run stops.
 
 ## OAuth 2.0 tokens {#oauth}
 
@@ -84,5 +94,6 @@ Tokens the app received show as `[REDACTED]` in results and logs, even when the 
 - SSE and WebSocket requests
 - Addresses that go through a proxy
 - Servers that need a client certificate
+- The `TE` header (except `trailers`) and the `HTTP2-Settings` header with an HTTP/2 server. HTTP/2 does not allow them, so nothing is sent and you see why
 
 AI tools do the same with [`send_concurrent`](./mcp.md#concurrent). The app asks every time.
