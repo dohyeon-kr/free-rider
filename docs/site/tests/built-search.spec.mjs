@@ -23,7 +23,7 @@ test('the sitemap lists the pages of the site and nothing else', () => {
   assert.doesNotMatch(sitemap, /<loc>[^<]*(?:404|demo|\.html)/)
 })
 
-test('each document shows the date of its own last commit, here and in the sitemap', () => {
+test('each document shows the date of its own last change, here and in the sitemap', () => {
   const git = (...args) => execFileSync('git', args, { cwd: new URL('..', import.meta.url), encoding: 'utf8' }).trim()
   // Without the full history every document gets the date of the newest commit.
   if (process.env.CI) assert.equal(git('rev-parse', '--is-shallow-repository'), 'false', 'Check out with fetch-depth: 0')
@@ -31,7 +31,7 @@ test('each document shows the date of its own last commit, here and in the sitem
   for (const { url, html } of pages) {
     const path = url.slice(SITE.length)
     if (/(?:^|\/)$/.test(path)) { assert.equal(dates.get(url), undefined, url); continue }
-    const committed = Number(git('log', '-1', '--format=%ct', '--', `${path}.md`)) * 1000
+    const committed = Number(git('log', '-1', '--format=%at', '--', `${path}.md`)) * 1000
     if (!committed) continue // A new page that is not committed yet.
     assert.equal(Date.parse(dates.get(url)), committed, `${url} sitemap`)
     assert.equal(Date.parse(one(html, /<time datetime="([^"]+)"/g, `${url} date`)), committed, `${url} page`)
