@@ -4,8 +4,9 @@
 // time for it: CI runners stop or share their processors now and then. Two things tell them
 // apart, and the larger one counts as the window's own:
 // - What the window's thread worked, in processor time. Time it only waited for a processor is
-//   not in there. A virtual machine may count what its host took away, so it is taken at the
-//   speed that the thread next to it had (pause-smoke-worker.js).
+//   not in there. A virtual machine may count what its host took away, so it counts for less
+//   when the thread next to it (pause-smoke-worker.js) was more than twice as slow as it can
+//   be. Up to that it is usual: two threads may share one core.
 // - What that thread got done meanwhile. It works as fast as it can while the window is late,
 //   so when the window waits for something without working, the whole pause counts. When the
 //   computer has no time, that thread gets nothing done either.
@@ -25,7 +26,7 @@ function pauses({ gaps, work, unit, samples }) {
       given += Math.min(inside, unit * pieces * inside / (end - start));
     }
     const before = samples.findLast(({ got }) => got <= from) || samples[0], after = samples.find(({ asked }) => asked >= to) || samples.at(-1);
-    const others = after.others - before.others, speed = others > unit ? Math.min(1, given / others) : 1;
+    const others = after.others - before.others, speed = others > unit ? Math.min(1, 2 * given / others) : 1;
     const worked = (after.thread - before.thread) * speed;
     return { whole, own: Math.min(whole, Math.max(worked, given + Math.min(UNSEEN, whole - seen))) };
   });
@@ -93,8 +94,8 @@ async function holdUp(win, ms) {
 
 // The check on the check: a window that is really stuck is found, on a slow computer as well.
 async function run({ win }) {
-  const { own, whole } = await holdUp(win, 4000);
-  console.log(`[smoke] a window held up by 4000 ms of work stood still for ${own} ms of its own, ${whole} ms in all`);
+  const { own, whole } = await holdUp(win, 2500);
+  console.log(`[smoke] a window held up by 2500 ms of work stood still for ${own} ms of its own, ${whole} ms in all`);
   if (own < MOST) throw Error("a window that stands still is not noticed");
 }
 

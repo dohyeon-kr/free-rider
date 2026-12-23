@@ -18,6 +18,7 @@ const stuck = (pause) => judged(pause) >= MOST;
 test("a window that works for two seconds is stuck, however busy the computer is", () => {
   assert.equal(stuck({ whole: 2000, thread: 1990, others: 1900, done: 1 }), true);
   assert.equal(stuck({ whole: 9000, thread: 2000, others: 1000, done: 1000 / 8940 }), true, "with a fifth of a processor");
+  assert.equal(stuck({ whole: 1700, thread: 1690, others: 1600, done: 0.6 }), true, "two threads on one core");
 });
 
 test("a window that waits for two seconds without working is stuck", () => {
