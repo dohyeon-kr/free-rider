@@ -86,3 +86,4 @@ npm start
 - [요청과 저장](/guide/requests) — 요청 편집, multipart, Auth, 탭과 응답
 - [Environment와 Vars](/guide/variables-and-scripts) — 변수 우선순위와 컬렉션 Interceptors
 - [OpenAPI 동기화](/guide/openapi-sync) — 명세 변경 검토와 선택 반영
+- [계정 없는 API 클라이언트](/guide/no-account) — 데이터를 저장하는 곳과 앱이 접속하는 곳

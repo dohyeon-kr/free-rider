@@ -81,6 +81,14 @@ export default defineConfig({
                 { text: 'Git 연동', link: '/guide/git' },
                 { text: 'MCP 서버', link: '/guide/mcp' }
               ]
+            },
+            {
+              text: '상황별 안내',
+              items: [
+                { text: '맥에서 SSE 테스트하기', link: '/guide/test-sse' },
+                { text: '맥에서 WebSocket 테스트하기', link: '/guide/test-websocket' },
+                { text: '계정 없는 API 클라이언트', link: '/guide/no-account' }
+              ]
             }
           ],
           '/reference/': [
@@ -169,6 +177,14 @@ export default defineConfig({
                 { text: 'Mock Server', link: '/en/guide/mock-server' },
                 { text: 'Git Integration', link: '/en/guide/git' },
                 { text: 'MCP Server', link: '/en/guide/mcp' }
+              ]
+            },
+            {
+              text: 'How-to',
+              items: [
+                { text: 'Test SSE on Mac', link: '/en/guide/test-sse' },
+                { text: 'Test WebSocket on Mac', link: '/en/guide/test-websocket' },
+                { text: 'An API Client Without an Account', link: '/en/guide/no-account' }
               ]
             }
           ],
