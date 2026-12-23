@@ -26,7 +26,7 @@ Values are merged from lowest to highest precedence in this order:
 3. Request Vars
 4. Runtime Vars
 
-Runtime Vars carry over to subsequent requests within the same collection and Environment. They disappear when the app exits or runtime values are cleared.
+Runtime Vars carry over to subsequent requests within the same collection and Environment. They disappear when the app exits or you choose `Clear captured tokens`.
 
 ## Switch a variable off
 

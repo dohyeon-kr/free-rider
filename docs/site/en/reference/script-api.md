@@ -1,6 +1,6 @@
 # Script API Reference
 
-Global pre-processing and post-processing scripts run in a QuickJS runtime inside a separate Worker. Write code as a function body; Free Rider provides `req`, `res`, and `ctx`.
+A collection's Before Request and After Response Interceptors run in a QuickJS runtime inside a separate Worker. Write code as a function body; Free Rider provides `req`, `res`, and `ctx`.
 
 ## Quick reference
 
@@ -20,7 +20,7 @@ The app's Interceptors screen loads this block over HTTP GET. Without a network 
 
 ## `req`
 
-Represents the current request in both pre-processing and post-processing. Changes made during pre-processing are applied to the actual network request.
+Represents the current request in both Before Request and After Response. Changes made in Before Request are applied to the actual network request.
 
 ### `req.method: string`
 
@@ -30,7 +30,7 @@ The HTTP method. It can be assigned directly.
 req.method = 'POST'
 ```
 
-After pre-processing, the method is normalized to uppercase and validated again as an HTTP token. `CONNECT`, `TRACE`, and `TRACK` are not allowed.
+Once Before Request finishes, the method is normalized to uppercase and validated again as an HTTP token. `CONNECT`, `TRACE`, and `TRACK` are not allowed.
 
 ### `req.url: string`
 
@@ -40,13 +40,13 @@ The final request URL. It can be assigned directly.
 req.url = req.url.replace('/v1/', '/v2/')
 ```
 
-After pre-processing, Free Rider validates again that it is an HTTP/HTTPS URL without embedded credentials.
+Once Before Request finishes, Free Rider validates again that it is an HTTP/HTTPS URL without embedded credentials.
 
 ### `req.body`
 
 The request Body. For regular requests it is a string or `undefined`; multipart requests use an internal FormData configuration object.
 
-If the method is changed to `GET` or `HEAD`, the Body is removed after pre-processing.
+If the method is changed to `GET` or `HEAD`, the Body is removed once Before Request finishes.
 
 ### `req.headers.get(name)`
 
@@ -74,7 +74,7 @@ req.headers.delete('X-Debug')
 
 ## `res`
 
-`res` is a read-only response object available **only during post-processing**.
+`res` is a read-only response object available **only in After Response**.
 
 ### `res.status: number`
 
@@ -128,7 +128,7 @@ Environment values are read-only in scripts.
 const apiKey = ctx.env.get('API_KEY')
 ```
 
-Returns `undefined` when no value exists.
+Returns `undefined` when no value exists or the variable is switched off in the `Environment variables` screen.
 
 ## `ctx.vars`
 
@@ -179,4 +179,4 @@ The script runtime does not expose the file system, shell, or direct network acc
 | QuickJS interrupt deadline | about 1.5 seconds |
 | Worker hard timeout | 3 seconds |
 
-A pre-processing error stops the request before it is sent. A post-processing error is reported separately from the response as `scriptError`.
+A Before Request error stops the request before it is sent. An After Response error is reported separately from the response as `scriptError`.

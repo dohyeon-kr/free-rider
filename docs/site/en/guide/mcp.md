@@ -14,14 +14,14 @@ Click the `MCP off` button at the bottom of the app to start the server.
 When enabled, the button displays `MCP :48173`.
 
 ::: tip Save before using MCP
-MCP reads collections, requests, and Environments from the saved workspace. Save the workspace first if you want an AI client to use edits that are still open in the editor or apply Interceptor/OpenAPI changes.
+MCP reads collections, requests, Environments, and Interceptor settings from the saved workspace. Save the workspace first if you want an AI client to use edits that are still open in the editor or apply Interceptor/OpenAPI changes.
 :::
 
 ## Available tools
 
 | Tool | Description |
 | --- | --- |
-| `list_collections` | List collection and Environment names |
+| `list_collections` | List collection and Environment names and whether Interceptors are enabled |
 | `list_requests` | List requests in a collection |
 | `get_request` | Read saved request details |
 | `set_request` | Create a request (omit `requestId`) or patch and save editable fields on an existing request |
@@ -38,10 +38,16 @@ MCP reads collections, requests, and Environments from the saved workspace. Save
 | `set_course` | Create or replace a Course from an ordered request ID list |
 | `delete_course` | Delete a saved Course |
 | `ride_course` | Ride a Course by executing its saved HTTP requests in order |
-| `list_network_history` | List and filter recent Network-tab history summaries |
-| `get_network_entry` | Read a redacted Network-tab history entry |
+| `list_network_history` | List and filter recent Track history summaries |
+| `get_network_entry` | Read a redacted Track history entry |
+| `get_mock_server` | Read Mock Server status and its scenarios |
+| `list_mock_rules` | List Mock rule summaries without response bodies or condition values |
+| `start_mock_server` / `stop_mock_server` | Start the Mock Server with its saved settings / stop it |
+| `select_mock_scenario` | Switch the scenario on the running Mock Server |
+| `set_mock_scenario` / `delete_mock_scenario` | Create or rename / delete a Mock scenario |
+| `set_mock_rule` / `delete_mock_rule` | Add or replace / delete a Mock rule |
 
-`list_collections` does not return Environment variable values or Interceptor source. `send_request` uses the same request execution handler as the main Free Rider app, including the same cookie session, collection Interceptors, and assertion flow.
+`list_collections` does not return Environment variable values or Interceptor source. `send_request` uses the same request execution handler as the main Free Rider app, including the same cookie session and collection Interceptors.
 
 ## Edit saved requests through MCP
 
@@ -199,9 +205,9 @@ Then call `apply_openapi_review` with only the endpoint IDs you actually want to
 
 A linked local OpenAPI file takes precedence over the saved **Specification URL**. If a URL requires credentials entered only in the OpenAPI UI, use the app's OpenAPI review screen because MCP does not expose those transient credentials.
 
-## Read Network-tab history
+## Read Track history
 
-`list_network_history` reads the same persisted history shown in the app's Network tab. In addition to `limit`, it can filter by `collectionId`, `requestId`, `method`, exact `status`, minimum timestamp `since` (milliseconds), and free-text `search`.
+`list_network_history` reads the same saved history shown in the app's **Track**. In addition to `limit`, it can filter by `collectionId`, `requestId`, `method`, exact `status`, minimum timestamp `since` (milliseconds), and free-text `search`.
 
 ```json
 {
@@ -216,7 +222,7 @@ A linked local OpenAPI file takes precedence over the saved **Specification URL*
 
 Use the returned `id` with `get_network_entry` for request/response bodies, headers, cookies, timing, and error details.
 
-For MCP output, common credentials are redacted: Authorization/Cookie/Set-Cookie/API-key style headers, cookie values, credential-like URL query parameters, and credential-like JSON fields such as `password`, `token`, and `secret`. The app's Network tab remains the place to inspect the original local entry when a raw value is genuinely required.
+For MCP output, common credentials are redacted: Authorization/Cookie/Set-Cookie/API-key style headers, cookie values, credential-like URL query parameters, and credential-like JSON fields such as `password`, `token`, and `secret`. The app's Track remains the place to inspect the original local entry when a raw value is genuinely required.
 
 ## MCP connection handoff prompt
 

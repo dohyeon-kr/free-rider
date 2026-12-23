@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { watchRailActivity } from '../.vitepress/theme/components/rail-activity.mjs'
+import { watchActivity } from '../.vitepress/theme/components/activity.mjs'
 
 function browser() {
   const doc = new EventTarget()
@@ -17,25 +16,16 @@ function browser() {
   return { doc, media, Observer, matchMedia: () => media, get observer() { return observer } }
 }
 
-test('agent rail represents four coding agents and does not label Codex as ChatGPT', () => {
-  const component = readFileSync(new URL('../.vitepress/theme/components/McpAgentRail.vue', import.meta.url), 'utf8')
-  for (const agent of ['Codex', 'Claude Code', 'Gemini CLI', 'Cursor']) {
-    assert.match(component, new RegExp(agent.replace(' ', '\\s+')))
-  }
-  assert.doesNotMatch(component, /name:\s*['"]ChatGPT['"]/)
-  assert.match(component, /ONE WORKSPACE\. ANY AGENT\./)
-})
-
 test('SSR and missing elements stay still without browser globals', () => {
   const states = []
-  const stop = watchRailActivity(null, value => states.push(value), {})
+  const stop = watchActivity(null, value => states.push(value), {})
   assert.deepEqual(states, [false])
   assert.doesNotThrow(stop)
 })
 
-test('rail starts only when it intersects the viewport', () => {
+test('motion starts only when it intersects the viewport', () => {
   const env = browser(), element = {}, states = []
-  const stop = watchRailActivity(element, value => states.push(value), env)
+  const stop = watchActivity(element, value => states.push(value), env)
   assert.deepEqual(states, [false])
   assert.equal(env.observer.element, element)
   env.observer.callback([{ target: element, isIntersecting: true }])
@@ -47,7 +37,7 @@ test('rail starts only when it intersects the viewport', () => {
 
 test('hidden tabs suspend motion and resume only if still in view', () => {
   const env = browser(), element = {}, states = []
-  const stop = watchRailActivity(element, value => states.push(value), env)
+  const stop = watchActivity(element, value => states.push(value), env)
   env.observer.callback([{ target: element, isIntersecting: true }])
   env.doc.hidden = true
   env.doc.dispatchEvent(new Event('visibilitychange'))
@@ -64,7 +54,7 @@ test('hidden tabs suspend motion and resume only if still in view', () => {
 test('reduced-motion preference is respected on load and when changed', () => {
   const env = browser(), element = {}, states = []
   env.media.matches = true
-  const stop = watchRailActivity(element, value => states.push(value), env)
+  const stop = watchActivity(element, value => states.push(value), env)
   env.observer.callback([{ target: element, isIntersecting: true }])
   assert.equal(states.at(-1), false)
   env.media.matches = false
@@ -78,7 +68,7 @@ test('reduced-motion preference is respected on load and when changed', () => {
 
 test('older browsers without IntersectionObserver still honor visibility', () => {
   const env = browser(), states = []
-  const stop = watchRailActivity({}, value => states.push(value), { ...env, Observer: undefined })
+  const stop = watchActivity({}, value => states.push(value), { ...env, Observer: undefined })
   assert.equal(states.at(-1), true)
   env.doc.hidden = true
   env.doc.dispatchEvent(new Event('visibilitychange'))
@@ -88,7 +78,7 @@ test('older browsers without IntersectionObserver still honor visibility', () =>
 
 test('unmount removes listeners, disconnects and ignores pending callbacks', () => {
   const env = browser(), element = {}, states = []
-  const stop = watchRailActivity(element, value => states.push(value), env)
+  const stop = watchActivity(element, value => states.push(value), env)
   stop()
   const count = states.length
   env.doc.dispatchEvent(new Event('visibilitychange'))

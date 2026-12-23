@@ -50,6 +50,6 @@ The Korean docs remain at the root paths, while English docs mirror the same str
 
 ## Docs deployment
 
-`.github/workflows/docs.yml` watches changes to `docs/site/**` on `main`, builds VitePress, and deploys `docs/site/.vitepress/dist` to GitHub Pages.
+`.github/workflows/docs.yml` watches changes to `docs/site/**`, `src/**`, and `build/icon-source/**` on `main`, builds VitePress, and deploys `docs/site/.vitepress/dist` to GitHub Pages.
 
 Docs URL: <https://dohyeon-kr.github.io/free-rider/>

@@ -4,7 +4,7 @@ Free Rider는 **모든 공식 기능을 무료로 제공하는 오픈소스 API 
 
 ## 라이선스
 
-Free Rider는 **GNU Affero General Public License v3.0 only (`AGPL-3.0-only`)**로 배포됩니다.
+Free Rider는 **GNU Affero General Public License v3.0 only**(`AGPL-3.0-only`)로 배포됩니다.
 
 AGPL-3.0은 소프트웨어를 사용하고, 수정하고, 재배포할 수 있는 오픈소스 라이선스이며 상업적 사용도 허용합니다. 다만 수정한 버전을 배포하거나 네트워크를 통해 사용자에게 제공하는 경우에는 AGPL의 소스 공개 조건을 따라야 합니다.
 

@@ -38,10 +38,16 @@ MCP는 저장된 워크스페이스를 기준으로 컬렉션, 요청, 환경, I
 | `set_course` | 요청 ID 순서로 코스 생성 또는 교체 |
 | `delete_course` | 저장된 코스 삭제 |
 | `ride_course` | 코스의 HTTP 요청을 순서대로 실행하여 Ride |
-| `list_network_history` | Network 탭의 최근 기록을 필터링해서 요약 조회 |
-| `get_network_entry` | Network 탭 기록 상세를 민감값 마스킹 후 조회 |
+| `list_network_history` | Track의 최근 기록을 필터링해서 요약 조회 |
+| `get_network_entry` | Track 기록 상세를 민감값 마스킹 후 조회 |
+| `get_mock_server` | Mock 서버 상태와 시나리오 목록 조회 |
+| `list_mock_rules` | 응답 본문과 조건 값을 뺀 Mock 규칙 요약 조회 |
+| `start_mock_server` / `stop_mock_server` | 저장된 설정으로 Mock 서버 시작 / 중지 |
+| `select_mock_scenario` | 실행 중인 Mock 서버의 시나리오 변경 |
+| `set_mock_scenario` / `delete_mock_scenario` | Mock 시나리오 생성·이름 변경 / 삭제 |
+| `set_mock_rule` / `delete_mock_rule` | Mock 규칙 추가·교체 / 삭제 |
 
-`list_collections`는 환경 변수 값이나 Interceptor 코드를 반환하지 않습니다. `send_request`는 Free Rider 본체의 요청 실행 핸들러를 사용하므로 앱과 같은 쿠키 세션, 컬렉션 Interceptor, assertion 실행 흐름을 탑니다.
+`list_collections`는 환경 변수 값이나 Interceptor 코드를 반환하지 않습니다. `send_request`는 Free Rider 본체의 요청 실행 핸들러를 사용하므로 앱과 같은 쿠키 세션과 컬렉션 Interceptor를 적용합니다.
 
 ## MCP에서 요청 수정하기
 
@@ -163,7 +169,7 @@ HTTP/HTTPS 명세 URL을 새로 연결하거나 바꾸려면 `set_openapi_source
 
 저장 전에 실제 URL을 가져와 파싱까지 검증합니다. 이 호출은 **명세 연결만 변경**하며 엔드포인트 변경을 즉시 반영하지 않습니다. 이후 `review_openapi`로 차이를 확인하세요. `unlink_openapi`는 저장된 요청을 그대로 둔 채 명세 연결만 제거합니다.
 
-앱에 미저장 변경이 있으면 명세 연결 쓰기는 거절됩니다. OpenAPI UI의 Basic Auth 값은 원래대로 세션에만 존재하며 MCP에 노출하지 않습니다. MCP는 [Swagger 환경 변수](./openapi-sync.md)를 설정하면 Viewup 명세를 조회할 수 있습니다. 이미 연결된 로컬 명세 파일은 조회할 수 있지만 새 로컬 파일 연결은 파일 선택 권한이 필요한 UI 작업으로 유지합니다.
+앱에 미저장 변경이 있으면 명세 연결 쓰기는 거절됩니다. OpenAPI UI의 Basic Auth 값은 원래대로 세션에만 존재하며 MCP에 노출하지 않습니다. MCP는 [Swagger 환경 변수](./openapi-sync.md#viewup-swagger)를 설정하면 Viewup 명세를 조회할 수 있습니다. 이미 연결된 로컬 명세 파일은 조회할 수 있지만 새 로컬 파일 연결은 파일 선택 권한이 필요한 UI 작업으로 유지합니다.
 
 ## OpenAPI 변경 검토
 
@@ -204,9 +210,9 @@ MCP에서 OpenAPI 동기화는 **검토와 반영을 분리한 2단계 흐름**�
 
 연결된 로컬 OpenAPI 파일이 있으면 해당 파일을 우선 사용하고, 아니면 컬렉션에 저장된 **명세 URL**을 사용합니다. UI에서 일시적으로 입력한 인증 정보가 필요한 명세 URL은 MCP에 인증 값을 노출하지 않으므로 앱의 OpenAPI 화면에서 검토하세요.
 
-## Network 탭 히스토리 조회
+## Track 기록 조회
 
-`list_network_history`는 앱 Network 탭과 같은 영속 히스토리를 읽습니다. `limit` 외에도 `collectionId`, `requestId`, `method`, 정확한 `status`, 최소 시각 `since`(밀리초), 자유 검색 `search`로 필터할 수 있습니다.
+`list_network_history`는 앱의 **Track**과 같은 저장된 기록을 읽습니다. `limit` 외에도 `collectionId`, `requestId`, `method`, 정확한 `status`, 최소 시각 `since`(밀리초), 자유 검색 `search`로 필터할 수 있습니다.
 
 ```json
 {
@@ -221,7 +227,7 @@ MCP에서 OpenAPI 동기화는 **검토와 반영을 분리한 2단계 흐름**�
 
 목록에서 받은 `id`를 `get_network_entry`에 전달하면 요청/응답 body, headers, cookies, timing, error를 확인할 수 있습니다.
 
-MCP 응답에서는 일반적인 비밀값을 자동으로 마스킹합니다. Authorization/Cookie/Set-Cookie/API key 계열 헤더, 쿠키 값, token·secret·password 같은 쿼리 파라미터와 JSON 필드가 대상입니다. 정말 원문 값 확인이 필요한 경우에는 로컬 앱의 Network 탭에서 직접 확인하도록 범위를 분리했습니다.
+MCP 응답에서는 일반적인 비밀값을 자동으로 마스킹합니다. Authorization/Cookie/Set-Cookie/API key 계열 헤더, 쿠키 값, token·secret·password 같은 쿼리 파라미터와 JSON 필드가 대상입니다. 정말 원문 값 확인이 필요한 경우에는 로컬 앱의 Track에서 직접 확인하도록 범위를 분리했습니다.
 
 ## MCP 연결 handoff prompt
 
@@ -244,7 +250,7 @@ Free Rider MCP는 `127.0.0.1`에만 열립니다. AI 에이전트나 IDE가 별�
 
 ## Mock Proxy 시나리오 및 서버 관리
 
-P2 Mock MCP 도구는 `get_mock_server`, `list_mock_rules`, `start_mock_server`, `stop_mock_server`, `select_mock_scenario`, `set_mock_scenario`, `set_mock_rule`, `delete_mock_scenario`, `delete_mock_rule`입니다.
+Mock 관련 도구는 `get_mock_server`, `list_mock_rules`, `start_mock_server`, `stop_mock_server`, `select_mock_scenario`, `set_mock_scenario`, `set_mock_rule`, `delete_mock_scenario`, `delete_mock_rule`입니다.
 
 `start_mock_server`는 저장된 컬렉션 ID만 받고 워크스페이스의 포트·Upstream 설정으로 서버를 시작합니다. `set_mock_rule`은 `rule` 객체를 필수로 받고 `index` 없이 호출하면 추가, 기존 index를 지정하면 교체합니다. 시나리오 생성·규칙 수정은 미저장 UI 변경이 없을 때만 허용하며, 서버 실행 중인 컬렉션이라면 활성 설정에도 반영합니다.
 

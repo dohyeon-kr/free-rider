@@ -4,7 +4,7 @@ import { resolve, dirname, relative, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Reuse the request renderer, not Electron-only integrations (updater, MCP, filesystem).
-const REQUEST_SCRIPTS = ['ui/app.js', 'ui/dialog-enter.mjs', 'ui/reveal-passwords.js'];
+const REQUEST_SCRIPTS = ['ui/lucide-icons.js', 'ui/app.js', 'ui/dialog-enter.mjs', 'ui/reveal-passwords.js'];
 const here = dirname(fileURLToPath(import.meta.url));
 const attribute = (tag, name) => tag.match(new RegExp(`\\b${name}\\s*=\\s*["']([^"']+)["']`, 'i'))?.[1];
 
@@ -62,9 +62,12 @@ export async function buildDemo({
     }
   }
   for (const asset of [...styles, ...scripts, ...images]) await copyAsset(asset);
-  for (const name of ['client.mjs', 'bootstrap.mjs', 'chrome.css']) {
+  for (const name of ['client.mjs', 'bootstrap.mjs', 'flight.mjs', 'chrome.css']) {
     await copyFile(join(demoDir, name), join(outDir, name));
   }
+  // The page's CSP blocks fetch, so the sample data travels as a module.
+  const samples = JSON.parse(await readFile(join(demoDir, 'samples.json'), 'utf8'));
+  await writeFile(join(outDir, 'samples.mjs'), `export default ${JSON.stringify(samples)};\n`);
   const html = original
     .replace('<html ', '<html data-free-rider-demo ')
     .replace(/<title>[^<]*<\/title>/, '<title>Free Rider — Interactive demo</title>')

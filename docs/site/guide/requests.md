@@ -17,7 +17,9 @@
 
 ## URL과 HTTP 메서드
 
-요청 URL은 `http://` 또는 `https://` 절대 주소여야 합니다. <code v-pre>{{BASE_URL}}</code> 같은 변수를 먼저 치환한 뒤 URL을 검증합니다.
+HTTP 요청의 URL은 `http://` 또는 `https://` 절대 주소여야 합니다. <code v-pre>{{BASE_URL}}</code> 같은 변수를 먼저 치환한 뒤 URL을 검증합니다.
+
+URL 입력란에 `curl` 명령을 붙여 넣으면 메서드, 헤더, 본문까지 요청에 채웁니다.
 
 지원 범위는 `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`, `QUERY`와 유효한 사용자 정의 HTTP 메서드입니다.
 
@@ -37,7 +39,7 @@
 일반 Body는 변수 치환 후 문자열로 전송합니다. multipart Body에서는 text part와 file part를 함께 보낼 수 있습니다.
 
 - multipart text 값에도 변수를 사용할 수 있습니다.
-- multipart 파일의 총 크기는 요청당 **50MB 이하**입니다.
+- multipart 파일은 하나에 **25MB**, 요청당 모두 합쳐 **50MB**까지입니다.
 - multipart 전송 시 `Content-Type`은 런타임이 boundary를 붙일 수 있도록 Free Rider가 직접 제거하고 `FormData`에 맡깁니다.
 - 파일 슬롯을 더 이상 해석할 수 없는 경우 파일을 다시 선택해야 합니다.
 
@@ -51,7 +53,7 @@ Body 형식에서 **Form URL Encoded**를 고르면 key-value 표로 입력합�
 
 ## Auth
 
-컬렉션, 폴더, 요청 범위에서 Auth를 상속할 수 있습니다. 요청에서 명시한 Auth가 상위 범위보다 우선합니다.
+컬렉션, 폴더, 요청 범위에서 Auth를 상속할 수 있습니다. 요청에서 명시한 Auth가 상위 범위보다 우선합니다. Auth를 설정했다면 Headers에 직접 적은 `Authorization`보다 Auth가 우선합니다.
 
 ### Bearer
 
@@ -63,11 +65,40 @@ Bearer {{accessToken}}
 
 사용자명과 비밀번호를 합쳐 Base64 Basic Authorization 헤더를 생성합니다. Auth 값에도 변수를 사용할 수 있습니다.
 
+## SSE와 WebSocket
+
+**새 요청** 창의 **요청 타입**에서 HTTP, SSE, WebSocket 중 하나를 고릅니다. **연결** 또는 <kbd>Cmd</kbd> + <kbd>Enter</kbd>로 연결하고, **연결 끊기**로 닫습니다.
+
+| 타입 | URL | 탭 |
+| --- | --- | --- |
+| SSE | HTTP, HTTPS | Params, Headers, Auth, Vars, Settings, Docs |
+| WebSocket | WS, WSS | Params, Protocols, Vars, Settings, Docs |
+
+WebSocket URL에 `http://` 또는 `https://`를 입력하면 `ws://` 또는 `wss://`로 바꿉니다.
+
+- WebSocket은 사용자 정의 handshake 헤더를 보낼 수 없습니다. 인증에는 query parameter나 Protocols 탭의 subprotocol을 사용합니다.
+- WebSocket 메시지는 입력한 뒤 **보내기**를 눌러 전송합니다.
+- SSE는 직접 입력한 `Cookie` 헤더와 이전 로그인에서 저장한 쿠키를 함께 보냅니다. 이름이 같으면 직접 입력한 값을 씁니다.
+
+Settings 탭의 **자동 재연결**은 기본으로 켜져 있습니다. SSE는 첫 연결에서 서버가 HTTP 오류(예: 404)로 답하거나 응답이 `text/event-stream`이 아니면 오류를 표시하고 멈춥니다.
+
+한 번 연결된 뒤 끊기면 `Last-Event-ID`를 보내며 다시 연결하고, 서버가 `retry`로 보낸 간격을 따릅니다. 재연결에서 5xx 또는 429를 받으면 간격을 최대 60초까지 늘려 가며 다시 시도합니다. 그 밖의 4xx를 받으면 멈춥니다.
+
+이벤트 하나 또는 메시지 하나는 최대 1MB이고, 화면에는 최근 이벤트 300개를 남깁니다.
+
+컬렉션 Interceptors는 SSE와 WebSocket 연결에서 실행되지 않습니다. Ride에는 HTTP 요청만 넣을 수 있습니다.
+
 ## 저장과 탭
 
-저장 버튼 또는 <kbd>Cmd</kbd> + <kbd>S</kbd>로 암호화된 로컬 워크스페이스에 저장합니다.
+<kbd>Cmd</kbd> + <kbd>S</kbd>는 열려 있는 요청을, <kbd>Shift</kbd> + <kbd>Cmd</kbd> + <kbd>S</kbd>는 워크스페이스 전체를 저장합니다. 워크스페이스는 암호화해서 이 Mac에 보관합니다.
 
-탭을 닫을 때 변경 내용이 있으면 저장 / 버리기 / 취소를 선택할 수 있습니다. 탭 우클릭 메뉴에서는 현재 탭, 다른 탭, 저장된 탭, 모든 탭을 닫을 수 있습니다.
+저장하지 않은 변경이 있으면 닫거나 새로고침하기 전에 물어봅니다.
+
+- 창 닫기: **저장하고 닫기**, **계속 편집**, **저장하지 않고 닫기**
+- 새로고침(<kbd>Cmd</kbd> + <kbd>R</kbd>): **계속 편집**, **저장하지 않고 새로고침**
+- 탭 닫기: **저장하고 닫기**, **버리고 닫기**, 취소
+
+탭 우클릭 메뉴에서는 현재 탭, 다른 탭, 저장된 탭, 모든 탭을 닫을 수 있습니다.
 
 컬렉션 메뉴에서는 컬렉션 전체를 삭제할 수 있습니다. 마지막 컬렉션까지 지우면 새 컬렉션을 만들거나 파일을 가져오는 화면이 나옵니다.
 

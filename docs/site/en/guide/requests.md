@@ -17,7 +17,9 @@ The request editor provides these tabs:
 
 ## URL and HTTP method
 
-Request URLs must be absolute `http://` or `https://` addresses. Free Rider resolves variables such as <code v-pre>{{BASE_URL}}</code> before validating the URL.
+HTTP request URLs must be absolute `http://` or `https://` addresses. Free Rider resolves variables such as <code v-pre>{{BASE_URL}}</code> before validating the URL.
+
+Paste a `curl` command into the URL field to fill in the method, headers, and body as well.
 
 Supported methods include `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`, `QUERY`, and valid custom HTTP methods.
 
@@ -37,7 +39,7 @@ Variable support differs by feature. During request execution, <code v-pre>{{NAM
 A regular Body is sent as a string after variable substitution. A multipart Body can contain both text and file parts.
 
 - Variables can be used in multipart text values.
-- Total multipart file size must be **50MB or less** per request.
+- Each multipart file can be up to **25MB**, and up to **50MB** in total per request.
 - For multipart requests, Free Rider removes `Content-Type` so the runtime can attach the correct boundary through `FormData`.
 - If a file slot can no longer be resolved, select the file again.
 
@@ -51,7 +53,7 @@ Choose **Form URL Encoded** as the Body type to edit the body as a key/value tab
 
 ## Auth
 
-Auth can be inherited from collection, folder, and request scopes. Auth explicitly set on a request takes precedence over parent scopes.
+Auth can be inherited from collection, folder, and request scopes. Auth explicitly set on a request takes precedence over parent scopes. When Auth is set, it also takes precedence over an `Authorization` header typed in Headers.
 
 ### Bearer
 
@@ -63,11 +65,40 @@ Bearer {{accessToken}}
 
 Free Rider combines the username and password and creates a Base64 Basic Authorization header. Variables can also be used in Auth values.
 
+## SSE and WebSocket
+
+Choose HTTP, SSE or WebSocket under **Request type** in the **New request** dialog. Press **Connect** or <kbd>Cmd</kbd> + <kbd>Enter</kbd> to open the connection, and **Disconnect** to close it.
+
+| Type | URL | Tabs |
+| --- | --- | --- |
+| SSE | HTTP, HTTPS | Params, Headers, Auth, Vars, Settings, Docs |
+| WebSocket | WS, WSS | Params, Protocols, Vars, Settings, Docs |
+
+If you enter an `http://` or `https://` URL for WebSocket, it is converted to `ws://` or `wss://`.
+
+- WebSocket cannot send custom handshake headers. To authenticate, use query parameters or a subprotocol in the Protocols tab.
+- To send a WebSocket message, type it and press **Send**.
+- SSE sends cookies saved from earlier logins along with a `Cookie` header you typed. If names match, the typed value wins.
+
+**Reconnect automatically** in the Settings tab is on by default. SSE stops with an error if the server answers the first connection with an HTTP error (for example, 404) or the response is not `text/event-stream`.
+
+Once connected, SSE reconnects after a drop, sending `Last-Event-ID` and using the interval the server sends in `retry`. If a reconnect gets 5xx or 429, it retries at growing intervals of up to 60 seconds. Other 4xx responses stop it.
+
+One event or message can be up to 1MB. The screen keeps the latest 300 events.
+
+Collection Interceptors do not run on SSE or WebSocket connections. These requests cannot be added to a Ride, which takes HTTP requests only.
+
 ## Saving and tabs
 
-Save to the encrypted local workspace with the save button or <kbd>Cmd</kbd> + <kbd>S</kbd>.
+<kbd>Cmd</kbd> + <kbd>S</kbd> saves the open request, and <kbd>Shift</kbd> + <kbd>Cmd</kbd> + <kbd>S</kbd> saves the whole workspace. The workspace is encrypted and stays on this Mac.
 
-When closing a modified tab, you can choose save / discard / cancel. The tab context menu can close the current tab, other tabs, saved tabs, or all tabs.
+If there are unsaved changes, Free Rider asks before closing or reloading.
+
+- Closing the window: **Save and close**, **Keep editing**, **Close without saving**
+- Reloading (<kbd>Cmd</kbd> + <kbd>R</kbd>): **Keep editing**, **Reload without saving**
+- Closing a tab: **Save and close**, **Discard and close**, or cancel
+
+The tab context menu can close the current tab, other tabs, saved tabs, or all tabs.
 
 A collection can be deleted from its menu. After you delete the last one, Free Rider offers to create a new collection or import a file.
 
