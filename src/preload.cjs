@@ -10,6 +10,11 @@ for (const name of [
   "concurrent-start",
   "concurrent-stop",
   "concurrent-item",
+  "oauth-status",
+  "oauth-obtain",
+  "oauth-refresh",
+  "oauth-clear",
+  "oauth-cancel",
   "network-replay",
   "network-history",
   "response-history",
@@ -114,6 +119,11 @@ api.onConcurrentEvent = (callback) => {
   const listener = (_event, value) => callback(value);
   ipcRenderer.on("concurrent-event", listener);
   return () => ipcRenderer.removeListener("concurrent-event", listener);
+};
+api.onOAuthChanged = (callback) => {
+  const listener = () => callback();
+  ipcRenderer.on("oauth-changed", listener);
+  return () => ipcRenderer.removeListener("oauth-changed", listener);
 };
 api.onMcpChanged = (callback) => {
   const listener = (_event, value) => callback(value);

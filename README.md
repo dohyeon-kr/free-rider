@@ -94,6 +94,7 @@ npm start
 
 - Environment는 dev/staging/prod처럼 실행 환경에 따라 바뀌는 읽기 전용 값이며 스크립트에서 `ctx.env.get("KEY")`로 읽습니다.
 - Vars는 컬렉션·폴더·요청 범위와 실행 중 캡처 값을 포함하며 `ctx.vars.get/set/delete("KEY")`로 다룹니다.
+- Auth에서 Bearer, Basic, OAuth 2.0(Authorization Code + PKCE, Client Credentials)을 고릅니다. OAuth 로그인은 기본 브라우저에서 하고, 만료된 토큰은 요청을 보내기 전에 새로 받습니다. [설정 방법](https://dohyeon-kr.github.io/free-rider/guide/requests#oauth)
 - Auth 비밀번호와 환경 값처럼 마스킹된 입력은 눈 아이콘으로 표시/숨김을 전환할 수 있습니다.
 
 연결된 파일은 원문을 편집하고 ‘편집 내용 적용’ 또는 ‘파일 저장’을 누릅니다. 다시 읽기는 디스크의 최신 내용을 불러옵니다. 파일이 외부에서 바뀌면 저장을 차단하므로 먼저 다시 읽어 확인하세요. 환경 표는 적용된 값의 확인용입니다.
@@ -177,7 +178,7 @@ claude mcp add --transport http --scope user free-rider http://127.0.0.1:48173/m
 - 이 Mac에서만 연결되고 웹페이지의 접속은 막습니다.
 - Auth, 환경 값, 쿠키, 토큰은 가려서 보냅니다. [가리지 못하는 경우](https://dohyeon-kr.github.io/free-rider/guide/mcp#secrets)도 확인하세요.
 - 컬렉션에서 처음 쓰는 서버로 보낼 때는 서버마다 한 번 앱에서 묻습니다.
-- 지우기, 커밋, 스크립트 바꾸기, 요청이 가는 주소 바꾸기는 할 때마다 묻습니다.
+- 지우기, 커밋, 스크립트 바꾸기, 요청이 가는 주소 바꾸기, OAuth 로그인 창 열기는 할 때마다 묻습니다.
 
 도구 목록과 다른 AI 도구의 설정은 [MCP 문서](https://dohyeon-kr.github.io/free-rider/guide/mcp)에 있습니다.
 

@@ -1,6 +1,7 @@
 "use strict";
 
 const { effectiveRequest } = require("../runner/context.cjs");
+const { OAUTH_FIELDS } = require("../auth/config.mjs");
 const { INDEX } = require("../concurrent/options.mjs");
 const { isOff, VARIABLE } = require("../env/active.mjs");
 
@@ -14,7 +15,8 @@ function usedVariables(col, request, environment, captured = []) {
   const auth = ready.authConfig || {};
   const used = [ready.url, ...rows(ready.query).map((row) => row.value), ...Object.values(ready.headers || {}),
     ready.bodyType === "none" ? "" : ready.body, ...(ready.bodyType === "form-urlencoded" ? rows(ready.form).map((row) => row.value) : []),
-    ...(auth.type === "bearer" ? [auth.token] : auth.type === "basic" ? [auth.username, auth.password] : [])];
+    ...(auth.type === "bearer" ? [auth.token] : auth.type === "basic" ? [auth.username, auth.password]
+      : auth.type === "oauth2" ? [auth.password, ...OAUTH_FIELDS.map((name) => auth[name])] : [])];
   const names = new Set(used.flatMap((text) => [...String(text ?? "").matchAll(VARIABLE)].map((match) => match[1].trim())));
   const has = (scope, name) => rows(scope?.vars).some((row) => row.key === name);
   const folders = (col.folders || []).filter((folder) => request.group === folder.path || request.group?.startsWith(folder.path + "/"));

@@ -190,6 +190,7 @@ export function createDemoClient({ delay = 420, onEvent = () => {}, copy, view =
     },
     // Every response of a demo is still on the page: nothing came before it.
     'response-history': async () => [],
+    'oauth-status': async ({ request }) => request?.authConfig?.type === 'oauth2' ? { state: 'none', grantType: request.authConfig.grantType, problem: '', waitingUntil: 0 } : null,
     onShortcut: () => () => {},
   };
   for (const name of [
@@ -199,6 +200,7 @@ export function createDemoClient({ delay = 420, onEvent = () => {}, copy, view =
     'import-env', 'env-connect', 'env-read', 'env-write', 'env-parse',
     'open-collection', 'save-collection', 'git-open', 'git-status', 'git-save',
     'git-diff', 'git-commit', 'mcp-state', 'mcp-toggle', 'mcp-notice-seen',
+    'oauth-obtain', 'oauth-refresh', 'oauth-clear', 'oauth-cancel',
     'mcp-answer', 'mcp-forget', 'mcp-undo', 'announcement-list',
     'announcement-open', 'docs-reference-get', 'docs-reference-open',
     'update-state', 'update-check', 'update-install',

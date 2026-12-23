@@ -62,8 +62,8 @@ Three common jobs come as MCP prompts. In Claude Code, type `/` and pick one. As
 
 Reading, creating and sending to a server you already use are not asked. Neither is an AI tool changing something an AI tool made. For the following, a window opens in the app and nothing happens until you allow it.
 
-- **Asked every time**: deleting, Git commits, [sending a request many times at once](#concurrent), changing scripts, and changing where an existing request goes. This includes changing a variable or choosing another environment when that changes the address. The window shows the address before and after.
-- **Asked once per server**: sending to a server that you have not sent to or allowed in this collection. It is asked even when no secret is sent. Requests, Rides, SSE, WebSocket, the Mock Server's upstream and spec URLs all follow this rule.
+- **Asked every time**: deleting, Git commits, [sending a request many times at once](#concurrent), changing scripts, changing where an existing request goes, and opening an OAuth login. This includes changing a variable or choosing another environment when that changes the address. The window shows the address before and after.
+- **Asked once per server**: sending to a server that you have not sent to or allowed in this collection. It is asked even when no secret is sent. Requests, Rides, SSE, WebSocket, the Mock Server's upstream, spec URLs and OAuth token addresses all follow this rule.
 - **Changing something you made**: requests, the order of a course, names and values of environments, settings of collections and folders, Mock rules and the OpenAPI link. This includes moving a request or filling in a folder's settings when that changes the headers or auth a request inherits. You can choose not to be asked about that kind until the app closes. A change of address is still asked.
 
 Once you edit and save something an AI tool made, it is treated like something you made. The same goes for everything after the app restarts.
@@ -85,7 +85,7 @@ AI tools cannot save while the app has unsaved edits. Click **Save all** first. 
 
 ## Secrets {#secrets}
 
-- Auth, cookies, tokens, API keys and password fields are sent as `[REDACTED]`.
+- Auth, cookies, tokens, API keys and password fields are sent as `[REDACTED]`. For an OAuth token, only its state and expiry are shown.
 - Environment values and values captured from responses are replaced by <code v-pre>{{NAME}}</code>, also inside bodies, logs and errors. Values that were encoded for a URL, a form or Basic Auth are found too. No tool reads environment values; only their names are visible.
 - Each Track record keeps which secrets it used, so they stay hidden after a restart or after you change a value. Records of earlier versions do not say what was secret, so their bodies, header values and similar content are left out. Send the request again to see them.
 - Git diffs hide anything that could be a secret. This can also hide values that are not.

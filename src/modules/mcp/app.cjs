@@ -69,7 +69,7 @@ function createMcpApp({ version, folder, port, main, callApp, notify, attention,
     return { collection, request, environment };
   }
 
-  async function runSavedRequest(ids, { request: changedRequest, beforeSend } = {}) {
+  async function runSavedRequest(ids, { request: changedRequest, beforeSend, login } = {}) {
     if (typeof beforeSend !== "function") throw Error("A request from an agent needs the destination check.");
     const state = await loadWorkspace();
     const { collection, request, environment } = saved(state, ids);
@@ -78,7 +78,7 @@ function createMcpApp({ version, folder, port, main, callApp, notify, attention,
       structuredClone(environment),
       structuredClone(collection),
       structuredClone(collection.interceptors || state.globalScripts || {}),
-      beforeSend,
+      { beforeSend, login },
     );
   }
 
@@ -96,9 +96,9 @@ function createMcpApp({ version, folder, port, main, callApp, notify, attention,
   };
 
   // Opens an SSE or WebSocket request for a while and returns what came in.
-  async function listen({ collection, request, environment, beforeSend, listenMs, messages }) {
+  async function listen({ collection, request, environment, beforeSend, login, listenMs, messages }) {
     const kind = request.type;
-    const prepared = main.prepareRealtimeForAgent(request, environment, collection);
+    const prepared = await main.prepareRealtimeForAgent(request, environment, collection, { beforeSend, login });
     const headers = kind === "sse" ? prepared.headers : {}; // WebSocket cannot carry headers here either.
     await beforeSend({ url: prepared.url, method: "GET", headers, body: messages.join("\n") });
     const events = [];
@@ -182,6 +182,8 @@ function createMcpApp({ version, folder, port, main, callApp, notify, attention,
     approve: (question) => approvals.ask(question),
     activity,
     capturedValues: () => main.capturedValues(),
+    oauthSecrets: () => main.oauthSecrets?.() || [],
+    oauthStatus: (...place) => main.oauthStatus?.(...place) || null,
     cookies: () => main.apiSession().cookies.get({}),
     door,
     git,

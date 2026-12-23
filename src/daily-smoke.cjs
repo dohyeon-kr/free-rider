@@ -81,6 +81,8 @@ async function run({ js, poll, win, baseUrl, screenshot }) {
   const send = async () => {
     const before = received.length;
     await shortcut("Enter");
+    // The button also says Send before anything was sent.
+    await poll(() => received.length > before);
     await until(`$('#sendRequest').textContent==='Send'`);
     assert.equal(received.length, before + 1);
   };

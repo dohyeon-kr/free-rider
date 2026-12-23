@@ -8,7 +8,7 @@ const WAIT_MS = 50 * 1000;
 // These lose or expose something for good, so they are asked about every time.
 // "moved" is a request of the person's own to an address AI tools brought in.
 // "concurrent" sends one request many times at once.
-const ALWAYS_ASK = new Set(["delete", "commit", "address", "script", "moved", "concurrent"]);
+const ALWAYS_ASK = new Set(["delete", "commit", "address", "script", "moved", "login", "concurrent"]);
 const KINDS = new Set([...ALWAYS_ASK, "request", "course", "environment", "collection", "mock", "openapi"]);
 const MAX_LINES = 14, MAX_LINE = 400, MAX_DETAIL = 40000;
 

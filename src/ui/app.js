@@ -75,6 +75,7 @@ import { compareView, entryLabel } from "./response-compare.js";
 import { closeFind, findBar, findStep, isFinding, openFind } from "./response-find.js";
 import { concurrentView, isConcurrentOpen, openConcurrent, stopConcurrent } from "./concurrent.js";
 import { closeQuickFind, openQuickFind, quickFindOpen, rememberRecent, runQuickFind } from "./quick-find.js";
+import { changeAuthType, oauthFields, oauthToken } from "./oauth.js";
 const api = window.client;
 // Until the stored workspace is on the screen there is nothing to save, send or change.
 let ready = false, heldFocus = null;
@@ -1111,6 +1112,7 @@ function authEditor(target, col, inherit = true) {
     ["none", tr("인증 없음")],
     ["bearer", "Bearer Token"],
     ["basic", "Basic Auth"],
+    ["oauth2", "OAuth 2.0"],
   ];
   wrap.append(
     field(
@@ -1119,7 +1121,7 @@ function authEditor(target, col, inherit = true) {
         value.type,
         options,
         (v) => {
-          target.authConfig = { ...value, type: v };
+          target.authConfig = changeAuthType(target, value, v);
           mark(col);
           render();
         },
@@ -1155,6 +1157,24 @@ function authEditor(target, col, inherit = true) {
   if (value.type === "basic") {
     authField("Username", "username", "{{username}}");
     authField("Password", "password", "{{password}}", "password");
+  }
+  // The state and its buttons come first: they matter after the settings are done.
+  if (value.type === "oauth2")
+    wrap.append(oauthFields(value, (key, next, redraw) => {
+      value[key] = next;
+      target.authConfig = { ...value };
+      mark(col);
+      if (redraw) render();
+    }));
+  if (["oauth2", "inherit"].includes(value.type)) {
+    // What the login belongs to, without the requests around it. Requests of an
+    // OpenAPI document have a path too, so that does not tell a folder.
+    const { id, title, vars, headers, folders, authConfig } = col;
+    const request = target === col ? { authConfig: { type: "inherit" } } : col.folders?.includes(target) ? { group: target.path, authConfig: { type: "inherit" } } : target;
+    const token = oauthToken(() => structuredClone({ request: { ...request }, environment: env(col), collection: { id, title, vars, headers, folders, authConfig: target === col ? target.authConfig : authConfig } }), value);
+    wrap.addEventListener("change", () => token.draw());
+    if (value.type === "oauth2") wrap.children[0].after(token.element);
+    else wrap.append(token.element);
   }
   return wrap;
 }
