@@ -60,8 +60,12 @@ function readBody(stream, headers, { whole, complete = () => true }) {
   return new Promise((resolve, reject) => {
     const names = String(headers["content-encoding"] || "").toLowerCase().split(",").map((name) => name.trim()).filter((name) => name && name !== "identity");
     const hash = createHash("sha256"), chunks = [];
-    let bytes = 0, kept = 0, received = 0, endedAt = 0, first = null;
-    const fail = (error) => { stream.destroy(); reject(error); };
+    let bytes = 0, kept = 0, received = 0, endedAt = 0, decoders = null;
+    const fail = (error) => {
+      stream.destroy();
+      for (const decoder of decoders || []) decoder.destroy(); // A small body can decode to gigabytes.
+      reject(error);
+    };
     const take = (chunk) => {
       bytes += chunk.length;
       if (bytes > BODY_LIMIT) return fail(tooLong());
@@ -75,10 +79,9 @@ function readBody(stream, headers, { whole, complete = () => true }) {
     const finish = () => resolve({ body: Buffer.concat(chunks), bytes, hash: hash.digest("base64"), cut: bytes > kept, endedAt });
     // Only when there is something to decode: an answer to HEAD names an encoding and has no body.
     const decode = () => {
-      const decoders = names.reverse().map((name) => DECODERS[name]());
+      decoders = names.reverse().map((name) => DECODERS[name]());
       for (const decoder of decoders) decoder.on("error", fail);
       decoders.reduce((from, to) => from.pipe(to)).on("data", take).on("end", finish);
-      return decoders[0];
     };
     const encoded = names.length > 0 && names.every((name) => DECODERS[name]);
     // Never paused: what waits in a stream is gone when its connection ends.
@@ -86,12 +89,13 @@ function readBody(stream, headers, { whole, complete = () => true }) {
       if (!encoded) return take(chunk);
       received += chunk.length;
       if (received > BODY_LIMIT) return fail(tooLong());
-      (first ||= decode()).write(chunk);
+      if (!decoders) decode();
+      decoders[0].write(chunk);
     });
     stream.on("end", () => {
       endedAt = now();
       if (!complete()) fail(hungUp());
-      else if (first) first.end();
+      else if (decoders) decoders[0].end();
       else finish();
     });
     stream.on("error", fail);

@@ -86,6 +86,14 @@ test("an answer without a body may say that it is compressed", async (t) => {
   assert.deepEqual([done.size, failed.size, done.get(0)?.bytes], [5, 0, 0]);
 });
 
+test("a small answer that decodes to more than the limit is given up at the limit", async (t) => {
+  const bomb = zlib.gzipSync(Buffer.alloc(100 * 1024 * 1024));
+  const server = await shop2(t, { answer: (stream) => { stream.respond({ ":status": 200, "content-encoding": "gzip" }); stream.end(bomb); } });
+  const { done, failed } = await overWire(t, server, (wire) => wire.race(items(server.url, 3)));
+  assert.equal(done.size, 0);
+  assert.ok([...failed.values()].every(({ error, wasSent }) => wasSent && /10MB/.test(error)), [...failed.values()][0]?.error);
+});
+
 test("a header HTTP/2 forbids sends nothing and says which one", async (t) => {
   for (const [name, value] of [["TE", "gzip"], ["HTTP2-Settings", "AAMAAABkAAQAAP__"]]) {
     const server = await shop2(t), headers = { [name]: value }, wanted = new RegExp(`HTTP/2.*${name}`);
