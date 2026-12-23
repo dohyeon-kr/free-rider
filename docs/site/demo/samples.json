@@ -1,0 +1,530 @@
+{
+ "openapi": {
+  "source": "https://api.freerider.example/openapi.yaml",
+  "title": "Store API",
+  "baseUrl": "https://api.freerider.example",
+  "requests": [
+   {
+    "id": "GET /orders",
+    "type": "http",
+    "name": "List orders",
+    "group": "Orders",
+    "description": "",
+    "method": "GET",
+    "url": "{{baseUrl}}/orders",
+    "query": {
+     "limit": "2"
+    },
+    "headers": {},
+    "body": "",
+    "auth": false,
+    "authConfig": {
+     "type": "none"
+    },
+    "extract": {},
+    "openapi": {
+     "source": "openapi",
+     "path": "/orders",
+     "method": "GET",
+     "operationId": "",
+     "deprecated": false,
+     "document": {
+      "title": "Store API",
+      "version": "2.0.0",
+      "openapi": "3.1.0"
+     },
+     "parameters": [
+      {
+       "name": "limit",
+       "in": "query",
+       "required": false,
+       "example": 2,
+       "schema": {
+        "type": "integer",
+        "default": 2
+       }
+      }
+     ]
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "baseline": {
+     "id": "GET /orders",
+     "type": "http",
+     "name": "List orders",
+     "group": "Orders",
+     "description": "",
+     "method": "GET",
+     "url": "{{baseUrl}}/orders",
+     "query": {
+      "limit": "2"
+     },
+     "headers": {},
+     "body": "",
+     "auth": false,
+     "authConfig": {
+      "type": "none"
+     },
+     "extract": {},
+     "openapi": {
+      "source": "openapi",
+      "path": "/orders",
+      "method": "GET",
+      "operationId": "",
+      "deprecated": false,
+      "document": {
+       "title": "Store API",
+       "version": "2.0.0",
+       "openapi": "3.1.0"
+      },
+      "parameters": [
+       {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "example": 2,
+        "schema": {
+         "type": "integer",
+         "default": 2
+        }
+       }
+      ]
+     },
+     "responses": {
+      "200": {
+       "description": "OK",
+       "content": {
+        "application/json": {
+         "schema": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "GET /products",
+    "type": "http",
+    "name": "List products",
+    "group": "Catalog",
+    "description": "",
+    "method": "GET",
+    "url": "{{baseUrl}}/products",
+    "query": [
+     {
+      "key": "tag",
+      "value": "desk",
+      "enabled": true
+     },
+     {
+      "key": "tag",
+      "value": "audio",
+      "enabled": true
+     }
+    ],
+    "headers": {},
+    "body": "",
+    "auth": false,
+    "authConfig": {
+     "type": "none"
+    },
+    "extract": {},
+    "openapi": {
+     "source": "openapi",
+     "path": "/products",
+     "method": "GET",
+     "operationId": "",
+     "deprecated": false,
+     "document": {
+      "title": "Store API",
+      "version": "2.0.0",
+      "openapi": "3.1.0"
+     },
+     "parameters": [
+      {
+       "name": "tag",
+       "in": "query",
+       "required": false,
+       "example": "desk",
+       "schema": {
+        "type": "string"
+       }
+      }
+     ]
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "baseline": {
+     "id": "GET /products",
+     "type": "http",
+     "name": "List products",
+     "group": "Catalog",
+     "description": "",
+     "method": "GET",
+     "url": "{{baseUrl}}/products",
+     "query": {
+      "tag": "desk"
+     },
+     "headers": {},
+     "body": "",
+     "auth": false,
+     "authConfig": {
+      "type": "none"
+     },
+     "extract": {},
+     "openapi": {
+      "source": "openapi",
+      "path": "/products",
+      "method": "GET",
+      "operationId": "",
+      "deprecated": false,
+      "document": {
+       "title": "Store API",
+       "version": "2.0.0",
+       "openapi": "3.1.0"
+      },
+      "parameters": [
+       {
+        "name": "tag",
+        "in": "query",
+        "required": false,
+        "example": "desk",
+        "schema": {
+         "type": "string"
+        }
+       }
+      ]
+     },
+     "responses": {
+      "200": {
+       "description": "OK",
+       "content": {
+        "application/json": {
+         "schema": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "DELETE /sessions",
+    "type": "http",
+    "name": "End all sessions",
+    "group": "Authentication",
+    "description": "",
+    "method": "DELETE",
+    "url": "{{baseUrl}}/sessions",
+    "query": {},
+    "headers": {},
+    "body": "",
+    "auth": false,
+    "authConfig": {
+     "type": "none"
+    },
+    "extract": {},
+    "openapi": {
+     "source": "openapi",
+     "path": "/sessions",
+     "method": "DELETE",
+     "operationId": "",
+     "deprecated": false,
+     "document": {
+      "title": "Store API",
+      "version": "2.0.0",
+      "openapi": "3.1.0"
+     },
+     "parameters": []
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "baseline": {
+     "id": "DELETE /sessions",
+     "type": "http",
+     "name": "End all sessions",
+     "group": "Authentication",
+     "description": "",
+     "method": "DELETE",
+     "url": "{{baseUrl}}/sessions",
+     "query": {},
+     "headers": {},
+     "body": "",
+     "auth": false,
+     "authConfig": {
+      "type": "none"
+     },
+     "extract": {},
+     "openapi": {
+      "source": "openapi",
+      "path": "/sessions",
+      "method": "DELETE",
+      "operationId": "",
+      "deprecated": false,
+      "document": {
+       "title": "Store API",
+       "version": "2.0.0",
+       "openapi": "3.1.0"
+      },
+      "parameters": []
+     },
+     "responses": {
+      "200": {
+       "description": "OK",
+       "content": {
+        "application/json": {
+         "schema": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "generated": [
+   {
+    "id": "GET /orders",
+    "type": "http",
+    "name": "List orders",
+    "group": "Orders",
+    "description": "",
+    "method": "GET",
+    "url": "{{baseUrl}}/orders",
+    "query": {
+     "limit": "2",
+     "status": ""
+    },
+    "headers": {},
+    "body": "",
+    "auth": false,
+    "authConfig": {
+     "type": "none"
+    },
+    "extract": {},
+    "openapi": {
+     "source": "openapi",
+     "path": "/orders",
+     "method": "GET",
+     "operationId": "",
+     "deprecated": false,
+     "document": {
+      "title": "Store API",
+      "version": "2.1.0",
+      "openapi": "3.1.0"
+     },
+     "parameters": [
+      {
+       "name": "limit",
+       "in": "query",
+       "required": false,
+       "example": 2,
+       "schema": {
+        "type": "integer",
+        "default": 2
+       }
+      },
+      {
+       "name": "status",
+       "in": "query",
+       "required": true,
+       "schema": {
+        "type": "string"
+       }
+      }
+     ]
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "GET /products",
+    "type": "http",
+    "name": "List products",
+    "group": "Catalog",
+    "description": "",
+    "method": "GET",
+    "url": "{{baseUrl}}/products",
+    "query": {
+     "category": "desk"
+    },
+    "headers": {},
+    "body": "",
+    "auth": false,
+    "authConfig": {
+     "type": "none"
+    },
+    "extract": {},
+    "openapi": {
+     "source": "openapi",
+     "path": "/products",
+     "method": "GET",
+     "operationId": "",
+     "deprecated": false,
+     "document": {
+      "title": "Store API",
+      "version": "2.1.0",
+      "openapi": "3.1.0"
+     },
+     "parameters": [
+      {
+       "name": "category",
+       "in": "query",
+       "required": false,
+       "example": "desk",
+       "schema": {
+        "type": "string"
+       }
+      }
+     ]
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "POST /orders/{id}/refund",
+    "type": "http",
+    "name": "Refund an order",
+    "group": "Orders",
+    "description": "",
+    "method": "POST",
+    "url": "{{baseUrl}}/orders/{{id}}/refund",
+    "query": {
+     "id": ""
+    },
+    "headers": {},
+    "body": "",
+    "auth": false,
+    "authConfig": {
+     "type": "none"
+    },
+    "extract": {},
+    "openapi": {
+     "source": "openapi",
+     "path": "/orders/{id}/refund",
+     "method": "POST",
+     "operationId": "",
+     "deprecated": false,
+     "document": {
+      "title": "Store API",
+      "version": "2.1.0",
+      "openapi": "3.1.0"
+     },
+     "parameters": [
+      {
+       "name": "id",
+       "in": "path",
+       "required": true,
+       "schema": {
+        "type": "string"
+       }
+      }
+     ]
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ "git": {
+  "info": {
+   "root": "~/work/store-api",
+   "status": " M open-api.collection.json\n",
+   "branch": "main",
+   "commits": [
+    {
+     "hash": "41616c8",
+     "message": "Add profile and order requests"
+    },
+    {
+     "hash": "909b02a",
+     "message": "Add login request"
+    }
+   ]
+  },
+  "diff": "diff --git a/open-api.collection.json b/open-api.collection.json\nindex 2f4b8ff..f39c2d4 100644\n--- a/open-api.collection.json\n+++ b/open-api.collection.json\n@@ -53,13 +53,13 @@\n       \"name\": \"Orders\",\n       \"method\": \"GET\",\n       \"path\": \"/orders\",\n-      \"url\": \"{{baseUrl}}/orders\",\n+      \"url\": \"{{baseUrl}}/v2/orders\",\n       \"group\": \"Commerce\",\n       \"description\": \"Sample data only. Nothing is sent to an external API.\",\n       \"query\": [\n         {\n           \"key\": \"limit\",\n-          \"value\": \"2\",\n+          \"value\": \"10\",\n           \"enabled\": true\n         }\n       ],\n",
+  "committed": {
+   "root": "~/work/store-api",
+   "status": "",
+   "branch": "main",
+   "commits": [
+    {
+     "hash": "c6c3fc1",
+     "message": "Move order list to v2"
+    },
+    {
+     "hash": "41616c8",
+     "message": "Add profile and order requests"
+    },
+    {
+     "hash": "909b02a",
+     "message": "Add login request"
+    }
+   ]
+  }
+ }
+}

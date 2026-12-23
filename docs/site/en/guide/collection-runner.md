@@ -16,8 +16,6 @@ Each Course stores its own:
 
 ## Insert endpoints
 
-Use the search-and-insert palette instead of checkbox selection.
-
 Choose `+ Insert endpoint`, search by request name, method, or URL, then click a result or press Enter.
 
 The same endpoint can appear multiple times, which makes macro-style Courses possible:
@@ -68,6 +66,11 @@ ctx.vars.set('accessToken', body.accessToken)
 Authorization: Bearer {{accessToken}}
 ```
 
+## Ride through the Mock Proxy
+
+Turn on **Run Ride through the Mock Proxy** on the Ride screen to send requests to the Mock Proxy running for the same collection. Requests that start with <code v-pre>{{baseUrl}}</code> and absolute URLs that match the Upstream work. Other addresses produce an error. Saved request URLs do not change.
+
+A course with a Mock scenario always goes through the proxy, even with this option off. The option applies to Rides started in the app. MCP `ride_course` goes through the proxy only when the course has a Mock scenario.
 
 ## Course-bound Mock scenarios
 

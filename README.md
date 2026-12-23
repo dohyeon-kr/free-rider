@@ -1,8 +1,8 @@
-<img width="1560" height="963" alt="image" src="https://github.com/user-attachments/assets/a4b6c189-4ca7-418f-a34d-3e1bf4df3ff0" />
+<img width="1200" height="630" alt="샘플 요청에 응답이 온 Free Rider 요청 화면" src="docs/site/public/free-rider-og.png" />
 
 # Free Rider
 
-서버·계정 없이 사용하는 Electron API 클라이언트입니다. 요청 작성과 실행, 환경별 변수, 전역 전후처리, OpenAPI 변경 검토와 선택 반영, 로컬 Git 작업을 제공합니다.
+서버·계정 없이 사용하는 Electron API 클라이언트입니다. HTTP, SSE, WebSocket 요청, 환경별 변수, 컬렉션 Interceptors, OpenAPI 변경 검토와 선택 반영, Ride, Mock Server, 로컬 Git 작업, MCP 서버를 제공합니다. 화면은 한국어와 영어를 지원합니다.
 
 - 문서: https://dohyeon-kr.github.io/free-rider/
 - 릴리즈: https://github.com/dohyeon-kr/free-rider/releases
@@ -57,20 +57,21 @@ macOS 빌드는 Apple Silicon(`arm64`)과 Intel(`x64`) DMG/ZIP을 생성합니�
 
 ## 요청과 저장
 
-- 사이드바의 +로 컬렉션을 만들고, 상단 + 요청 또는 탭의 +로 요청을 추가합니다.
+- 사이드바의 +로 컬렉션을 만들고, + 요청 또는 탭의 +로 요청을 추가합니다.
 - 컬렉션·폴더는 화살표로 접고 펼칩니다. 컬렉션 제목 옆 화살표는 컬렉션 선택 메뉴입니다.
-- Params / Headers / Body / Auth / Vars / Tests / Docs에서 요청을 편집합니다.
-- 단일 전송은 현재 편집본을 사용합니다. 컬렉션 실행은 저장된 요청을 사용합니다.
+- Params / Headers / Body / Auth / Vars / Docs에서 요청을 편집합니다.
+- 단일 전송은 현재 편집본을 사용합니다. Ride는 저장된 요청을 사용합니다.
 - 탭을 닫을 때 변경이 있으면 저장·버리기·취소를 선택합니다.
 - 탭 우클릭 메뉴에서 현재 탭 닫기, 다른 탭 닫기, 저장된 탭 닫기, 모든 탭 닫기를 사용할 수 있습니다.
-- 컬렉션 메뉴에서 컬렉션 전체를 삭제할 수 있습니다. 마지막 컬렉션 하나는 유지합니다.
-- 저장 버튼 또는 Cmd/Ctrl+S로 암호화된 로컬 워크스페이스에 보관합니다.
-- 전송 오류와 실행 로그는 응답 영역의 콘솔에 표시합니다. Body에는 서버 응답만 표시합니다.
+- 컬렉션 메뉴에서 컬렉션 전체를 삭제할 수 있습니다. 마지막 컬렉션까지 지우면 새로 만들거나 파일을 가져오는 화면이 나옵니다.
+- Cmd+S는 열린 요청을, Shift+Cmd+S는 워크스페이스 전체를 저장합니다. 워크스페이스는 암호화해서 이 Mac에 보관합니다.
+- 응답을 받지 못하면 응답 자리에 실패한 이유를 표시합니다. 자세한 기록과 스크립트 로그는 콘솔 탭에 남습니다.
 - GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS, QUERY와 사용자 메서드를 입력할 수 있습니다. CONNECT 터널과 TRACE/TRACK은 현재 전송 엔진에서 지원하지 않습니다.
+- 화면 언어는 설정(Cmd+,)에서 한국어와 English 중에 고릅니다.
 
 ## 환경변수와 Vars
 
-환경 화면에서 여러 환경을 만들거나 .env 파일을 연결합니다. 요청에 `{{BASE_URL}}`, `{{accessToken}}`처럼 사용합니다. 이름은 대소문자를 구분합니다.
+환경변수 화면에서 여러 환경을 만들거나 .env 파일을 연결합니다. 요청에 `{{BASE_URL}}`, `{{accessToken}}`처럼 사용합니다. 이름은 대소문자를 구분합니다. 0.39.0부터는 변수 앞의 체크를 꺼서 값은 남기고 요청에만 쓰지 않을 수 있습니다.
 
 변수 우선순위: 컬렉션·폴더 기본값 < 선택 환경 < 요청별 Vars < 실행 중 Vars.
 
@@ -80,11 +81,11 @@ macOS 빌드는 Apple Silicon(`arm64`)과 Intel(`x64`) DMG/ZIP을 생성합니�
 
 연결된 파일은 원문을 편집하고 ‘편집 내용 적용’ 또는 ‘파일 저장’을 누릅니다. 다시 읽기는 디스크의 최신 내용을 불러옵니다. 파일이 외부에서 바뀌면 저장을 차단하므로 먼저 다시 읽어 확인하세요. 환경 표는 적용된 값의 확인용입니다.
 
-## 전역 전후처리
+## 컬렉션 Interceptors
 
-사이드바 ‘전역 전후처리’에서 활성화합니다. 모든 컬렉션에 적용하며 실행 시작 시 설정을 고정합니다. 코드는 각 편집기에 함수 본문으로 작성합니다. 저장 요청 원본은 변경하지 않습니다.
+컬렉션 개요의 **Interceptors**에서 활성화합니다. 해당 컬렉션에만 적용하며, Ride는 시작할 때의 설정을 끝까지 사용합니다. 코드는 함수 본문으로 작성합니다. 저장한 요청은 변경하지 않습니다.
 
-전처리 예:
+Before Request 예:
 
 ```js
 const token = ctx.vars.get("accessToken");
@@ -92,7 +93,7 @@ if (token) req.headers.set("Authorization", "Bearer " + token);
 req.headers.set("X-Environment", ctx.env.get("ENV"));
 ```
 
-후처리 예:
+After Response 예:
 
 ```js
 if (req.url.includes("/login") && res.status === 200) {
@@ -108,17 +109,23 @@ API:
 
 환경 값은 읽기 전용입니다. 런타임 값은 같은 컬렉션·환경에서 이어서 사용하며 앱 종료 또는 초기화 시 지워집니다. 파일·셸·직접 네트워크 접근은 제공하지 않습니다. 스크립트는 별도 Worker의 QuickJS에서 시간·메모리 제한으로 실행합니다.
 
+## Ride
+
+코스는 HTTP 요청의 실행 순서를 저장한 것입니다. **+ 새 코스**로 만들고 **+ 엔드포인트 삽입**으로 저장한 요청을 추가합니다. 같은 요청을 여러 번 넣고 순서를 바꿀 수 있습니다.
+
+**Ride 실행**으로 코스를 실행하고 요청별 결과를 확인합니다. **실패 시 중단**을 켜거나 직접 중지할 수 있습니다. 코스에서 step을 빼도 원본 요청은 남습니다. 코스는 저장해야 보관됩니다.
+
+## Mock Server
+
+선택한 경로에는 Mock 응답을 주고, 나머지 요청은 Upstream으로 전달합니다. `127.0.0.1`에서만 연결을 받으며 기본으로 꺼져 있습니다. 자세한 내용은 [Mock Server 문서](https://dohyeon-kr.github.io/free-rider/guide/mock-server)를 참고하세요.
+
 ## Track · Mock Proxy 연결 · Ride
 
-상단 **Track**에서 전송 히스토리를 확인하고 **Mock Proxy 연결**로 컬렉션, 로컬 포트, Upstream URL을 설정할 수 있습니다. 연결 후 외부 개발 앱의 API Base URL을 표시된 `http://127.0.0.1:<port>` 주소로 변경하면 로컬 프록시를 경유한 실제/Mock 응답이 Track에 기록됩니다. Mock 규칙이 없는 경로는 Upstream으로 전달됩니다.
+**Track**에서 전송 히스토리를 확인하고 **Mock Proxy 연결**로 컬렉션, 로컬 포트, Upstream URL을 설정할 수 있습니다. 연결 후 외부 개발 앱의 API Base URL을 표시된 `http://127.0.0.1:<port>` 주소로 변경하면 로컬 프록시를 경유한 실제/Mock 응답이 Track에 기록됩니다. Mock 규칙이 없는 경로는 Upstream으로 전달됩니다.
 
 Track 항목의 **코스에 추가**는 해당 컬렉션의 *기존에 저장된 HTTP 요청*을 찾아 선택한 코스에 삽입합니다. 보안을 위해 Track 기록에서 비밀정보가 제거되므로, 매칭되는 저장 요청이 없으면 먼저 엔드포인트를 생성해야 합니다.
 
 Ride의 **Mock Proxy를 통해 Ride 실행**을 켜면 같은 컬렉션에서 실행 중인 프록시로 요청을 전달합니다. `{{baseUrl}}`로 시작하는 요청과 설정된 Upstream에 일치하는 절대 URL을 지원하며, 원본 요청이나 환경변수는 수정하지 않습니다. Mock 시나리오가 설정된 코스는 옵션을 끄더라도 자동으로 프록시를 경유합니다. 앱을 재시작하면 Mock Proxy를 다시 시작해야 합니다.
-
-## 컬렉션 실행
-
-‘엔드포인트 추가’로 저장된 요청을 선택합니다. 실행 목록에서 제외해도 원본 요청은 남습니다. 순서를 변경하고 선택한 요청을 실행합니다. 실패 시 중단, 수동 중지, 요청별 결과 확인을 지원합니다. 실행 목록 설정은 저장 버튼으로 보관합니다.
 
 ## 명세 동기화
 
@@ -137,7 +144,11 @@ Ride의 **Mock Proxy를 통해 Ride 실행**을 켜면 같은 컬렉션에서 �
 
 로컬 저장소를 선택하고 컬렉션 파일 저장 → diff 확인 → commit 순서로 사용합니다. `open-api.collection.json`만 커밋하므로 다른 staged 파일은 포함하지 않습니다. 최근 컬렉션 커밋을 표시합니다. Push/Pull은 외부 Git 클라이언트를 사용합니다.
 
-환경 실값·파일 경로·전역 스크립트·복원 백업은 공유 파일에 포함하지 않습니다. 요청에 직접 적은 값은 포함되므로 공유할 값은 변수로 작성하세요.
+공유 파일에는 환경변수 이름만 넣고 값은 넣지 않습니다. 파일 경로와 복원 백업도 제외합니다. Auth, Headers, Params, Vars, Form에 직접 입력한 비밀값은 `token`, `password` 같은 이름으로 찾아 기본으로 비웁니다. URL, Body, Interceptor 코드, Mock 응답 본문에 적은 값은 그대로 남으므로 변수를 사용하세요.
+
+## MCP 서버
+
+MCP 서버는 기본으로 꺼져 있으며, 앱에서 켜면 이 Mac에서만 `http://127.0.0.1:48173/mcp`로 연결할 수 있습니다. 에이전트는 요청·코스·Interceptors·Mock 규칙을 읽고 고치며, 요청 전송, Ride 실행, OpenAPI 변경 검토를 할 수 있습니다. 자세한 내용은 [MCP 문서](https://dohyeon-kr.github.io/free-rider/guide/mcp)를 참고하세요.
 
 ## 자동 업데이트
 
@@ -163,7 +174,7 @@ npm run build
 npm run preview
 ```
 
-`.github/workflows/docs.yml`은 Pull Request에서 VitePress 빌드를 검증하고, `main`의 문서 변경에서는 `docs/site/.vitepress/dist`를 GitHub Pages에 배포합니다. 별도의 `gh-pages` 브랜치는 사용하지 않습니다. GitHub Pages 저장소 설정의 Source는 `GitHub Actions`로 설정합니다.
+`.github/workflows/docs.yml`은 Pull Request에서 VitePress 빌드를 검증하고, `main`에서 문서나 앱 화면 코드(`src/`)가 바뀌면 `docs/site/.vitepress/dist`를 GitHub Pages에 배포합니다. 별도의 `gh-pages` 브랜치는 사용하지 않습니다. GitHub Pages 저장소 설정의 Source는 `GitHub Actions`로 설정합니다.
 
 ## 검증과 빌드
 

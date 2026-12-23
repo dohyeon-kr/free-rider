@@ -2,7 +2,7 @@
 
 In Free Rider, the test unit is a **Ride scenario**, not an individual request.
 
-Insert saved HTTP endpoints into a Ride in the order you want to execute them. Free Rider reports the result of each step and the overall scenario.
+Insert saved HTTP endpoints into a Course in the order you want to execute them. Free Rider reports the result of each step and the overall scenario.
 
 ## Build a test scenario
 

@@ -59,7 +59,7 @@ URL로 가져온 명세에서 상대 server URL을 사용하면 **명세 URL을 
 
 HTTP 401은 아이디/비밀번호를, HTTP 403은 명세 접근 권한을 확인하세요. URL에 `user:password@`를 넣지 말고 인증 입력란을 사용하세요. HTTPS 사용을 권장하며, 리다이렉트는 기존과 동일하게 허용하지 않습니다.
 
-### 앱과 MCP에서 Viewup Swagger 연결하기
+### 앱과 MCP에서 Viewup Swagger 연결하기 {#viewup-swagger}
 
 Free Rider를 실행하는 환경에 다음 변수를 설정하고 앱을 다시 시작하세요. 계정 정보는 로컬 실행 환경이나 비밀 관리자에 보관하세요.
 

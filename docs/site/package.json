@@ -4,14 +4,17 @@
   "scripts": {
     "predev": "node demo/build.mjs",
     "dev": "vitepress",
-    "prebuild": "node --test tests/brand-assets.test.mjs tests/outline-lifecycle.spec.mjs tests/agent-rail.test.mjs tests/mcp-handoff-prompt.test.mjs && node demo/build.mjs",
+    "prebuild": "node --test tests/brand-assets.test.mjs tests/outline-lifecycle.spec.mjs tests/activity.test.mjs tests/mcp-handoff-prompt.test.mjs tests/landing.test.mjs && node demo/build.mjs",
     "build": "vitepress build",
     "preview": "vitepress preview",
     "test:demo": "node --test demo/*.test.mjs",
     "smoke:demo": "node demo/smoke.mjs"
   },
   "devDependencies": {
-    "vitepress": "1.6.4",
-    "playwright": "1.58.0"
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
+    "@fontsource-variable/pretendard": "5.2.2",
+    "playwright": "1.58.0",
+    "vitepress": "1.6.4"
   }
 }

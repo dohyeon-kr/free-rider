@@ -26,9 +26,11 @@ Values are merged from lowest to highest precedence in this order:
 3. Request Vars
 4. Runtime Vars
 
-Runtime Vars carry over to subsequent requests within the same collection and Environment. They disappear when the app exits or runtime values are cleared.
+Runtime Vars carry over to subsequent requests within the same collection and Environment. They disappear when the app exits or you choose `Clear captured tokens`.
 
 ## Switch a variable off
+
+Available from 0.39.0.
 
 Clear the checkbox next to a variable in the `Environment variables` screen to keep its value but leave it out of requests. Use this to try a request without the value instead of deleting it. You can also switch off variables from a linked `.env` file. The file itself does not change.
 

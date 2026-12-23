@@ -48,6 +48,6 @@ GitHub Pages는 저장소 하위 경로에 배포되므로 VitePress `base`는 `
 
 ## 문서 배포
 
-`.github/workflows/docs.yml`이 `main`의 `docs/site/**` 변경을 감지해 VitePress를 빌드하고 `docs/site/.vitepress/dist`를 GitHub Pages에 배포합니다.
+`.github/workflows/docs.yml`이 `main`의 `docs/site/**`, `src/**`, `build/icon-source/**` 변경을 감지해 VitePress를 빌드하고 `docs/site/.vitepress/dist`를 GitHub Pages에 배포합니다.
 
 문서 URL: <https://dohyeon-kr.github.io/free-rider/>
