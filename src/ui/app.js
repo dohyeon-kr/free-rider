@@ -1,4 +1,5 @@
 import { changeLanguage, languageChoice } from "./page-language.js";
+import "./lucide-icons.js";
 import { createGitRepositoryDialog } from "./git-create.js";
 import { hasSyncChanges, offerSyncCommit } from "./git-sync-commit.mjs";
 import { methodPicker } from "./method-picker.js";
@@ -6,6 +7,9 @@ import { isOff, offVariablesUsed, setOff } from "../modules/env/active.mjs";
 import { preview, applyReview, syncSummary, showSyncSummary } from "../modules/sync/review.mjs";
 import { reviewView } from "./sync-review.js";
 import { locale, tr } from "../i18n.mjs";
+import { emptyStart } from "./empty-start.js";
+import { openMenu, placeUnder } from "./menu.js";
+import { headerList, NUMBERED_LIMIT, numberedLines, statusLine } from "./response-parts.js";
 const syncReviews = new Map();
 import { specAuthEditor } from "./spec-auth.js";
 import { mockServerView, focusMockEndpoint } from "./mock-server.js";
@@ -32,7 +36,7 @@ const drafts = new RequestDrafts();
 import { RequestHistory, undoesRequestEdit } from "./request-history.mjs";
 const requestHistory = new RequestHistory();
 import { isCurl, parseCurl } from "../modules/curl/index.mjs";
-import { $, el, button, input, select, textarea, field, table } from "./dom.js";
+import { $, el, button, icon, input, select, textarea, field, table } from "./dom.js";
 import { action, modal, showError, status } from "./dialog.js";
 import { shareNotice } from "./share-notice.mjs";
 import { folderContents, movedPath, parentPath, removeFolder } from "./folders.mjs";
@@ -244,9 +248,9 @@ function newRequest(group = "") {
   let name = "";
   let type = "http";
   const options = [
-    ["http", "HTTP", tr("일반 REST / HTTP 요청")],
-    ["sse", "SSE", tr("Server-Sent Events 스트림")],
-    ["websocket", "WebSocket", tr("양방향 실시간 연결")],
+    ["http", "HTTP", tr("REST API처럼 한 번 보내고 한 번 받아요.")],
+    ["sse", "SSE", tr("서버가 보내는 이벤트를 이어서 받아요.")],
+    ["websocket", "WebSocket", tr("연결해 두고 메시지를 주고받아요.")],
   ];
   const typeDescription = el("span", {
     id: "dialogRequestTypeDescription",
@@ -272,7 +276,7 @@ function newRequest(group = "") {
       "div",
       { class: "new-request-form" },
       field(
-        tr("요청 타입"),
+        tr("종류"),
         el("div", { class: "request-type-select" }, typeSelect, typeDescription),
       ),
       field(
@@ -294,32 +298,27 @@ function newRequest(group = "") {
     tr("만들기"),
   );
 }
-const menuItem = (label, fn) =>
-  button(label, () => {
-    $("dialog").close();
-    fn();
-  });
-function collectionMenu(col) {
+function collectionMenu(col, anchor) {
   state.activeCollection = col.id;
-  const actions = el(
-    "div",
-    { class: "actions", "data-collection-actions": col.id },
-    menuItem(tr("새 요청"), () => newRequest()),
-    menuItem(tr("새 폴더"), () => newFolder(col)),
-    menuItem(tr("이름 변경"), () =>
+  openMenu(col.title, [
+    button(tr("새 요청"), () => newRequest()),
+    button(tr("새 폴더"), () => newFolder(col)),
+    button(tr("이름 변경"), () =>
       askName(tr("컬렉션 이름 변경"), col.title, (name) => {
         col.title = name;
         mark(col);
         render();
       }),
     ),
-    menuItem("Interceptors", () => open("scripts", null, col)),
-    menuItem("OpenAPI", () => open("spec", null, col)),
-    menuItem("Ride", () => open("runner", null, col)),
-    menuItem("Mock Server", () => open("mock", null, col)),
-    menuItem(tr("컬렉션 내보내기"), () => exportCollection(col)),
-  );
-  modal(col.title, actions, () => true, tr("닫기"));
+    button("Interceptors", () => open("scripts", null, col)),
+    button("OpenAPI", () => open("spec", null, col)),
+    button("Ride", () => open("runner", null, col)),
+    button("Mock Server", () => open("mock", null, col)),
+    button(tr("컬렉션 내보내기"), () => exportCollection(col)),
+    button(tr("컬렉션 삭제"), () =>
+      window.dispatchEvent(new CustomEvent("free-rider:delete-collection", { detail: { title: col.title } })),
+    { class: "danger" }),
+  ], anchor);
 }
 function newFolder(col, parent = "") {
   askName(tr("새 폴더"), "", (name) => {
@@ -336,23 +335,16 @@ function newFolder(col, parent = "") {
     open("folder", path, col);
   });
 }
-function folderMenu(col, path) {
-  modal(
-    path,
-    el(
-      "div",
-      { class: "actions" },
-      menuItem(tr("새 요청"), () => {
-        state.activeCollection = col.id;
-        newRequest(path);
-      }),
-      menuItem(tr("새 폴더"), () => newFolder(col, path)),
-      menuItem(tr("폴더 설정"), () => open("folder", path, col)),
-      button(tr("폴더 삭제"), () => deleteFolder(col, path), { class: "danger" }),
-    ),
-    () => true,
-    tr("닫기"),
-  );
+function folderMenu(col, path, anchor) {
+  openMenu(path, [
+    button(tr("새 요청"), () => {
+      state.activeCollection = col.id;
+      newRequest(path);
+    }),
+    button(tr("새 폴더"), () => newFolder(col, path)),
+    button(tr("폴더 설정"), () => open("folder", path, col)),
+    button(tr("폴더 삭제"), () => deleteFolder(col, path), { class: "danger" }),
+  ], anchor);
 }
 function deleteFolder(col, path) {
   const { requests, folders } = folderContents(col, path);
@@ -395,6 +387,7 @@ function updateTreeCollapseControl(search = "") {
   if (!control) return;
   const fullyCollapsed = isTreeFullyCollapsed(state.collections, collapsed);
   const label = fullyCollapsed ? tr("모두 펼치기") : tr("모두 접기");
+  control.replaceChildren(icon(fullyCollapsed ? "chevrons-up-down" : "chevrons-down-up"));
   control.disabled = !state.collections.length || Boolean(search);
   control.title = search ? tr("검색을 지운 뒤 모두 접기/펼치기를 사용할 수 있습니다.") : label;
   control.setAttribute("aria-label", control.title);
@@ -417,24 +410,25 @@ function renderTree() {
     if (search && !matches.length && !col.title.toLowerCase().includes(search))
       continue;
     const shut = collapsed.has(col.id) && !search;
-    const row = el("div", {
-      class: "tree-row " + (col.id === c().id ? "selected" : ""),
-    });
+    const shown = active()?.kind === "overview" && active().cid === col.id;
+    const row = el("div", { class: "tree-row collection-row" + (shown ? " selected" : "") });
     row.append(
       button(
-        shut ? "›" : "⌄",
+        "",
         () => {
           collapsed.has(col.id)
             ? collapsed.delete(col.id)
             : collapsed.add(col.id);
           renderTree();
         },
-        { class: "arrow" },
+        { class: "arrow", "data-lucide": "chevron-right", "aria-label": col.title, "aria-expanded": String(!shut) },
       ),
       button(col.title, () => open("overview", null, col), {
         class: "tree-label",
+        "aria-current": String(shown),
       }),
-      button("⋯", () => collectionMenu(col), {
+      button("", (event) => collectionMenu(col, event.currentTarget), {
+        "data-lucide": "ellipsis",
         class: "more",
         title: tr("컬렉션 메뉴"),
         "aria-label": tr`${col.title} 메뉴`,
@@ -463,12 +457,12 @@ function renderTree() {
         r.style.paddingLeft = depth * 14 + "px";
         r.append(
           button(
-            closed ? "›" : "⌄",
+            "",
             () => {
               collapsed.has(id) ? collapsed.delete(id) : collapsed.add(id);
               renderTree();
             },
-            { class: "arrow" },
+            { class: "arrow", "data-lucide": "chevron-right", "aria-label": name, "aria-expanded": String(!closed) },
           ),
           button(
             name,
@@ -478,7 +472,8 @@ function renderTree() {
             },
             { class: "tree-label" },
           ),
-          button("⋯", () => folderMenu(col, p), {
+          button("", (event) => folderMenu(col, p, event.currentTarget), {
+            "data-lucide": "ellipsis",
             class: "more",
             title: tr("폴더 메뉴"),
             "aria-label": tr`${name} 폴더 메뉴`,
@@ -488,28 +483,32 @@ function renderTree() {
         if (!closed) draw(child, p, depth + 1);
       }
       for (const req of n.requests) {
-        const r = el("div", {
-          class:
-            "tree-row " +
-            (active()?.id === req.id && active()?.cid === col.id
-              ? "selected"
-              : ""),
-        });
+        const opened = active()?.id === req.id && active()?.cid === col.id;
+        const r = el("div", { class: "tree-row" + (opened ? " selected" : "") });
         r.style.paddingLeft = depth * 14 + 12 + "px";
         const b = button("", () => open("request", req.id, col), {
           class: "tree-label",
           title: req.url,
+          "aria-current": String(opened),
         });
-        b.append(
+        b.append(...[
           requestBadge(req),
-          el("span", { text: req.name + (req.removed ? " ⚠" : "") }),
-        );
+          el("span", { class: "tree-name", text: req.name }),
+          req.removed
+            ? el("span", { class: "removed", role: "img", "data-lucide": "triangle-alert", title: tr("명세에서 삭제됨") })
+            : null,
+        ].filter(Boolean));
         r.append(b);
         root.append(r);
       }
     }
     draw(tree);
   }
+  if (!root.children.length)
+    root.append(el("p", {
+      class: "tree-empty",
+      text: search ? tr("다른 이름이나 주소로 찾아보세요.") : tr("컬렉션을 만들면 여기에 보여요."),
+    }));
 }
 function requestBadge(r) {
   const type = r?.type || "http";
@@ -525,23 +524,27 @@ function tabTitle(t) {
   const col = state.collections.find((c) => c.id === t.cid);
   if (t.kind === "request")
     return openRequest(t)?.name || "Request";
-  if (t.kind === "overview") return "⬡ " + col.title;
+  if (t.kind === "overview") return col.title;
   const title = {
-    environments: tr("▤ 환경변수"),
-    spec: "♧ OpenAPI",
-    runner: "▷ Ride",
-    mock: "▧ Mock Server",
-    git: "⑂ Git",
-    scripts: "⚡ Interceptors",
-    folder: "▱ " + t.id,
+    environments: tr("환경변수"),
+    spec: "OpenAPI",
+    runner: "Ride",
+    mock: "Mock Server",
+    git: "Git",
+    scripts: "Interceptors",
+    folder: t.id,
   }[t.kind];
   // The same kind of tab can be open for several collections.
-  return state.collections.length > 1 ? title + " · " + col.title : title;
+  return new Set(state.tabs.map((item) => item.cid)).size > 1 ? title + " · " + col.title : title;
 }
 function openRequest(t) {
   const col = state.collections.find((c) => c.id === t.cid);
   return drafts.peek(t.cid, t.id) || col?.requests.find((r) => r.id === t.id);
 }
+const TAB_ICONS = {
+  overview: "hexagon", environments: "sliders-horizontal", spec: "braces", runner: "play",
+  mock: "server", git: "git-branch", scripts: "code", folder: "folder",
+};
 let draggedTabKey = null;
 
 function workTabElement(tabKey) {
@@ -603,6 +606,7 @@ function renderTabs() {
       class: "work-tab " + (key(t) === state.activeTab ? "active" : ""),
       role: "tab",
       tabIndex: 0,
+      title: tabTitle(t),
       draggable: true,
       "data-tab-key": key(t),
       "aria-selected": key(t) === state.activeTab,
@@ -670,33 +674,34 @@ function renderTabs() {
         }
       },
     });
-    if (t.kind === "request") {
-      tab.append(requestBadge(openRequest(t)));
-    }
-    tab.append(el("span", { class: "label", text: tabTitle(t) }));
+    tab.append(
+      t.kind === "request" ? requestBadge(openRequest(t)) : icon(TAB_ICONS[t.kind]),
+      el("span", { class: "label", text: tabTitle(t) }),
+    );
     if (t.kind === "request" ? col.requests.some(r => r.id === t.id && drafts.changed(t.cid, r)) : dirty.has(t.cid))
       tab.append(
         el("span", {
           class: "dirty-dot",
-          text: "●",
+          role: "img",
           title: tr("저장하지 않은 변경"),
         }),
       );
     tab.append(
       button(
-        "×",
+        "",
         (e) => {
           e.stopPropagation();
           closeTab(t);
         },
-        { class: "close", title: tr("탭 닫기"), "aria-label": tr`${tabTitle(t)} 탭 닫기` },
+        { class: "close", "data-lucide": "x", title: tr("탭 닫기"), "aria-label": tr`${tabTitle(t)} 탭 닫기` },
       ),
     );
     root.append(tab);
   }
   root.append(
-    button("＋", () => c() ? newRequest() : $("newCollection").click(), {
+    button("", () => c() ? newRequest() : $("newCollection").click(), {
       class: "new-request-tab",
+      "data-lucide": "plus",
       title: c() ? tr("새 요청") : tr("새 컬렉션"),
       "aria-label": c() ? tr("새 요청 탭 추가") : tr("새 컬렉션 만들기"),
     }),
@@ -762,9 +767,31 @@ function renderResponse(col, r) {
   send.replaceWith(sendButton(col, r));
   restoreViewFocus(focus);
 }
+const RAIL = {
+  environments: "envButton", runner: "runnerButton", mock: "mockButton",
+  git: "gitButton", spec: "specButton", scripts: "scriptsButton",
+};
+// Everything without its own place in the menu belongs to "requests".
+function renderRail() {
+  const current = RAIL[active()?.kind] || "navRequests";
+  for (const id of ["navRequests", ...Object.values(RAIL)])
+    if (id === current) $(id).setAttribute("aria-current", "page");
+    else $(id).removeAttribute("aria-current");
+}
+// Back to the request that was open last, or to the list when there is none.
+let lastRequest = null;
+function showRequests() {
+  window.dispatchEvent(new Event("free-rider:show-sidebar"));
+  const requests = state.tabs.filter((tab) => tab.kind === "request");
+  const tab = requests.find((item) => key(item) === lastRequest) || requests[0];
+  if (tab) activateTab(tab);
+  else $("search").focus();
+}
 function drawView() {
+    if (active()?.kind === "request") lastRequest = state.activeTab;
     renderTree();
     renderTabs();
+    renderRail();
     const col = c();
     for (const id of [
       "collectionHome",
@@ -781,31 +808,20 @@ function drawView() {
       const control = $(id);
       if (control) control.disabled = !col;
     }
-    $("activeTitle").textContent = col?.title || tr("컬렉션 없음");
+    $("activeTitle").textContent = col?.title || tr("컬렉션을 골라요");
     const es = $("environmentSelect");
     if (!col) {
       es.replaceChildren();
-      es.disabled = true;
+      es.hidden = true;
       $("branchStatus").textContent = "";
       state.activeCollection = null;
       state.activeTab = null;
       $("view").replaceChildren(
-        el(
-          "div",
-          { class: "view-inner" },
-          el("h2", { text: tr("컬렉션이 없습니다") }),
-          el("p", {
-            class: "muted",
-            text: tr("새 컬렉션을 만들거나 기존 컬렉션 파일을 가져오세요."),
-          }),
-          button(tr("새 컬렉션 만들기"), () => $("newCollection").click(), {
-            class: "primary",
-          }),
-        ),
+        emptyStart({ blank: startBlankCollection, openapi: startOpenApiCollection, file: importCollection }),
       );
       return;
     }
-    es.disabled = false;
+    es.hidden = false;
     es.replaceChildren(
       ...col.environments.map((e) => el("option", { value: e.id, text: e.name })),
     );
@@ -816,9 +832,9 @@ function drawView() {
       $("view").replaceChildren(
         el(
           "div",
-          { class: "view-inner" },
-          el("h2", { text: tr("열린 탭이 없습니다") }),
-          el("p", { class: "muted", text: tr("왼쪽에서 요청을 고르거나 컬렉션 개요를 여세요.") }),
+          { class: "empty-start" },
+          el("h1", { text: tr("요청을 골라 시작해요") }),
+          el("p", { class: "muted", text: tr("왼쪽 목록에서 요청을 고르거나 컬렉션 개요를 열어요.") }),
           button(tr("컬렉션 개요 열기"), () => open("overview")),
         ),
       );
@@ -848,6 +864,7 @@ function tabs(names, selected, onSelect) {
     names.map(([id, label]) =>
       button(label, () => onSelect(id), {
         class: id === selected ? "active" : "",
+        "aria-current": String(id === selected),
         "data-tab": id,
       }),
     ),
@@ -914,45 +931,45 @@ function overview(col) {
     );
     return root;
   }
-  const left = el("div", {}, el("h1", { text: "⬡  " + col.title }));
+  const left = el("div", {}, el("h1", { text: col.title }));
   const items = [
     [
-      "▱",
+      "folder",
       tr("저장 위치"),
       gitInfo.get(col.id)?.root || tr("이 컴퓨터의 워크스페이스"),
       tr("Git 저장소 연결"),
       () => open("git"),
     ],
     [
-      "◇",
+      "save",
       tr("저장 상태"),
       dirty.has(col.id) ? tr("저장하지 않은 변경이 있습니다") : tr("모든 변경을 저장했습니다"),
       tr("워크스페이스 저장"),
       save,
     ],
     [
-      "◎",
+      "sliders-horizontal",
       tr("환경변수"),
       tr`환경 ${col.environments.length}개`,
       tr("환경변수 설정"),
       () => open("environments"),
     ],
     [
-      "API",
+      "list",
       tr("요청"),
       tr`요청 ${col.requests.length}개`,
       tr("Ride로 순서대로 실행"),
       () => open("runner"),
     ],
     [
-      "⑂",
+      "file-down",
       tr("공유"),
       tr("요청과 변수 이름을 파일로 내보내 팀과 나눕니다"),
       tr("컬렉션 내보내기"),
       () => exportCollection(col),
     ],
     [
-      "⚡",
+      "code",
       "Interceptors",
       col.interceptors?.enabled
         ? tr("이 컬렉션에서 켜져 있습니다")
@@ -961,7 +978,7 @@ function overview(col) {
       () => open("scripts", null, col),
     ],
     [
-      "♧",
+      "braces",
       "OpenAPI",
       col.source || tr("연결한 명세가 없습니다"),
       tr("명세 가져오기·동기화"),
@@ -973,7 +990,7 @@ function overview(col) {
       el(
         "div",
         { class: "overview-item" },
-        el("div", { class: "overview-icon", text: icon }),
+        el("div", { class: "overview-icon", "data-lucide": icon }),
         el(
           "div",
           {},
@@ -986,7 +1003,7 @@ function overview(col) {
   const docs = el(
     "div",
     { class: "documentation" },
-    el("h2", { text: tr("▧  문서") }),
+    el("h2", { text: tr("문서") }),
     el("p", {
       text:
         col.description ||
@@ -1130,7 +1147,7 @@ function folderView(col, path) {
         render();
       },
     ),
-    el("h2", { text: "▱  " + path }),
+    el("h2", { text: path }),
   );
   if (current === "auth") root.append(authEditor(f, col));
   else if (["vars", "headers"].includes(current))
@@ -1207,7 +1224,7 @@ function realtimeEventElement(event, kind) {
     class: "realtime-request-event type-" + event.type,
   });
   const direction =
-    event.type === "sent" ? "→" : event.type === "message" ? "←" : "●";
+    event.type === "sent" ? "arrow-up" : event.type === "message" ? "arrow-down" : "dot";
   const label =
     kind === "sse" && event.type === "message" && event.event
       ? event.event
@@ -1219,7 +1236,7 @@ function realtimeEventElement(event, kind) {
       el("time", {
         text: new Date(event.at || Date.now()).toLocaleTimeString(locale()),
       }),
-      el("span", { class: "realtime-direction", text: direction }),
+      el("span", { class: "realtime-direction", "data-lucide": direction }),
       el("span", { class: "realtime-event-type", text: label }),
       event.bytes
         ? el("span", {
@@ -1361,7 +1378,7 @@ async function toggleRealtimeConnection(col, r) {
     session.status = "connecting";
     realtimeById.set(result.id, session.key);
     refreshRealtimeDom(session.key);
-    status(tr`${r.name} 연결을 시작했습니다.`);
+    status(tr`${r.name} 연결을 시작했어요.`);
   } catch (error) {
     const event = {
       type: "error",
@@ -1387,6 +1404,36 @@ async function sendRealtimeMessage(col, r) {
   if (composer) composer.value = "";
 }
 
+// The name is already in the tab and the list, so here it is only for screen readers.
+function requestHeading(col, r, ...actions) {
+  const save = button("", () => saveRequest({ cid: col.id, kind: "request", id: r.id }), {
+    class: "request-save quiet",
+    title: tr("요청 저장 · ⌘S"),
+    "aria-label": tr("현재 요청 저장"),
+  });
+  save.append(icon("save"), el("span", { text: tr("저장") }));
+  return el(
+    "div",
+    { class: "request-heading" },
+    el("span", { class: "request-place", text: col.title + " / " + (r.group || "Requests") }),
+    el("strong", { class: "visually-hidden", role: "heading", "aria-level": "1", text: r.name }),
+    openApiBadge(r),
+    r.removed ? el("span", { class: "pill", text: tr("명세에서 삭제됨") }) : null,
+    el(
+      "div",
+      { class: "request-heading-actions" },
+      actions,
+      save,
+      button("", (event) => requestMenu(col, r, event.currentTarget), {
+        "data-lucide": "ellipsis",
+        class: "request-menu icon-button",
+        title: tr("요청 메뉴"),
+        "aria-label": tr("요청 메뉴"),
+      }),
+    ),
+  );
+}
+
 function realtimeRequestView(col, r) {
   const id = col.id + r.id;
   const current = subtabs.get(id) || "params";
@@ -1396,37 +1443,8 @@ function realtimeRequestView(col, r) {
     "data-view": "request",
     "data-realtime-key": session.key,
   });
-  const saveButton = button(
-    "",
-    () => saveRequest({ cid: col.id, kind: "request", id: r.id }),
-    {
-      class: "request-save",
-      title: tr("요청 저장 · ⌘S"),
-      "aria-label": tr("현재 요청 저장"),
-    },
-  );
-  saveButton.append(
-    el("span", { "data-lucide": "save" }),
-    el("span", { text: tr("저장") }),
-  );
   root.append(
-    el(
-      "div",
-      { class: "request-heading" },
-      el("span", { text: col.title + " / " + (r.group || "Requests") }),
-      el("strong", { text: r.name }),
-      requestBadge(r),
-      el(
-        "div",
-        { class: "request-heading-actions" },
-        saveButton,
-        button("⋯", () => requestMenu(col, r), {
-          class: "request-menu",
-          title: tr("요청 메뉴"),
-          "aria-label": tr("요청 메뉴"),
-        }),
-      ),
-    ),
+    requestHeading(col, r),
     el(
       "div",
       { class: "urlbar realtime-urlbar" },
@@ -1734,45 +1752,11 @@ function requestView(col, r) {
   const id = col.id + r.id,
     current = subtabs.get(id) || "params";
   const root = el("div", { class: "request-view", "data-view": "request" });
-  root.append(
-    el(
-      "div",
-      { class: "request-heading" },
-      el("span", { text: col.title + " / " + (r.group || "Requests") }),
-      el("strong", { text: r.name }),
-      openApiBadge(r),
-      r.removed
-        ? el("span", { class: "pill", text: tr("명세에서 삭제됨") })
-        : null,
-      el(
-        "div",
-        { class: "request-heading-actions" },
-        button("Mocking",()=>action(()=>quickMockRequest(col,r)),{
-          class:"request-mock-button",
-          title:tr("이 엔드포인트의 Mock 규칙을 만들거나 편집"),
-          "aria-label":tr("현재 엔드포인트 Mocking"),
-        }),
-        (() => {
-          const saveButton = button("", () =>
-            saveRequest({ cid: col.id, kind: "request", id: r.id }), {
-            class: "request-save",
-            title: tr("요청 저장 · ⌘S"),
-            "aria-label": tr("현재 요청 저장"),
-          });
-          saveButton.append(
-            el("span", { "data-lucide": "save" }),
-            el("span", { text: tr("저장") }),
-          );
-          return saveButton;
-        })(),
-        button("⋯", () => requestMenu(col, r), {
-          class: "request-menu",
-          title: tr("요청 메뉴"),
-          "aria-label": tr("요청 메뉴"),
-        }),
-      ),
-    ),
-  );
+  root.append(requestHeading(col, r, button("Mock", () => action(() => quickMockRequest(col, r)), {
+    class: "request-mock-button quiet",
+    title: tr("이 엔드포인트의 Mock 규칙을 만들거나 편집"),
+    "aria-label": tr("현재 엔드포인트 Mocking"),
+  })));
   const urlbar = el(
     "div",
     { class: "urlbar" },
@@ -1839,7 +1823,7 @@ function requestView(col, r) {
       content.append(
         el("p", {
           class: "hint",
-          text: tr("컬렉션과 폴더의 헤더도 함께 보냅니다. 이름이 같으면 요청의 헤더를 씁니다."),
+          text: tr("컬렉션과 폴더의 헤더도 함께 보내요. 이름이 같으면 요청의 헤더를 써요."),
         }),
       );
     if (schema) content.append(schema);
@@ -1963,7 +1947,7 @@ function requestView(col, r) {
     const rect = split.getBoundingClientRect();
     divider.onpointermove = (move) => {
       const pct =
-        state.layout === "vertical"
+        getComputedStyle(split).flexDirection === "column"
           ? (move.clientY - rect.top) / rect.height
           : (move.clientX - rect.left) / rect.width;
       pane.style.flex = "0 0 " + Math.max(20, Math.min(80, pct * 100)) + "%";
@@ -1980,76 +1964,68 @@ function requestView(col, r) {
   root.append(split);
   return root;
 }
-function requestMenu(col, r) {
-  modal(
-    r.name,
-    el(
-      "div",
-      { class: "actions" },
-      button(tr("이름 변경"), () =>
-        askName(tr("요청 이름 변경"), r.name, (name) => {
-          r.name = name;
+function requestMenu(col, r, anchor) {
+  openMenu(r.name, [
+    button(tr("이름 변경"), () =>
+      askName(tr("요청 이름 변경"), r.name, (name) => {
+        r.name = name;
+        mark(col);
+        render();
+      }),
+    ),
+    button(tr("복제"), () => {
+      const copy = structuredClone(r);
+      copy.id = crypto.randomUUID();
+      copy.name = copyName(copy.name, col.requests);
+      copy.manual = true;
+      delete copy.baseline;
+      col.requests.push(copy);
+      mark(col);
+      open("request", copy.id, col);
+    }),
+    button(tr("폴더로 이동"), () => {
+      let value = r.group || "";
+      modal(
+        tr("요청 이동"),
+        field(
+          tr("폴더 경로 (비우면 컬렉션 맨 위)"),
+          input(value, (v) => (value = v), { placeholder: tr("예: 회원/로그인") }),
+        ),
+        () => {
+          r.group = value.trim();
           mark(col);
           render();
-        }),
-      ),
-      button(tr("복제"), () => {
-        const copy = structuredClone(r);
-        copy.id = crypto.randomUUID();
-        copy.name = copyName(copy.name, col.requests);
-        copy.manual = true;
-        delete copy.baseline;
-        col.requests.push(copy);
-        mark(col);
-        $("dialog").close();
-        open("request", copy.id, col);
-      }),
-      button(tr("폴더로 이동"), () => {
-        let value = r.group || "";
-        modal(
-          tr("요청 이동"),
-          field(
-            tr("폴더 경로 (비우면 컬렉션 맨 위)"),
-            input(value, (v) => (value = v), { placeholder: tr("예: 회원/로그인") }),
-          ),
-          () => {
-            r.group = value.trim();
-            mark(col);
-            render();
-          },
-          tr("이동"),
-        );
-      }),
-      button(
-        tr("삭제"),
-        () => {
-          modal(
-            tr("요청 삭제"),
-            el("p", { text: tr`${r.name} 요청을 컬렉션에서 삭제할까요?` }),
-            () => {
-              const realtime = realtimeSessions.get(realtimeKey(col, r));
-              if (realtime?.id)
-                api["realtime-close"](realtime.id).catch(() => {});
-              if (realtime?.id) realtimeById.delete(realtime.id);
-              realtimeSessions.delete(realtimeKey(col, r));
-              col.requests = col.requests.filter((x) => x.id !== r.id);
-              drafts.discard(col.id, r.id);
-              requestHistory.discard(col.id, r.id);
-              state.tabs = state.tabs.filter(
-                (t) => !(t.cid === col.id && t.id === r.id),
-              );
-              mark(col);
-              open("overview", null, col);
-            },
-            tr("삭제"),
-          );
         },
-        { class: "danger" },
-      ),
+        tr("이동"),
+      );
+    }),
+    button(
+      tr("삭제"),
+      () => {
+        modal(
+          tr("요청 삭제"),
+          el("p", { text: tr`${r.name} 요청을 컬렉션에서 삭제할까요?` }),
+          () => {
+            const realtime = realtimeSessions.get(realtimeKey(col, r));
+            if (realtime?.id)
+              api["realtime-close"](realtime.id).catch(() => {});
+            if (realtime?.id) realtimeById.delete(realtime.id);
+            realtimeSessions.delete(realtimeKey(col, r));
+            col.requests = col.requests.filter((x) => x.id !== r.id);
+            drafts.discard(col.id, r.id);
+            requestHistory.discard(col.id, r.id);
+            state.tabs = state.tabs.filter(
+              (t) => !(t.cid === col.id && t.id === r.id),
+            );
+            mark(col);
+            open("overview", null, col);
+          },
+          tr("삭제"),
+        );
+      },
+      { class: "danger" },
     ),
-    () => true,
-    tr("닫기"),
-  );
+  ], anchor);
 }
 function logExecution(id, level, message) {
   const entries = executionLogs.get(id) || [];
@@ -2072,9 +2048,15 @@ function bodyView(res) {
     try {
       text = formatJson(text);
     } catch {}
+    text = String(text ?? "");
+    if (text.length <= NUMBERED_LIMIT) {
+      view = numberedLines(text);
+      bodyViews.set(res, view);
+      return view;
+    }
     view = el("pre", { class: "response-body" });
-    const blocks = textBlocks(String(text ?? ""));
-    if (blocks.length === 1) view.textContent = blocks[0].text;
+    const blocks = textBlocks(text);
+    if (blocks.length === 1) view.textContent = text;
     else
       for (const block of blocks) {
         const node = el("span", { class: "response-block", text: block.text });
@@ -2085,15 +2067,17 @@ function bodyView(res) {
   bodyViews.set(res, view);
   return view;
 }
-function responseMetrics(res, waiting) {
-  if (waiting) return ["pending", tr("보내는 중…")];
-  if (!res) return ["", ""];
-  if (res.cancelled) return ["pending", tr`취소됨 · ${res.elapsed} ms`];
-  if (!res.status) return ["error", tr`실패 · ${res.elapsed} ms`];
-  return [
-    res.status >= 400 ? "error" : "",
-    `${res.status} · ${res.elapsed || 0} ms · ${(res.bytes || 0).toLocaleString(locale())} B`,
-  ];
+function responseStatus(res, waiting) {
+  if (waiting) return statusLine({ tone: "pending", result: tr("보내는 중…") });
+  if (!res) return statusLine({});
+  const elapsed = `${res.elapsed || 0} ms`;
+  if (res.cancelled) return statusLine({ tone: "pending", result: tr("취소됨"), details: [elapsed] });
+  if (!res.status) return statusLine({ tone: "error", result: tr("실패"), details: [elapsed] });
+  return statusLine({
+    tone: res.status >= 400 ? "error" : "ok",
+    result: res.status,
+    details: [elapsed, `${(res.bytes || 0).toLocaleString(locale())} B`],
+  });
 }
 function responseView(col, r) {
   const id = col.id + r.id,
@@ -2105,28 +2089,32 @@ function responseView(col, r) {
       subtabs.set(id + "response", name);
       renderResponse(col, r);
     };
-  const [tone, metrics] = responseMetrics(res, waiting);
   const tools = el(
     "div",
     { class: "response-tools" },
-    el("span", { class: "metrics " + tone, text: metrics }),
+    responseStatus(res, waiting),
     button(
-      state.layout === "vertical" ? "◫" : "⬒",
+      "",
       () => {
         state.layout = state.layout === "vertical" ? "horizontal" : "vertical";
         render();
       },
       {
+        class: "layout-toggle icon-button",
+        "data-lucide": state.layout === "vertical" ? "panel-right" : "panel-bottom",
         title: state.layout === "vertical" ? tr("응답을 오른쪽에 보기") : tr("응답을 아래에 보기"),
         "aria-label": state.layout === "vertical" ? tr("응답을 오른쪽에 보기") : tr("응답을 아래에 보기"),
       },
     ),
-    button(tr("복사"), () =>
+    button("", () =>
       action(async () => {
         await api.copy(res.body);
-        status(tr("응답 본문을 복사했습니다."));
+        status(tr("응답 본문을 복사했어요."));
       }), {
+      class: "icon-button",
       title: tr("응답 본문 복사"),
+      "aria-label": tr("응답 본문 복사"),
+      "data-lucide": "copy",
       disabled: !res?.body || !!binaryType(res.headers, res.body),
     }),
   );
@@ -2141,8 +2129,8 @@ function responseView(col, r) {
           ...(r.openapi || Object.keys(r.responses || {}).length
             ? [["schema", "Schema"]]
             : []),
-          ["history", tr("기록")],
-          ["console", tr("콘솔")],
+          ["history", tr("History")],
+          ["console", tr("Console")],
         ],
         tab,
         showTab,
@@ -2152,8 +2140,8 @@ function responseView(col, r) {
   );
   if (tab === "console") {
     const entries = executionLogs.get(id) || [];
-    root.append(button(tr("콘솔 지우기"), () => {executionLogs.delete(id); renderResponse(col, r);}, {class:"clear-console", disabled: !entries.length}));
-    if (!entries.length) root.append(el("p",{class:"hint",text:tr("실행 로그가 없습니다.")}));
+    root.append(button(tr("콘솔 지우기"), () => {executionLogs.delete(id); renderResponse(col, r);}, {class:"clear-console quiet", disabled: !entries.length}));
+    if (!entries.length) root.append(el("p",{class:"hint",text:tr("요청을 보내면 로그가 쌓여요.")}));
     const log = el("div", { class: "execution-logs" }, entries.map(entry => el("div", {
       class:"execution-log " + entry.level,
       text:entry.at + "  " + entry.level.toUpperCase() + "  " + entry.message
@@ -2176,7 +2164,7 @@ function responseView(col, r) {
       root.append(
         el("div", {
           class: "empty-response",
-          text: tr("앱을 켠 뒤 보낸 요청이 없습니다."),
+          text: tr("요청을 보내면 기록이 쌓여요."),
         }),
       );
     return root;
@@ -2189,7 +2177,7 @@ function responseView(col, r) {
     root.append(
       el("div", {
         class: "empty-response",
-        text: waiting ? tr("응답을 기다리는 중입니다…") : tr("요청을 보내면 응답이 여기에 표시됩니다　⌘ ↵"),
+        text: waiting ? tr("응답을 기다리고 있어요…") : tr("Send를 누르면 응답이 여기에 보여요. 단축키는 ⌘ Enter예요."),
       }),
     );
     return root;
@@ -2197,9 +2185,9 @@ function responseView(col, r) {
   if (res.error) {
     root.append(
       el("div", { class: "response-failure" + (res.cancelled ? " cancelled" : ""), role: "alert" },
-        el("strong", { text: res.cancelled ? tr("요청을 취소했습니다") : tr("응답을 받지 못했습니다") }),
+        el("strong", { text: res.cancelled ? tr("요청을 취소했어요") : tr("응답을 받지 못했어요") }),
         res.cancelled ? null : el("p", { text: res.error }),
-        res.cancelled ? null : button(tr("콘솔 보기"), () => showTab("console"), { class: "text-button" }),
+        res.cancelled ? null : button(tr("Console 보기"), () => showTab("console"), { class: "text-button" }),
       ),
     );
     return root;
@@ -2208,12 +2196,12 @@ function responseView(col, r) {
     root.append(
       el("div", { class: "response-notice", role: "alert" },
         el("span", { text: tr`응답은 받았지만 Interceptor에서 오류가 났습니다. ${res.scriptError}` }),
-        button(tr("콘솔 보기"), () => showTab("console"), { class: "text-button" }),
+        button(tr("Console 보기"), () => showTab("console"), { class: "text-button" }),
       ),
     );
   root.append(
     tab === "headers"
-      ? el("pre", { class: "response-body", text: JSON.stringify(res.headers, null, 2) })
+      ? headerList(res.headers)
       : bodyView(res),
   );
   return root;
@@ -2374,7 +2362,7 @@ function environments(col) {
             ? tr("파일과 연결된 환경입니다. 아래에서 파일 내용을 고치세요.")
             : tr`파일의 값을 ${current.name} 환경에 한 번 복사합니다. 파일과 이어지지는 않습니다.`,
         }),
-        button(tr("+ 새 환경"), () =>
+        button(tr("새 환경"), () =>
           askName(tr("새 환경"), "", (name) => {
             const e = { id: crypto.randomUUID(), name, values: {} };
             col.environments.push(e);
@@ -2390,7 +2378,7 @@ function environments(col) {
   const list = el(
       "div",
       { class: "env-list" },
-      el("h3", { text: tr("환경") }),
+      el("h3", { text: tr("환경 목록") }),
       col.environments.map((e) =>
         button(
           e.name,
@@ -2399,11 +2387,12 @@ function environments(col) {
             render();
             void syncRunningMockEnvironment(col);
           },
-          { class: e === current ? "active" : "" },
+          { class: e === current ? "active" : "", "aria-current": String(e === current) },
         ),
       ),
     ),
-    details = el("div");
+    details = el("div", { class: "env-details" });
+  let revealed = false;
   details.append(
     el(
       "div",
@@ -2412,6 +2401,11 @@ function environments(col) {
       el(
         "div",
         { class: "actions" },
+        button(tr("값 보기"), (event) => {
+          revealed = !revealed;
+          event.target.textContent = revealed ? tr("값 숨기기") : tr("값 보기");
+          redraw();
+        }),
         button(tr("이름 변경"), () =>
           askName(tr("환경 이름 변경"), current.name, (name) => {
             current.name = name;
@@ -2473,7 +2467,6 @@ function environments(col) {
           tr("다시 읽기")))
       ));
   }
-  let revealed = false;
   const rows = Object.entries(current.values).map(([key, value]) => ({
       key,
       value,
@@ -2507,24 +2500,12 @@ function environments(col) {
     if (current.file) area.querySelectorAll("input:not([type=checkbox]),button,select").forEach((node) => node.disabled = true);
   }
   details.append(
-    el(
-      "div",
-      { class: "actions" },
-      button(
-        tr("값 보기"),
-        (event) => {
-          revealed = !revealed;
-          event.target.textContent = revealed ? tr("값 숨기기") : tr("값 보기");
-          redraw();
-        },
-      ),
-    ),
     area,
     repeated,
-    el("p", { class: "hint", text: tr("체크를 끄면 값은 남고 요청에만 쓰지 않습니다.") }),
+    el("p", { class: "hint", text: tr("체크를 끄면 값은 남고 요청에만 쓰지 않아요.") }),
     el("p", {
       class: "hint",
-      text: tr("값은 이 컴퓨터에 암호화해 저장합니다. 내보내기와 Git에는 변수 이름만 들어가고 값은 비웁니다. 응답에서 꺼낸 토큰은 앱을 끄면 사라집니다."),
+      text: tr("값은 이 컴퓨터에 암호화해 저장해요. 내보낸 파일과 Git에는 변수 이름만 들어가요. 응답에서 꺼낸 토큰은 앱을 끄면 사라져요."),
     }),
     button(tr("꺼낸 토큰 지우기"), () =>
       action(async () => {
@@ -2575,7 +2556,7 @@ function specView(col) {
     ),
     auth.element,
     button(
-      tr("↻ 명세 동기화"),
+      tr("명세 동기화"),
       () =>
         action(async () => {
           if (!col.source) throw Error(tr("명세 URL을 입력하세요."));
@@ -2828,7 +2809,7 @@ function runnerView(col) {
         { id: "rideSelect", disabled: busy, "aria-label": tr("코스 선택") },
       ),
       button(
-        tr("+ 새 코스"),
+        tr("새 코스"),
         () =>
           askName(tr("새 코스"), "", (name) => {
             createRide(col, name);
@@ -2882,12 +2863,12 @@ function runnerView(col) {
   if (summary) {
     const label =
       summary.state === "passed"
-        ? "✓ PASS"
+        ? "PASS"
         : summary.state === "failed"
-          ? "× FAIL"
+          ? "FAIL"
           : summary.state === "running"
-            ? "● RUNNING"
-            : "■ STOPPED";
+            ? "RUNNING"
+            : "STOPPED";
     root.append(
       el(
         "div",
@@ -2910,7 +2891,7 @@ function runnerView(col) {
       "div",
       { class: "actions" },
       button(
-        tr("+ 엔드포인트 삽입"),
+        tr("요청 넣기"),
         () => endpointPicker(col, ride, plan.length),
         { id: "addEndpoints", disabled: busy },
       ),
@@ -2948,7 +2929,8 @@ function runnerView(col) {
       el(
         "div",
         { class: "run-item ride-step", "data-step": step.id },
-        button("＋", () => endpointPicker(col, ride, index), {
+        button("", () => endpointPicker(col, ride, index), {
+          "data-lucide": "plus",
           disabled: busy,
           title: tr("이 앞에 엔드포인트 삽입"),
           "aria-label": tr`${index + 1}번 앞에 엔드포인트 삽입`,
@@ -2958,16 +2940,16 @@ function runnerView(col) {
         button(request.name, () => open("request", request.id, col), {
           class: "text-button",
         }),
-        button("↑", () => {
+        button("", () => {
           moveRideStep(col, ride.id, step.id, -1);
           mark(col);
           render();
-        }, { disabled: busy || index === 0, title: tr("위로") }),
-        button("↓", () => {
+        }, { disabled: busy || index === 0, title: tr("위로"), "aria-label": tr("위로"), "data-lucide": "arrow-up" }),
+        button("", () => {
           moveRideStep(col, ride.id, step.id, 1);
           mark(col);
           render();
-        }, { disabled: busy || index === plan.length - 1, title: tr("아래로") }),
+        }, { disabled: busy || index === plan.length - 1, title: tr("아래로"), "aria-label": tr("아래로"), "data-lucide": "arrow-down" }),
         button(tr("삭제"), () => {
           removeRideStep(col, ride.id, step.id);
           mark(col);
@@ -3168,7 +3150,10 @@ function gitView(col) {
     return root;
   }
   root.append(el("h3",{text:tr("최근 컬렉션 커밋")}),
-    ...(info.commits?.length ? info.commits.map(commit => el("p", {text:commit.hash + " · " + commit.message})) : [el("p",{class:"muted",text:tr("아직 커밋이 없습니다.")})]));
+    info.commits?.length
+      ? el("ul", { class: "commit-list" }, info.commits.map((commit) =>
+          el("li", {}, el("code", { text: commit.hash }), el("span", { text: commit.message }))))
+      : el("p", { class: "muted", text: tr("아직 커밋이 없습니다.") }));
 
   root.append(
     el("p", { text: tr`브랜치: ${info.branch}` }),
@@ -3415,9 +3400,8 @@ function newCollectionFlow() {
   );
 }
 $("newCollection").onclick = newCollectionFlow;
-$("importCollectionFile").onclick = () =>
+const importCollection = () =>
   action(async () => {
-    $("collectionActions").hidePopover();
     const value = await api["open-collection"]();
     if (value) {
       const col = normalize(value);
@@ -3427,36 +3411,24 @@ $("importCollectionFile").onclick = () =>
       status(tr`${col.title} 컬렉션을 가져왔습니다. 요청 ${col.requests.length}개.`);
     }
   });
-$("openCollection").addEventListener("click", () => {
-  const rect = $("openCollection").getBoundingClientRect();
-  $("collectionActions").style.top = rect.bottom + 6 + "px";
-  $("collectionActions").style.left = "10px";
-});
-$("collectionActions").addEventListener("toggle", event => {
-  $("openCollection").setAttribute("aria-expanded", String(event.newState === "open"));
-});
-$("exportActiveCollection").onclick = () => {
-  $("collectionActions").hidePopover();
-  exportCollection(c());
-};
+$("importCollectionFile").onclick = importCollection;
+$("exportActiveCollection").onclick = () => exportCollection(c());
+$("collectionActions").addEventListener("click", () => $("collectionActions").hidePopover(), true);
+placeUnder($("collectionActions"), $("openCollection"));
+$("navRequests").onclick = showRequests;
 $("scriptsButton").onclick = () => open("scripts");
 $("newRequest").onclick = () => newRequest();
 $("collectionHome").onclick = () => open("overview");
 $("collectionSwitch").addEventListener("click", () => {
   const picker = $("collectionPicker");
   picker.replaceChildren(...state.collections.map(col =>
-    button(col.title + (col.id === c().id ? " ✓" : ""), () => {
+    button(col.title, () => {
       picker.hidePopover();
       open("overview", null, col);
     }, {"aria-current": col.id === c().id ? "true" : "false"})
   ));
-  const rect = $("collectionSwitch").getBoundingClientRect();
-  picker.style.top = rect.bottom + 6 + "px";
-  picker.style.left = Math.max(8, rect.right - 240) + "px";
 });
-$("collectionPicker").addEventListener("toggle", event => {
-  $("collectionSwitch").setAttribute("aria-expanded", String(event.newState === "open"));
-});
+placeUnder($("collectionPicker"), $("collectionSwitch"));
 
 $("envButton").onclick = () => open("environments");
 $("specButton").onclick = () => open("spec");
@@ -3473,7 +3445,6 @@ $("toggleTreeCollapse").onclick = () => {
   renderTree();
 };
 $("search").oninput = renderTree;
-$("searchButton").onclick = () => $("search").focus();
 $("environmentSelect").onchange = (e) => {
   const collection=c();
   selectEnvironment(collection, e.target.value);
@@ -3534,7 +3505,7 @@ function showSettings() {
     tr("설정"),
     el("div", {},
       field(tr("화면 언어"), picker),
-      el("p", { class: "hint", text: tr("바꾸면 바로 적용됩니다. 저장한 컬렉션과 직접 지은 이름은 바뀌지 않습니다.") }),
+      el("p", { class: "hint", text: tr("바꾸면 바로 적용해요. 컬렉션과 직접 지은 이름은 그대로 둬요.") }),
     ),
     () => true,
     tr("닫기"),
@@ -3600,29 +3571,6 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
   handleAppShortcut(shortcut);
 });
-const resize = $("sidebarResizer");
-resize.onpointerdown = (e) => {
-  resize.setPointerCapture(e.pointerId);
-  resize.onpointermove = (e) =>
-    document.documentElement.style.setProperty(
-      "--sidebar",
-      Math.max(200, Math.min(520, e.clientX)) + "px",
-    );
-  resize.onpointerup = () => (resize.onpointermove = null);
-};
-resize.onkeydown = (e) => {
-  if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
-    e.preventDefault();
-    const width = parseFloat(
-      getComputedStyle(document.documentElement).getPropertyValue("--sidebar"),
-    );
-    document.documentElement.style.setProperty(
-      "--sidebar",
-      Math.max(200, Math.min(520, width + (e.key === "ArrowLeft" ? -20 : 20))) +
-        "px",
-    );
-  }
-};
 // Network panel is a separate module: pass only the entry ID over this event.
 // Actual response capture and secret scrubbing happen in the Electron main process.
 async function captureNetworkResponse(entryId) {

@@ -566,7 +566,7 @@ function createWindow() {
     height: 940,
     minWidth: 950,
     minHeight: 650,
-    backgroundColor: "#1b1b1b",
+    backgroundColor: "#131415",
     titleBarStyle: "hiddenInset",
     title: "Free Rider",
     webPreferences: {

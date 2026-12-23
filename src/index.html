@@ -9,101 +9,68 @@
     />
     <title>Free Rider</title>
     <link rel="stylesheet" href="style.css" />
-    <link rel="stylesheet" href="ui/workspace-actions.css" />
-    <link rel="stylesheet" href="ui/ux-fixes.css" />
-    <link rel="stylesheet" href="ui/network-panel.css" />
-    <link rel="stylesheet" href="ui/realtime-request.css" />
-    <link rel="stylesheet" href="ui/openapi-schema.css" />
-    <link rel="stylesheet" href="ui/mock-server.css" />
-    <link rel="stylesheet" href="ui/announcements.css" />
-    <link rel="stylesheet" href="ui/script-reference.css" />
-    <link rel="stylesheet" href="ui/brand-shell.css" />
+    <link rel="stylesheet" href="ui/request.css" />
+    <link rel="stylesheet" href="ui/pages.css" />
+    <link rel="stylesheet" href="ui/track.css" />
   </head>
   <body>
-    <header class="titlebar">
-      <div class="brand-lockup" aria-label="Free Rider API Client">
-        <span class="brand-mark" aria-hidden="true">
-          <img src="assets/free-rider-app-icon.png" alt="" draggable="false" />
-        </span>
-        <span class="brand-copy">
-          <strong>Free Rider</strong>
-          <small>API CLIENT</small>
-        </span>
+    <header class="topbar">
+      <div class="collection-switcher">
+        <button id="collectionHome" class="collection-title" title="컬렉션 개요"><span id="activeTitle"></span></button>
+        <button id="collectionSwitch" class="icon-button" title="컬렉션 선택" aria-label="컬렉션 선택" aria-expanded="false" popovertarget="collectionPicker"><span data-lucide="chevrons-up-down"></span></button>
+        <div id="collectionPicker" class="menu" popover aria-label="컬렉션 목록"></div>
       </div>
-      <span class="workspace-title">
-        <span data-lucide="house"></span>
-        <span>내 워크스페이스</span>
-      </span>
-      <span class="title-end">RIDE FASTER · BUILD FURTHER</span>
+      <div id="workTabs" class="work-tabs" role="tablist"></div>
+      <select id="environmentSelect" aria-label="사용할 환경" title="요청에 사용할 환경"></select>
+      <button id="saveWorkspace" class="quiet" aria-label="워크스페이스 저장" title="워크스페이스 저장 · ⌘⇧S / Ctrl+Shift+S"><span data-lucide="save"></span><span>모두 저장</span></button>
     </header>
+    <nav class="rail" aria-label="주 메뉴">
+      <div class="toolbar-actions">
+        <button id="navRequests" title="요청"><span data-lucide="list"></span><span>요청</span></button>
+        <button id="envButton" title="환경변수 설정"><span data-lucide="sliders-horizontal"></span><span>환경변수</span></button>
+        <button id="runnerButton" title="Ride · 요청 순서대로 실행"><span data-lucide="play"></span><span>Ride</span></button>
+        <button id="mockButton" title="Mock Server · 가짜 응답 서버"><span data-lucide="server"></span><span>Mock</span></button>
+        <button id="gitButton" title="Git 저장소 연결·커밋"><span data-lucide="git-branch"></span><span>Git</span></button>
+        <button id="specButton" title="명세 가져오기·동기화"><span data-lucide="braces"></span><span>OpenAPI</span></button>
+        <button id="scriptsButton" title="Interceptors 설정"><span data-lucide="code"></span><span>Scripts</span></button>
+      </div>
+      <div class="rail-end">
+        <button id="announcementButton" title="공지" aria-label="공지" popovertarget="announcementPanel"><span data-lucide="bell"></span><span>공지</span><span id="announcementUnread" class="announcement-unread" hidden></span></button>
+        <div id="announcementPanel" popover aria-label="공지 목록"></div>
+        <button id="settingsButton" title="설정"><span data-lucide="settings"></span><span>설정</span></button>
+        <button id="shortcuts" title="키보드 단축키"><span data-lucide="keyboard"></span><span>단축키</span></button>
+      </div>
+    </nav>
     <div class="workspace">
       <aside>
         <div class="sidebar-heading">
-          <strong>컬렉션</strong
-          ><button id="searchButton" class="icon-button" title="요청 검색 · ⌘K" aria-label="요청 검색"><span data-lucide="search"></span></button
-          ><button id="toggleTreeCollapse" class="icon-button" title="모두 접기" aria-label="모두 접기"><span data-lucide="chevrons-up-down"></span></button
-          ><button id="newCollection" class="icon-button" title="새 컬렉션" aria-label="새 컬렉션"><span data-lucide="plus"></span></button
-          ><button id="openCollection" class="icon-button" title="컬렉션 메뉴" aria-label="컬렉션 메뉴" aria-expanded="false" popovertarget="collectionActions"><span data-lucide="ellipsis"></span></button>
-          <div id="collectionActions" popover aria-label="컬렉션 작업">
+          <div class="search-box">
+            <span class="search-icon" aria-hidden="true"><span data-lucide="search"></span></span>
+            <input id="search" placeholder="요청 검색" aria-label="요청 검색" title="요청 검색 · ⌘K" />
+          </div>
+          <button id="newRequest" class="icon-button" title="새 요청 · ⌘N / ⌘T" aria-label="새 요청"><span data-lucide="plus"></span></button>
+          <button id="toggleTreeCollapse" class="icon-button" title="모두 접기" aria-label="모두 접기"><span data-lucide="chevrons-down-up"></span></button>
+          <button id="openCollection" class="icon-button" title="컬렉션 메뉴" aria-label="컬렉션 메뉴" aria-expanded="false" popovertarget="collectionActions"><span data-lucide="ellipsis"></span></button>
+          <div id="collectionActions" class="menu" popover aria-label="컬렉션 작업">
+            <button id="newCollection">새 컬렉션</button>
             <button id="importCollectionFile">컬렉션 파일 가져오기</button>
             <button id="exportActiveCollection">현재 컬렉션 내보내기</button>
           </div>
         </div>
-        <div class="search-box">
-          <span class="search-icon" aria-hidden="true"><span data-lucide="search"></span></span>
-          <input
-            id="search"
-            placeholder="컬렉션·요청 검색"
-            aria-label="컬렉션·요청 검색"
-          />
-        </div>
         <nav id="tree" aria-label="컬렉션 목록"></nav>
-        <button id="scriptsButton" hidden aria-hidden="true">Interceptors</button>
-        <button id="specButton" hidden aria-hidden="true">OpenAPI</button>
       </aside>
-      <div
-        class="sidebar-resizer"
-        id="sidebarResizer"
-        role="separator"
-        aria-label="사이드바 너비 조절"
-        tabindex="0"
-      ></div>
+      <div class="sidebar-resizer" id="sidebarResizer" role="separator" aria-label="사이드바 너비 조절" tabindex="0"></div>
       <main>
-        <div class="collection-toolbar">
-          <div class="collection-switcher">
-            <button id="collectionHome" class="collection-title">
-              <span class="button-icon" aria-hidden="true"><span data-lucide="hexagon"></span></span><span id="activeTitle"></span>
-            </button>
-            <button id="collectionSwitch" class="icon-button compact" aria-label="컬렉션 선택" aria-expanded="false" popovertarget="collectionPicker"><span data-lucide="chevron-down"></span></button>
-            <div id="collectionPicker" popover aria-label="컬렉션 목록"></div>
-          </div>
-          <div class="toolbar-actions">
-            <button id="saveWorkspace" aria-label="워크스페이스 저장" title="워크스페이스 저장 · ⌘⇧S / Ctrl+Shift+S"><span data-lucide="save"></span><span>저장</span></button
-            ><button id="gitButton" title="Git 저장소 연결·커밋" aria-label="Git"><span data-lucide="git-branch"></span><span>Git</span></button
-            ><button id="mockButton" title="Mock Server · 가짜 응답 서버" aria-label="Mock Server"><span data-lucide="server"></span><span>Mock</span></button
-            ><button id="runnerButton" title="Ride · 요청 순서대로 실행" aria-label="Ride"><span data-lucide="play"></span><span>Ride</span></button
-            ><button id="newRequest" class="accent-action" title="새 요청 · ⌘N / ⌘T"><span data-lucide="plus"></span><span>요청</span></button
-            ><button id="envButton" class="icon-button" title="환경변수 설정" aria-label="환경변수 설정"><span data-lucide="sliders-horizontal"></span></button
-            ><select
-              id="environmentSelect"
-              aria-label="사용할 환경" title="요청에 사용할 환경"
-            ></select>
-          </div>
-        </div>
-        <div id="workTabs" class="work-tabs" role="tablist"></div>
         <section id="view"></section>
       </main>
     </div>
     <footer>
-      <span id="status" role="status">준비됨</span>
+      <span id="status" role="status">준비했어요</span>
       <div>
-        <span id="branchStatus"></span
-        ><button id="mcpButton" title="로컬 MCP 서버 켜기">MCP 꺼짐</button
-        ><button id="updateButton" title="업데이트 확인">업데이트 확인</button
-        ><button id="announcementButton" title="공지" aria-label="공지" popovertarget="announcementPanel"><span data-lucide="bell"></span><span>공지</span><span id="announcementUnread" class="announcement-unread" hidden></span></button
-        ><div id="announcementPanel" popover aria-label="공지 목록"></div
-        ><button id="settingsButton"><span data-lucide="settings"></span><span>설정</span></button
-        ><button id="shortcuts"><span data-lucide="keyboard"></span><span>단축키</span></button><span id="appVersion">v0.3.1</span>
+        <span id="branchStatus"></span>
+        <button id="mcpButton" title="로컬 MCP 서버 켜기">MCP 꺼짐</button>
+        <button id="updateButton" title="업데이트 확인">업데이트 확인</button>
+        <span id="appVersion">v0.3.1</span>
       </div>
     </footer>
     <dialog id="dialog">

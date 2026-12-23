@@ -1,4 +1,5 @@
 
+import { icon } from "./dom.js";
 import { tr } from "../i18n.mjs";
 
 function enhance(input) {
@@ -15,13 +16,14 @@ function enhance(input) {
   const toggle = document.createElement("button");
   toggle.type = "button";
   toggle.className = "secret-toggle";
-  toggle.textContent = "👁";
+  toggle.append(icon("eye"));
   toggle.title = tr("값 보기");
   toggle.setAttribute("aria-label", toggle.title);
   toggle.setAttribute("aria-pressed", "false");
   toggle.addEventListener("click", () => {
     const revealing = input.type === "password";
     input.type = revealing ? "text" : "password";
+    toggle.replaceChildren(icon(revealing ? "eye-off" : "eye"));
     toggle.title = revealing ? tr("값 가리기") : tr("값 보기");
     toggle.setAttribute("aria-label", toggle.title);
     toggle.setAttribute("aria-pressed", String(revealing));

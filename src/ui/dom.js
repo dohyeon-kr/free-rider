@@ -20,6 +20,7 @@ export function el(tag, attrs = {}, ...children) {
 export function button(text, fn, attrs = {}) {
   return el("button", { type: "button", text, onClick: fn, ...attrs });
 }
+export const icon = (name) => el("span", { class: "icon", "data-lucide": name, "aria-hidden": "true" });
 export function field(label, input) {
   return el("label", { class: "field" }, el("span", { text: label }), input);
 }
@@ -32,9 +33,10 @@ export function input(value, onChange, attrs = {}) {
 }
 export function secretInput(value, onChange, attrs = {}) {
   const control = input(value, onChange, { ...attrs, type: "password" });
-  const toggle = button("👁", () => {
+  const toggle = button("", () => {
     const revealing = control.type === "password";
     control.type = revealing ? "text" : "password";
+    toggle.replaceChildren(icon(revealing ? "eye-off" : "eye"));
     toggle.setAttribute("aria-pressed", String(revealing));
     toggle.title = revealing ? tr("값 가리기") : tr("값 보기");
     toggle.setAttribute("aria-label", toggle.title);
@@ -44,6 +46,7 @@ export function secretInput(value, onChange, attrs = {}) {
     "aria-label": tr("값 보기"),
     "aria-pressed": "false",
   });
+  toggle.append(icon("eye"));
   return el("div", { class: "secret-input" }, control, toggle);
 }
 export function select(value, options, onChange, attrs = {}) {
@@ -119,13 +122,13 @@ export function table(rows, columns, onChange, { secrets = false, toggles = true
           "td",
           { class: "checkcell" },
           button(
-            "×",
+            "",
             () => {
               rows.splice(i, 1);
               onChange(rows);
               draw();
             },
-            { title: tr("줄 삭제"), "aria-label": tr("줄 삭제") },
+            { class: "row-remove icon-button", "data-lucide": "x", title: tr("줄 삭제"), "aria-label": tr("줄 삭제") },
           ),
         ),
       );
@@ -150,7 +153,7 @@ export function table(rows, columns, onChange, { secrets = false, toggles = true
       body,
     ),
     button(
-      tr("+ 줄 추가"),
+      tr("줄 추가"),
       () => {
         rows.push(
           Object.fromEntries([

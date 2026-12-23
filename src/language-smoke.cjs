@@ -23,7 +23,7 @@ async function run({ js, poll, screenshot }) {
     await js(`new Promise(resolve=>setTimeout(resolve,60))`);
     await check(place);
   };
-  const cancel = () => js(`document.querySelector('#dialog').close()`);
+  const cancel = () => js(`document.querySelector('#dialog').close(); document.querySelector('#itemMenu')?.hidePopover()`);
   // Opens each item of a list that is drawn again after every click.
   const each = async (selector, reset) => {
     if (reset) await js(`document.querySelector(${JSON.stringify(reset)}).click()`);

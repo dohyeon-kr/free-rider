@@ -1,5 +1,6 @@
 import { closeOrder, getTabTargetIndexes } from "./tab-actions.mjs";
 import { commitWorkspaceMutation } from "./workspace-state.mjs";
+import { openMenu } from "./menu.js";
 import { modal, showError, status } from "./dialog.js";
 import { tr } from "../i18n.mjs";
 
@@ -99,31 +100,13 @@ function showBatchCloseDialog(tabs, title) {
   }, tr("모두 저장하고 닫기"));
 }
 
-function createTabMenu() {
-  const menu = document.createElement("div");
-  menu.id = "tabContextMenu";
-  menu.className = "tab-context-menu";
-  menu.hidden = true;
-  document.body.append(menu);
-  return menu;
-}
-
 function menuButton(label, handler, { disabled = false } = {}) {
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = label;
   button.disabled = disabled;
-  button.onclick = () => {
-    handler();
-    hideTabMenu();
-  };
+  button.onclick = handler;
   return button;
-}
-
-const tabMenu = createTabMenu();
-
-function hideTabMenu() {
-  tabMenu.hidden = true;
 }
 
 function openTabMenu(event, tab) {
@@ -135,7 +118,7 @@ function openTabMenu(event, tab) {
   const left = tabsAt(targets.left);
   const right = tabsAt(targets.right);
 
-  tabMenu.replaceChildren(
+  openMenu(tab.querySelector(".label").textContent, [
     menuButton(
       tr("왼쪽으로 이동"),
       () =>
@@ -167,12 +150,7 @@ function openTabMenu(event, tab) {
       closeTabs(saved);
     }),
     menuButton(tr("모든 탭 닫기"), () => showBatchCloseDialog(allTabs(), tr("모든 탭 닫기"))),
-  );
-  tabMenu.hidden = false;
-  const margin = 8;
-  const rect = tabMenu.getBoundingClientRect();
-  tabMenu.style.left = Math.min(event.clientX, window.innerWidth - rect.width - margin) + "px";
-  tabMenu.style.top = Math.min(event.clientY, window.innerHeight - rect.height - margin) + "px";
+  ], { x: event.clientX, y: event.clientY });
 }
 
 function installTabMenu() {
@@ -180,20 +158,6 @@ function installTabMenu() {
     const tab = event.target.closest(".work-tab");
     if (tab) openTabMenu(event, tab);
   });
-  document.addEventListener("pointerdown", (event) => {
-    if (!tabMenu.hidden && !tabMenu.contains(event.target)) hideTabMenu();
-  });
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") hideTabMenu();
-  });
-  window.addEventListener("blur", hideTabMenu);
-  window.addEventListener("resize", hideTabMenu);
-}
-
-function isCollectionActionsDialog() {
-  return Boolean(
-    $("dialogContent")?.querySelector("[data-collection-actions]"),
-  );
 }
 
 async function deleteCurrentCollection(title) {
@@ -221,40 +185,22 @@ async function deleteCurrentCollection(title) {
   }
 }
 
-function appendCollectionDelete() {
-  if (!$("dialog")?.open || !isCollectionActionsDialog()) return;
-  const actions = $("dialogContent").querySelector(".actions");
-  if (!actions || actions.querySelector("[data-delete-collection]")) return;
-
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "danger";
-  button.dataset.deleteCollection = "true";
-  button.textContent = tr("컬렉션 삭제");
-  button.onclick = () => {
-    const title = $("dialogTitle").textContent;
-    const content = document.createElement("div");
-    const warning = document.createElement("p");
-    warning.textContent = tr`${title} 컬렉션과 컬렉션에 포함된 요청을 삭제할까요?`;
-    const hint = document.createElement("p");
-    hint.className = "muted";
-    hint.textContent = tr("이 작업은 현재 로컬 워크스페이스에서 컬렉션 전체를 제거합니다.");
-    content.append(warning, hint);
-    modal(tr("컬렉션 삭제"), content, async () => {
-      $("dialog").close();
-      await deleteCurrentCollection(title);
-      return false;
-    }, tr("삭제"));
-  };
-  actions.append(button);
-}
-
-function installCollectionDelete() {
-  const observer = new MutationObserver(appendCollectionDelete);
-  observer.observe($("dialog"), { childList: true, subtree: true, characterData: true });
+function confirmCollectionDelete(title) {
+  const content = document.createElement("div");
+  const warning = document.createElement("p");
+  warning.textContent = tr`${title} 컬렉션과 컬렉션에 포함된 요청을 삭제할까요?`;
+  const hint = document.createElement("p");
+  hint.className = "muted";
+  hint.textContent = tr("이 작업은 현재 로컬 워크스페이스에서 컬렉션 전체를 제거합니다.");
+  content.append(warning, hint);
+  modal(tr("컬렉션 삭제"), content, async () => {
+    $("dialog").close();
+    await deleteCurrentCollection(title);
+    return false;
+  }, tr("삭제"));
 }
 
 while (!window.appReady) await sleep(0);
 await window.appReady;
 installTabMenu();
-installCollectionDelete();
+window.addEventListener("free-rider:delete-collection", (event) => confirmCollectionDelete(event.detail.title));

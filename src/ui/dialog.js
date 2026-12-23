@@ -25,6 +25,7 @@ export async function action(fn) {
     return null;
   }
 }
+const destructiveLabels = () => [tr("삭제"), tr("제거"), tr("모두 삭제"), tr("모두 지우기")];
 export function modal(title, content, confirm, label = tr("저장")) {
   const d = $("dialog"),
     confirmButton = $("dialogConfirm");
@@ -37,6 +38,8 @@ export function modal(title, content, confirm, label = tr("저장")) {
   // "Cancel" next to a button that only closes the dialog would do the same.
   $("dialogCancel").hidden = label === tr("닫기");
   confirmButton.textContent = label;
+  confirmButton.className =
+    label === tr("닫기") ? "" : destructiveLabels().includes(label) ? "danger-fill" : "primary";
   confirmButton.disabled = false;
   confirmButton.onclick = () =>
     action(async () => {
