@@ -1,4 +1,5 @@
 const { shareableEnvironments } = require("../workspace/share.mjs");
+const { isOff } = require("./active.mjs");
 function parseEnv(text) {
   const result = {};
   for (const line of text.split(/\r?\n/)) {
@@ -33,7 +34,10 @@ function mergeVariableScopes(baseVars = {}, environmentValues = {}, scopedVars =
 class EnvironmentStore {
   #tokens = new Map();
   resolve(environment) {
-    return { ...environment.values, ...this.#tokens.get(environment.id) };
+    // A captured token of the same name must not bring a switched-off variable back.
+    const tokens = Object.entries(this.#tokens.get(environment.id) || {})
+      .filter(([key]) => !isOff(environment, key));
+    return { ...environment.values, ...Object.fromEntries(tokens) };
   }
   capture(id, values) {
     this.#tokens.set(id, { ...this.#tokens.get(id), ...values });

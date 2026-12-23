@@ -1,6 +1,7 @@
 const { rows } = require("./context.cjs");
 const { parseJsonExact } = require("./json-text.mjs");
 const { tr } = require("../../i18n.mjs");
+const { missingVariable } = require("../env/active.mjs");
 const MULTIPART_MARKER = "__freeRiderMultipart";
 const FORM_URLENCODED = "application/x-www-form-urlencoded";
 
@@ -16,7 +17,7 @@ function interpolateWith(value, resolve) {
 function interpolate(value, variables = {}) {
   return interpolateWith(value, (key) => {
     if (!Object.hasOwn(variables, key))
-      throw Error(tr`환경변수 ${key}를 설정하세요.`);
+      throw missingVariable(key, tr`환경변수 ${key}를 설정하세요.`);
     return variables[key];
   });
 }
@@ -44,7 +45,7 @@ function resolveRequestVariables(request, variables = {}) {
     if (Object.hasOwn(resolved, key)) return resolved[key];
     if (!raw.has(key)) {
       if (!Object.hasOwn(variables, key))
-        throw Error(tr`환경변수 ${key}를 설정하세요.`);
+        throw missingVariable(key, tr`환경변수 ${key}를 설정하세요.`);
       return variables[key];
     }
     if (resolving.has(key))
@@ -161,7 +162,7 @@ function prepare(request, variables) {
     !Object.keys(headers).some((k) => k.toLowerCase() === "authorization")
   ) {
     if (!scopedVariables.token)
-      throw Error(
+      throw missingVariable("token",
         tr("먼저 인증 요청으로 token을 추출하거나 환경변수에 설정하세요."),
       );
     headers.Authorization = `Bearer ${scopedVariables.token}`;

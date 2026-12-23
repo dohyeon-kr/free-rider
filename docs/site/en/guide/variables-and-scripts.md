@@ -28,6 +28,14 @@ Values are merged from lowest to highest precedence in this order:
 
 Runtime Vars carry over to subsequent requests within the same collection and Environment. They disappear when the app exits or you choose `Clear captured tokens`.
 
+## Switch a variable off
+
+Clear the checkbox next to a variable in the `Environment variables` screen to keep its value but leave it out of requests. Use this to try a request without the value instead of deleting it. You can also switch off variables from a linked `.env` file. The file itself does not change.
+
+If a request uses a switched-off variable, Free Rider does not send it and tells you which variable is off in which Environment. If the collection or request has a value with the same name, that value is used and the `Console` tab lists the switched-off variable. In scripts, `ctx.env.get` returns no value for it.
+
+The setting stays on this computer and is not shared through Git. Version 0.38 and earlier ignore it, so opening the same workspace there uses switched-off variables in requests again.
+
 ## Link `.env` files
 
 You can create multiple Environments or link `.env` files from the `Environment variables` screen.

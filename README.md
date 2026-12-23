@@ -186,4 +186,6 @@ npm run dist:mac -- --config.mac.identity=null
 
 Electron smoke는 임시 파일·저장소·HTTP 서버로 테스트하며 사용자 워크스페이스를 사용하지 않습니다. 화면 캡처는 `test-results/`에 생성됩니다.
 
+macOS에서 앱을 직접 켜서 시험할 때는 항상 `--use-mock-keychain --user-data-dir=<빈 시험 폴더>`를 붙입니다. 빠뜨리면 실제 키체인을 찾아 비밀번호 창이 뜨거나 쓰던 작업 공간이 열릴 수 있습니다.
+
 구현 및 검증 기록은 `docs/implementation-plan.md`, `docs/completion-audit.md`에 있습니다.
