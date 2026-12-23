@@ -22,6 +22,7 @@ const {
   EnvironmentStore,
   mergeVariableScopes,
 } = require("./modules/env/index.cjs");
+const { activeValues, explainOff } = require("./modules/env/active.mjs");
 const { WorkspaceStore } = require("./modules/workspace/index.cjs");
 const { shareCollection } = require("./modules/workspace/share.mjs");
 const { parseCollectionFile } = require("./modules/workspace/collection-file.cjs");
@@ -210,9 +211,10 @@ async function runRequest(request, environment, collection, interceptors) {
   };
   try {
     const context = effectiveRequest(collection || {}, request);
+    const environmentValues = activeValues(environment);
     const scope = {
       ...environment,
-      values: mergeVariableScopes(context.vars, environment.values, context.scopedVars),
+      values: mergeVariableScopes(context.vars, environmentValues, context.scopedVars),
       id: (collection?.id || "default") + ":" + environment.id,
     };
     const vars = runtime.resolve(scope);
@@ -225,7 +227,7 @@ async function runRequest(request, environment, collection, interceptors) {
       vars,
       controller.signal,
       interceptors,
-      environment.values,
+      environmentValues,
       resolveRequestFile,
       fetcher,
     );
@@ -260,6 +262,7 @@ async function runRequest(request, environment, collection, interceptors) {
     publishNetworkEntry(entry, structuredClone({ request, environment, collection, interceptors }));
     return result;
   } catch (error) {
+    explainOff(error, environment);
     const entry = {
       id: randomUUID(),
       at: startedAt,
@@ -292,12 +295,19 @@ async function runRequest(request, environment, collection, interceptors) {
   }
 }
 function prepareRealtimeRequest(request, environment, collection) {
+  try {
+    return realtimeRequest(request, environment, collection);
+  } catch (error) {
+    throw explainOff(error, environment);
+  }
+}
+function realtimeRequest(request, environment, collection) {
   const context = effectiveRequest(collection || {}, request || {});
   const scope = {
     ...(environment || {}),
     values: mergeVariableScopes(
       context.vars,
-      environment?.values || {},
+      activeValues(environment),
       context.scopedVars,
     ),
     id: (collection?.id || "default") + ":" + (environment?.id || "default"),

@@ -144,6 +144,9 @@ test("Mock upstream keeps URL validation after resolving variables",()=>{
   col.environments[0].values={};
   assert.throws(()=>requireConfig({port:4010,collection:col,upstream:"{{baseUrl}}"}),/환경변수 baseUrl/);
   assert.throws(()=>requireConfig({port:4010,collection:col,environmentId:"unknown",upstream:"{{baseUrl}}"}),/no longer exists/);
+  col.environments[0]={id:"local",name:"Local",values:{baseUrl:"https://example.com"},disabled:["baseUrl"]};
+  assert.throws(()=>requireConfig({port:4010,collection:col,upstream:"{{baseUrl}}"}),/Local 환경에서 baseUrl 변수를 꺼/);
+  delete col.environments[0].disabled;
   col.environments[0].values={baseURL:"https://uppercase.example.com"};
   assert.equal(requireConfig({port:4010,collection:col,upstream:"{{baseUrl}}"}).upstream,"https://uppercase.example.com");
 });

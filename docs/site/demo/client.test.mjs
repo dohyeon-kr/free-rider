@@ -124,3 +124,13 @@ test('response messages do not send bodies, credentials, or runtime tokens to th
   assert.match(JSON.stringify(events), /response/);
   assert.doesNotMatch(JSON.stringify(events), /private-pass|private@example|demo-token/);
 });
+
+test('a switched-off environment variable is explained instead of sent', async () => {
+  const { send, environment } = setup();
+  environment.disabled = ['baseUrl'];
+  const result = await send('login');
+  assert.equal(result.status, 400);
+  assert.match(JSON.parse(result.body).message, /baseUrl is switched off in Sandbox/);
+  environment.disabled = [];
+  assert.equal((await send('login')).status, 200);
+});

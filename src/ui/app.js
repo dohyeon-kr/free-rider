@@ -2,6 +2,7 @@ import { changeLanguage, languageChoice } from "./page-language.js";
 import { createGitRepositoryDialog } from "./git-create.js";
 import { hasSyncChanges, offerSyncCommit } from "./git-sync-commit.mjs";
 import { methodPicker } from "./method-picker.js";
+import { isOff, offVariablesUsed, setOff } from "../modules/env/active.mjs";
 import { preview, applyReview, syncSummary, showSyncSummary } from "../modules/sync/review.mjs";
 import { reviewView } from "./sync-review.js";
 import { locale, tr } from "../i18n.mjs";
@@ -2239,6 +2240,9 @@ async function sendRequest(
     renderResponse(col, r);
   }
   logExecution(col.id + r.id, "info", tr`${r.method} 요청 시작 · 환경 ${environment.name}`);
+  // A collection variable or a script may stand in for it, so say it even when nothing fails.
+  const off = offVariablesUsed(environment, [r, col.headers, col.authConfig, col.folders], fixedInterceptors || col.interceptors);
+  if (off.length) logExecution(col.id + r.id, "info", tr`꺼 둔 환경변수라 쓰지 않음: ${off.join(", ")}`);
   status(tr`${r.name} 보내는 중…`);
   let result;
   try {
@@ -2473,26 +2477,34 @@ function environments(col) {
   const rows = Object.entries(current.values).map(([key, value]) => ({
       key,
       value,
-      enabled: true,
+      enabled: !isOff(current, key),
     })),
-    area = el("div");
+    area = el("div"),
+    repeated = el("p", { class: "hint", role: "status", hidden: true });
   function redraw() {
     area.replaceChildren(
       table(
         rows,
         columns,
         (rows) => {
-          current.values = Object.fromEntries(
-            rows
-              .filter((r) => r.key)
-              .map((r) => [r.key, r.value]),
-          );
+          const named = new Map(rows.filter((r) => r.key).map((r) => [r.key, r]));
+          if (!current.file)
+            current.values = Object.fromEntries([...named].map(([key, r]) => [key, r.value]));
+          setOff(current, [...named].filter(([, r]) => r.enabled === false).map(([key]) => key));
+          const twice = [...named.keys()].filter((key) => rows.filter((r) => r.key === key).length > 1);
+          repeated.textContent = twice.length
+            ? tr`이름이 같으면 마지막 줄만 저장합니다: ${twice.join(", ")}` : "";
+          repeated.hidden = !twice.length;
           mark(col);
         },
-        { secrets: !revealed, toggles: false },
+        { secrets: !revealed },
       ),
     );
-    if(current.file) area.querySelectorAll("input,button,select").forEach(node=>node.disabled=true);
+    lockFileRows();
+  }
+  // The file holds the names and values. Only the switches belong to the app.
+  function lockFileRows() {
+    if (current.file) area.querySelectorAll("input:not([type=checkbox]),button,select").forEach((node) => node.disabled = true);
   }
   details.append(
     el(
@@ -2508,6 +2520,8 @@ function environments(col) {
       ),
     ),
     area,
+    repeated,
+    el("p", { class: "hint", text: tr("체크를 끄면 값은 남고 요청에만 쓰지 않습니다.") }),
     el("p", {
       class: "hint",
       text: tr("값은 이 컴퓨터에 암호화해 저장합니다. 내보내기와 Git에는 변수 이름만 들어가고 값은 비웁니다. 응답에서 꺼낸 토큰은 앱을 끄면 사라집니다."),
@@ -2520,7 +2534,6 @@ function environments(col) {
     ),
   );
   redraw();
-  if(current.file) area.querySelectorAll("input,button,select").forEach(node=>node.disabled=true);
   root.append(el("div", { class: "env-layout" }, list, details));
   return root;
 }
@@ -2677,6 +2690,7 @@ async function applySync(col, result, selected) {
       try { parsed = new URL(proposed); } catch { throw Error(tr("절대 URL을 입력하세요.")); }
       if (!["http:", "https:"].includes(parsed.protocol)) throw Error(tr("HTTP/HTTPS 주소를 입력하세요."));
       target.values.baseUrl = proposed;
+      setOff(target, (target.disabled || []).filter((key) => key !== "baseUrl"));
       mark(col); render();
       status(tr`${target.name} 환경에 baseUrl을 등록했습니다. 저장 버튼으로 보관하세요.`);
     }, tr("등록"));
@@ -3018,7 +3032,7 @@ async function runCollection(col, ride = activeRide(col)) {
       const server=await api["mock-state"]();
       if(!server.enabled||server.collectionId!==col.id)
         throw Error(tr("Ride를 실행하려면 같은 컬렉션의 Mock Proxy를 먼저 연결하세요."));
-      const upstream=resolveRideUpstream(mockUpstreamSetting(state,col),runEnvironment.values||{});
+      const upstream=resolveRideUpstream(mockUpstreamSetting(state,col),runEnvironment);
       selected=selected.map(step=>({
         ...step,request:routeRideThroughMockProxy(step.request,{url:server.url,upstream})
       }));
