@@ -62,7 +62,7 @@ All connections are opened first, so a slow connection does not hold one request
 
 | | HTTP/2 | HTTP/1.1 |
 | --- | --- | --- |
-| Connections | All requests share one | One per request |
+| Connections | All requests share one, or [more if the server needs it](#notes) | One per request |
 | How they are sent | All requests leave in one write | Everything but the last part is sent ahead, then the last parts follow one after another |
 | Send spread | Almost none | Grows with the count. On the same computer, about 1 ms for 10 and a few ms for 100 |
 
@@ -91,13 +91,11 @@ Tokens the app received show as `[REDACTED]` in results and logs, even when the 
 
 ## Good to know {#notes}
 
-An HTTP/2 server can limit how many requests it takes at once on one connection. With **Keep sending**, if that limit is lower than the number under **At once**, read the result like this.
+An HTTP/2 server can limit how many requests it takes at once on one connection. If that limit is lower than the number under **At once**, more connections are opened so that as many as you entered really are under way. Sending 50 at once to a server with a limit of 5 uses 10 connections. To the server this looks like one user with several connections.
 
-- Requests over the limit count as sent while they still wait their turn on this computer. The server really gets fewer at once than you entered.
-- The time spent waiting for a turn is part of **Time**.
-- If you stop in the middle, requests that never left can also show as **No response**.
-
-This does not happen when the limit is 100 or more.
+- If the server takes no more connections, the requests keep going over the ones that are open. The result then says how many were really open at once. If connections end partway and cannot be replaced, it also says how few it became. With **All at once**, requests without a place show as **Failed**.
+- A request that has not left this computer does not count as sent, and when that is not certain it shows as **No response**. The time it waited for its turn is not part of **Time**.
+- A request that was sent is never sent again on its own. That is also true when the server closes the connection or refuses the request: it stays as **No response**.
 
 ## When it is not available {#limits}
 

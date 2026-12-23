@@ -342,6 +342,8 @@ function build(panel) {
       stat(tr("가장 느린 것"), sum.slowest ? ms(sum.slowest.elapsed) : "–", before?.slowest ? ms(before.slowest.elapsed) : undefined),
     ]);
     note.textContent = [run.protocol, run.connections ? tr`연결 ${run.connections}개` : "",
+      over && run.atMost ? tr`서버가 연결을 더 받지 않아서 동시에 ${run.atMost}개까지만 보냈어요` : "",
+      over && Number.isInteger(run.droppedTo) ? tr`도중에 연결이 끊기고 새로 맺지 못해서 동시에 보내는 수가 ${run.droppedTo}개까지 줄었어요` : "",
       mode === "race" && over && run.oneWrite ? tr("한 번에 묶어서 보냈어요") : ""].filter(Boolean).join(" · ") + (mode === "race" && over && sum.sent ? (run.protocol ? ". " : "") + tr("서버에 도착한 시각은 여기서 알 수 없어요.") : "");
     const most = Math.max(1, ...sum.statuses.map((one) => one.count));
     const missing = [["lost", tr("응답 없음")], ["failed", tr("못 보냄")], ["unsent", tr("안 보냄")]].map(([state, label]) => ({ state, label, count: sum[state] })).filter((one) => one.count);
