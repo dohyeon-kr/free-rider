@@ -13,11 +13,11 @@ const CELL = 8.4;     // Column width of the waiting stream.
 
 /** Where each visible letter of rendered text sits. */
 function textGlyphs(node, bounds, limit) {
-  const glyphs = [], range = document.createRange(), style = getComputedStyle(node);
-  const font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  const glyphs = [], range = document.createRange();
   const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
   for (let text; (text = walker.nextNode());) {
-    const color = getComputedStyle(text.parentElement).color;
+    const style = getComputedStyle(text.parentElement), { color } = style;
+    const font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
     for (let i = 0; i < text.length && glyphs.length < limit; i++) {
       const char = text.data[i];
       if (/\s/.test(char)) continue;
