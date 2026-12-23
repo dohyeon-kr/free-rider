@@ -1,9 +1,10 @@
 import { defineConfig } from 'vitepress'
 import { BRAND_ICONS, BRAND_LOGO, prepareBrandAssets } from './brand.mjs'
 import { outlineLifecycleGuard } from './outline-lifecycle.mjs'
+import { pageText } from './page-text.mjs'
+import { SITE, pageUrl, searchMeta, sitemapItems } from './seo.mjs'
 
 const base = '/free-rider/'
-const site = 'https://dohyeon-kr.github.io/free-rider/'
 prepareBrandAssets()
 
 /** Link previews in the language of the page being shared. */
@@ -14,10 +15,10 @@ function socialMeta({ relativePath, title, description }) {
   const summary = description || (english
     ? 'A free, open-source API client for macOS with no account and no server.'
     : '계정과 서버 없이 쓰는 무료 오픈소스 macOS API 클라이언트')
-  const image = `${site}free-rider-og${english ? '-en' : ''}.png`
+  const image = `${SITE}free-rider-og${english ? '-en' : ''}.png`
   const alt = english ? 'The Free Rider request screen with a sample response' : '샘플 요청에 응답이 온 Free Rider 요청 화면'
   return [
-    ['meta', { property: 'og:url', content: site + relativePath.replace(/(?:index)?\.md$/, '') }],
+    ['meta', { property: 'og:url', content: pageUrl(relativePath) }],
     ['meta', { property: 'og:locale', content: english ? 'en_US' : 'ko_KR' }],
     ['meta', { property: 'og:title', content: heading }],
     ['meta', { property: 'og:description', content: summary }],
@@ -39,6 +40,9 @@ export default defineConfig({
   lastUpdated: true,
   appearance: 'dark',
   cleanUrls: true,
+  // Notes for contributors, not a page of the site.
+  srcExclude: ['demo/README.md'],
+  sitemap: { hostname: SITE, transformItems: sitemapItems },
   vite: { plugins: [outlineLifecycleGuard()] },
   head: [
     ...BRAND_ICONS.map(({ size, path }) => ['link', { rel: 'icon', type: 'image/png', sizes: `${size}x${size}`, href: `${base}${path.slice(1)}` }]),
@@ -48,7 +52,8 @@ export default defineConfig({
     ['meta', { property: 'og:site_name', content: 'Free Rider' }],
     ['meta', { name: 'twitter:card', content: 'summary_large_image' }]
   ],
-  transformHead: ({ pageData }) => socialMeta(pageData),
+  transformPageData: pageData => pageText(pageData.relativePath),
+  transformHead: ({ pageData, siteConfig }) => [...socialMeta(pageData), ...searchMeta(pageData, siteConfig.pages)],
   locales: {
     root: {
       label: '한국어',

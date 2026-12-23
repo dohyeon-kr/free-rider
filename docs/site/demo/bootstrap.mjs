@@ -8,6 +8,18 @@ if (!crypto.randomUUID) crypto.randomUUID = () => {
   return [...bytes].map((byte, i) => ([4, 6, 8, 10].includes(i) ? '-' : '') + byte.toString(16).padStart(2, '0')).join('');
 };
 
+// The app brings its open tab into view. From a frame, the browser would scroll the page around it too,
+// so this moves only the boxes inside the frame, and only as far as needed.
+Element.prototype.scrollIntoView = function () {
+  for (let box = this.parentElement; box && box !== document.documentElement; box = box.parentElement) {
+    if (getComputedStyle(box).overflow === 'visible') continue;
+    const item = this.getBoundingClientRect(), edge = box.getBoundingClientRect();
+    const top = item.top - edge.top - box.clientTop, left = item.left - edge.left - box.clientLeft;
+    const nearest = (start, size, room) => start < 0 ? start : Math.max(0, Math.min(start, start + size - room));
+    box.scrollBy(nearest(left, item.width, box.clientWidth), nearest(top, item.height, box.clientHeight));
+  }
+};
+
 const channel = 'free-rider-demo';
 const query = new URLSearchParams(location.search);
 const locale = query.get('lang') === 'en' ? 'en' : 'ko';

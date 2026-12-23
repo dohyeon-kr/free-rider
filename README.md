@@ -2,6 +2,10 @@
 
 # Free Rider
 
+**HTTP, SSE, WebSocket API를 테스트하는 무료 오픈소스 맥용 API 클라이언트예요.** 계정 없이 쓰고, OpenAPI 변경을 검토하고, 컬렉션을 Git으로 관리해요.
+
+**A free, open source API client for Mac.** Test HTTP, SSE and WebSocket APIs without an account, review OpenAPI changes and keep collections in Git. The app is in English and Korean. [Read the docs in English](https://dohyeon-kr.github.io/free-rider/en/).
+
 서버·계정 없이 사용하는 macOS용 Electron API 클라이언트입니다. HTTP, SSE, WebSocket 요청, 환경별 변수, 컬렉션 Interceptors, OpenAPI 변경 검토와 선택 반영, Ride, Mock Server, 로컬 Git 작업, MCP 서버를 제공합니다. 화면은 한국어와 영어를 지원합니다.
 
 - 문서: https://dohyeon-kr.github.io/free-rider/ (영어: https://dohyeon-kr.github.io/free-rider/en/)
