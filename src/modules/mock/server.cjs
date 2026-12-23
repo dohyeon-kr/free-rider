@@ -1,6 +1,6 @@
-const { tr } = require("../../i18n.mjs");
-
 "use strict";
+
+const { tr } = require("../../i18n.mjs");
 const http = require("node:http");
 const { randomUUID } = require("node:crypto");
 const { responseFor } = require("./schema.cjs");

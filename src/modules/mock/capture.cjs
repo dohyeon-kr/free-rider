@@ -1,6 +1,6 @@
-const { tr } = require("../../i18n.mjs");
-
 "use strict";
+
+const { tr } = require("../../i18n.mjs");
 
 // Convert a recorded HTTP response into an editable, secret-redacted Mock draft.
 // Keep the original record intact; the caller must explicitly confirm any write.

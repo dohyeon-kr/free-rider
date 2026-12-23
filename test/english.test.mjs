@@ -124,6 +124,8 @@ test("what is written to a file is the same in every language", () => {
   assert.doesNotMatch(inEnglish(() => showSyncSummary(korean)), HANGUL);
   const copy = () => copyName("로그인", [{ name: "로그인" }]);
   assert.equal(inEnglish(copy), copy());
+  assert.equal(copyName("Login (2)", [{ name: "Login" }, { name: "Login (2)" }]), "Login (3)");
+  assert.equal(copyName("Orders (2024)", [{ name: "Orders (2024)" }]), "Orders (2024) (2)");
 });
 
 test("Enter confirms the same reversible dialogs in English", () => {

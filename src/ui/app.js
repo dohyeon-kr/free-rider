@@ -3532,10 +3532,10 @@ window.addEventListener("free-rider:language", () => {
   bodyViews = new WeakMap();
   // Review notes are sentences, so write them again in the new language.
   for (const [id, pending] of syncReviews) {
-    const col = state.collections.find((item) => item.id === id);
-    if (!col) continue;
-    const { selected, choices } = pending.review;
-    pending.review = { ...preview(col.requests, pending.result.generated), choices };
+    if (!state.collections.some((item) => item.id === id)) continue;
+    const { selected, choices, revision } = pending.review;
+    // Compare with the reviewed requests, so edits made since then are still caught.
+    pending.review = { ...preview(revision, pending.result.generated), choices };
     pending.review.selected = selected && new Set(
       pending.review.changes.map((change) => change.id).filter((id) => selected.has(id)));
   }

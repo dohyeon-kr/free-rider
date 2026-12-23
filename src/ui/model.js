@@ -106,8 +106,9 @@ export function normalize(c) {
 }
 
 // A copy keeps the same name in every language: "Login", "Login (2)", "Login (3)".
+// A longer number, such as the year in "Orders (2024)", is part of the name.
 export function copyName(name, items) {
-  const base = name.replace(/ \(\d+\)$/, "");
+  const base = name.replace(/ \(\d{1,2}\)$/, "");
   const taken = new Set(items.map((item) => item.name));
   let number = 2;
   while (taken.has(`${base} (${number})`)) number += 1;
