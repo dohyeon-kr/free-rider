@@ -42,7 +42,7 @@ jobs:
     # PR builds remain unsigned and require no Apple credentials.
     if: ${{ github.event_name != 'pull_request' }}
     needs: test
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 5
     steps:
       - name: Verify notarization access and Apple agreements
@@ -209,7 +209,7 @@ jobs:
       matrix:
         include:
           - arch: arm64
-            os: macos-15
+            os: macos-26
           - arch: x64
             os: macos-15-intel
     runs-on: ${{ matrix.os }}
@@ -221,6 +221,14 @@ jobs:
         with:
           node-version: "24"
           cache: npm
+      - name: Build v0.39.0 with the fixed electron-builder
+        # The v0.39.0 tag pins 26.15.3, which cannot sign on macOS 26
+        # (electron-userland/electron-builder#10066). Take only the pinned
+        # build tools from this commit; the app source stays at the tag.
+        if: ${{ needs.release.outputs.tag == 'v0.39.0' }}
+        run: |
+          git fetch --depth 1 origin "$GITHUB_SHA"
+          git checkout "$GITHUB_SHA" -- package.json package-lock.json
       - run: npm ci
 
       - name: Test native Electron window and IPC
