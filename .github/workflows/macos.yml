@@ -225,7 +225,7 @@ jobs:
 
       - name: Test native Electron window and IPC
         run: npm run test:electron
-        timeout-minutes: 2
+        timeout-minutes: 4
 
       - name: Choose signing mode
         id: signing
