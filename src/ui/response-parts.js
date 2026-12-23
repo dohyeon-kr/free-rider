@@ -44,10 +44,11 @@ function colored(line) {
 const LONGEST_COLORED = 20_000;
 // Every line keeps its own line break, so selected text is copied as it arrived.
 function paint(block, json) {
+  let number = Number(block.dataset.from);
   const plain = block.firstChild, selection = getSelection();
   const { anchorNode, anchorOffset, focusNode, focusOffset } = selection;
   block.replaceChildren(...plain.data.match(/[^\n]*\n|[^\n]+/g).map((line) =>
-    el("span", { class: "line" }, json && line.length < LONGEST_COLORED ? colored(line) : line)));
+    el("span", { class: "line", "data-number": number++ }, json && line.length < LONGEST_COLORED ? colored(line) : line)));
   if (anchorNode !== plain && focusNode !== plain) return;
   // A selection that starts or ends here would lose its place with the plain text.
   const place = (node, offset) => {
@@ -74,8 +75,7 @@ export function numberedLines(text, json) {
   let count = 0;
   // Small blocks draw sooner; megabytes of text would make too many of them.
   for (const { text: part, lines } of textBlocks(text, text.length > 1_000_000 ? 400 : 100)) {
-    const block = el("span", { class: "response-block", text: part });
-    block.style.counterReset = "line " + count;
+    const block = el("span", { class: "response-block", "data-from": count + 1, text: part });
     block.style.containIntrinsicSize = "auto " + (lines * 1.7).toFixed(1) + "em";
     if (count) observer.observe(block);
     else paint(block, json); // The first lines never show without their numbers.

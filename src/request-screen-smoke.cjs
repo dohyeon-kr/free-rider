@@ -74,6 +74,7 @@ async function run({ js, poll, win, baseUrl }) {
     assert.equal(await js(`document.querySelector('.response-body').textContent`), JSON.stringify(JSON.parse(bodies["/numbers"]()), null, 2));
     await js(`{ const body=document.querySelector('.response-body'); body.scrollTop=body.scrollHeight; }`);
     await poll(() => js(`(()=>{ const body=document.querySelector('.response-body'), last=[...body.querySelectorAll('.line')].at(-1); body.scrollTop=body.scrollHeight; return last?.textContent===']' && last.getBoundingClientRect().bottom<=body.getBoundingClientRect().bottom+1; })()`));
+    assert.deepEqual(await js(`(()=>{ const lines=[...document.querySelectorAll('.response-body .line')]; return [0,1,-1].map(at=>getComputedStyle(lines.at(at),'::before').content); })()`), ['"1"', '"2"', `"${LINES + 2}"`]);
   });
   await check("copying keeps empty lines", async () => {
     await send("/spaced");

@@ -72,7 +72,7 @@
 .response-block { display: block; padding-left: calc(var(--digits) * 1ch + 40px); content-visibility: auto; }
 .numbered .line { display: block; position: relative; }
 .numbered .line::before {
-  content: counter(line); counter-increment: line; position: absolute; right: calc(100% + 20px);
+  content: attr(data-number); position: absolute; right: calc(100% + 20px);
   text-align: right; color: var(--mute); user-select: none;
 }
 .t-key { color: var(--info); }
