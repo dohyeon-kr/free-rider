@@ -4044,6 +4044,18 @@ function showLoadError(error) {
     tr("다시 시도"),
   );
 }
+function showDrawError(error) {
+  modal(
+    tr("마지막에 보던 탭을 열지 못했어요"),
+    el("div", {},
+      el("p", { text: tr("저장한 작업은 그대로 있어요. 왼쪽 목록에서 다른 요청을 골라 이어서 쓸 수 있어요.") }),
+      el("p", { class: "hint", text: tr("더 새 버전에서 만든 탭일 수 있어요. 앱을 업데이트한 뒤 다시 열어 보세요.") }),
+      el("p", { class: "hint", text: error.message }),
+    ),
+    () => true,
+    tr("닫기"),
+  );
+}
 // What the page starts with, and shows when the stored workspace cannot be read.
 const emptyWorkspace = structuredClone(state);
 function applyWorkspace(saved) {
@@ -4061,16 +4073,7 @@ function applyWorkspace(saved) {
   state = saved;
   collapsed = new Set(state.collapsed || []);
 }
-async function loadWorkspace() {
-  let loadError = null;
-  ready = false;
-  try {
-    const saved = await api["workspace-load"]();
-    if (saved) applyWorkspace(saved);
-  } catch (error) {
-    loadError = error;
-    state = structuredClone(emptyWorkspace);
-  }
+function drawWorkspace() {
   if (state.collections.length) {
     state.activeCollection ||= state.collections[0].id;
     if (!state.activeTab) open("overview");
@@ -4080,12 +4083,39 @@ async function loadWorkspace() {
     state.activeTab = null;
     render();
   }
+}
+async function loadWorkspace() {
+  let loadError = null, drawError = null;
+  ready = false;
+  try {
+    const saved = await api["workspace-load"]();
+    if (saved) applyWorkspace(saved);
+  } catch (error) {
+    loadError = error;
+    state = structuredClone(emptyWorkspace);
+  }
+  try {
+    drawWorkspace();
+  } catch (error) {
+    try {
+      // Mostly one open tab this version cannot show. The rest of the work is there.
+      state.activeTab = null;
+      render();
+      drawError = error;
+    } catch {
+      loadError ||= error;
+      state = structuredClone(emptyWorkspace);
+      // Whatever happens here, the page must answer and say why.
+      try { drawWorkspace(); } catch (last) { console.error(last); }
+    }
+  }
   rememberSaved();
   ready = true;
   for (const node of document.body.children) node.inert = isHeld();
   // From here on a save is taken from this page, and a command that waited for it runs.
   await api["workspace-ready"]?.(!loadError);
-  if (loadError) showLoadError(loadError);
-  else void reconnectRepositories();
+  if (loadError) return showLoadError(loadError);
+  if (drawError) showDrawError(drawError);
+  void reconnectRepositories();
 }
 window.appReady = loadWorkspace();

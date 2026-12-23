@@ -59,6 +59,9 @@ export function modal(title, content, confirm, label = tr("저장")) {
   const first = firstControl($("dialogContent"));
   if (first) setTimeout(() => { if (d.open && first.isConnected) first.focus(); });
 }
-// Something to fill in or choose. A plain button is only taken when it says so.
-const firstControl = (content) =>
-  [...content.querySelectorAll("input, textarea, select, [data-first]")].find((node) => !node.disabled && node.getClientRects().length);
+// What the person types comes first, even below a list; then something else to fill in or
+// choose. A plain button is only taken when it says so.
+const firstControl = (content) => {
+  const usable = (selector) => [...content.querySelectorAll(selector)].find((node) => !node.disabled && node.getClientRects().length);
+  return usable("input") || usable("textarea, select, [data-first]");
+};
