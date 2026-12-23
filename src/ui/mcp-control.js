@@ -146,7 +146,7 @@ function connectPart() {
 function safetyPart() {
   return el("section", {},
     el("h3", { text: tr("앱에서 먼저 묻는 일") }),
-    el("p", { class: "hint", text: tr("지우기, 커밋, 스크립트 바꾸기, 요청이 가는 주소 바꾸기는 할 때마다 물어요. 컬렉션에서 처음 쓰는 주소로 보낼 때와 직접 만든 것이나 변수 값을 바꿀 때도 물어요.") }),
+    el("p", { class: "hint", text: tr("지우기, 커밋, 스크립트 바꾸기, 요청이 가는 주소 바꾸기, OAuth 로그인 창 열기는 할 때마다 물어요. 컬렉션에서 처음 쓰는 주소로 보낼 때와 직접 만든 것이나 변수 값을 바꿀 때도 물어요.") }),
     el("p", { class: "hint", text: tr("이 컴퓨터의 프로그램만 연결할 수 있고 웹페이지는 막아요. 저장한 인증값, 환경 값, 쿠키는 찾아서 가려요. 서버나 스크립트가 다른 모양으로 바꾼 값과 아주 짧은 값은 못 가릴 수 있어요.") }),
     state.remembered.length ? el("div", { class: "mcp-remembered" },
       el("p", { class: "hint", text: tr`앱을 끌 때까지 묻지 않는 일: ${state.remembered.map(kindLabel).join(", ")}` }),

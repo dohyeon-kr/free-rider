@@ -56,7 +56,7 @@ function visitSecrets(collection, found) {
   for (const [place, target] of places) {
     const auth = target.authConfig;
     // Values left behind after switching the Auth type are still written to the file.
-    for (const [key, label] of [["token", "Bearer Token"], ["password", tr("Basic Auth 비밀번호")]])
+    for (const [key, label] of [["token", "Bearer Token"], ["password", auth?.grantType === undefined ? tr("Basic Auth 비밀번호") : "Client Secret"]])
       if (auth && literal(auth[key])) found(place, tr`Auth의 ${label}`, () => { auth[key] = ""; }, auth[key]);
     for (const [prop, label] of [["headers", "Header"], ["query", "Param"], ["vars", tr("변수")], ["form", "Form"]])
       visitRows(target[prop], prop, (key, clear, value) => found(place, label + " " + key, clear, value));

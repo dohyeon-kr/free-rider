@@ -76,7 +76,7 @@ function fixture() {
             authConfig: { type: "none" },
             extract: { token: "token" },
           }),
-          req("me", "Current user", "GET", "{{baseUrl}}/me", "users"),
+          req("me", "Current user", "GET", "{{baseUrl}}/me", "users", { path: "/me" }),
           req(
             "list",
             "List notifications",
@@ -340,6 +340,7 @@ async function run(win) {
   await require("./request-screen-smoke.cjs").run({ js, poll, win, baseUrl });
   await require("./daily-smoke.cjs").run({ js, poll, win, baseUrl, screenshot });
   await require("./language-smoke.cjs").run({ js, poll, screenshot });
+  await require("./oauth-smoke.cjs").run({ js, poll, win, screenshot });
   await require("./git-create-smoke.cjs").run({ js, poll, win, gitPath });
   await require("./spec-auth-smoke.cjs").run({ js, poll, baseUrl, win });
   await require("./mcp-smoke.cjs").run({ js, poll, win, screenshot, workspacePath });

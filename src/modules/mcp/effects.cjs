@@ -30,7 +30,7 @@ function inheritedOf(collection, group, known) {
   if (known.has(group)) return known.get(group);
   const { request: { headers, authConfig: auth } } = effectiveRequest(collection, { group, authConfig: { type: "inherit" } });
   const found = { headers: new Map(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), [name, value]])),
-    auth: ["bearer", "basic"].includes(auth.type) ? auth : { type: "none" } };
+    auth: ["bearer", "basic", "oauth2"].includes(auth.type) ? auth : { type: "none" } };
   known.set(group, found);
   return found;
 }
@@ -106,6 +106,10 @@ function effectsOf(before, after, created) {
         compare(item, now.get(JSON.stringify([to.id, ...rest])));
       }
     }
+    // A login that was not there before is a new place these requests send to.
+    const existed = new Set((old.requests || []).map((item) => item.id));
+    for (const [id, item] of now)
+      if (item.part && !was.has(id) && existed.has(item.requestId) && !mine.has(item.requestId)) compare({ ...item, origin: "" }, item);
     if (moves.size || values.size || switched || inherited.length)
       effects.push({ collection: next, inherited, moves: [...moves.values()], values: [...values.values()], switched: switched ? { before: from.name, after: to.name } : null });
   }

@@ -8,6 +8,7 @@
 //    the {{NAME}} it came from, so an agent still sees which variable was used.
 // Nothing here may take longer than the text is long: the app waits for it.
 const { directSecretValues, literal, secretName } = require("../workspace/share.mjs");
+const { changesSecret } = require("../auth/config.mjs");
 const { TOO_MUCH_SECRET, createMasker, valuesIn } = require("./masker.cjs");
 const { mapJson, mapPairs, mapScript } = require("./scan.cjs");
 
@@ -180,6 +181,7 @@ function redactDiff(diff) {
 // ---- What an agent reads and writes back ----
 
 const ROWS = ["headers", "query", "vars", "form"];
+const AUTH_URLS = ["authUrl", "tokenUrl"];
 const hideRow = (kind, key, value) =>
   typeof value === "string" && literal(value, kind) && sensitiveField(key, value, kind) ? REDACTED : value;
 function redactSettings(target) {
@@ -192,6 +194,7 @@ function redactSettings(target) {
   }
   for (const key of ["token", "password"])
     if (safe.authConfig && literal(safe.authConfig[key])) safe.authConfig[key] = REDACTED;
+  for (const key of AUTH_URLS) if (safe.authConfig?.[key]) safe.authConfig[key] = redactUrl(safe.authConfig[key]);
   if (typeof safe.url === "string") safe.url = redactUrl(safe.url);
   if (typeof safe.body === "string") safe.body = redactText(safe.body);
   if (safe.baseline) safe.baseline = redactSettings(safe.baseline);
@@ -219,8 +222,13 @@ function restoreSettings(patch, saved = {}) {
   }
   for (const key of ["token", "password"])
     if (patch.authConfig?.[key] === REDACTED) {
-      if (saved.authConfig?.[key]) patch.authConfig[key] = saved.authConfig[key];
+      if (saved.authConfig?.[key] && !(key === "password" && changesSecret(saved.authConfig, patch.authConfig.type))) patch.authConfig[key] = saved.authConfig[key];
       else throw Error(`authConfig.${key} ${KEEP_HINT}`);
+    }
+  for (const key of AUTH_URLS)
+    if (String(patch.authConfig?.[key] ?? "").includes(REDACTED)) {
+      if (patch.authConfig[key] !== redactUrl(saved.authConfig?.[key])) throw Error(`authConfig.${key} ${KEEP_HINT}`);
+      patch.authConfig[key] = saved.authConfig[key];
     }
   if (typeof patch.url === "string" && patch.url.includes(REDACTED)) {
     if (patch.url !== redactUrl(saved.url)) throw Error(`url ${KEEP_HINT}`);
@@ -279,7 +287,8 @@ function typedSecrets(collection) {
   return found;
 }
 // [{ value, label, name }] for everything this workspace keeps secret.
-function workspaceSecrets(state, { captured = [], cookies = [] } = {}) {
+// tokens: what OAuth logins returned.
+function workspaceSecrets(state, { captured = [], cookies = [], tokens = [] } = {}) {
   const secrets = [];
   const add = (value, label, extra = {}) => { if (value) secrets.push({ value, label, ...extra }); };
   for (const collection of state?.collections || []) {
@@ -298,6 +307,7 @@ function workspaceSecrets(state, { captured = [], cookies = [] } = {}) {
     add(hiddenValue(name, value) || (field ? hiddenValue(field, value) : ""), `{{${name}}}`, { kind: "captured", agent: agent === true, scope });
   for (const cookie of cookies)
     if (String(cookie?.value || "").length >= 8) add(String(cookie.value), REDACTED, { kind: "cookie" });
+  for (const token of tokens) if (token.length >= 3) add(token, REDACTED, { kind: "token" });
   return secrets;
 }
 module.exports = {

@@ -2,6 +2,7 @@
 
 const { activeValues } = require("../env/active.mjs");
 const { mergeVariableScopes } = require("../env/index.cjs");
+const { oauthAddresses } = require("../auth/config.mjs");
 const { effectiveRequest, rows } = require("../runner/context.cjs");
 const { mockUpstreamSetting } = require("../../ui/mock-upstream.mjs");
 
@@ -73,7 +74,7 @@ function destinations(collection, state = {}) {
   for (const environment of collection.environments || []) {
     const active = activeValues(environment);
     for (const request of collection.requests || []) {
-      const { vars, scopedVars } = effectiveRequest(collection, request);
+      const { request: ready, vars, scopedVars, authOwner } = effectiveRequest(collection, request);
       // Most requests share a folder and have no variables of their own.
       const scope = JSON.stringify([environment.id, request.group || "", scopedVars]);
       if (!seen.has(scope)) seen.set(scope, { values: mergeVariableScopes(vars, active, scopedVars), origins: new Map() });
@@ -88,6 +89,15 @@ function destinations(collection, state = {}) {
         origin, values, parameters, head, name: request.name || request.url || "",
         environment: environment.name || "", requestId: request.id, environmentId: environment.id,
       });
+      // The client secret and the refresh token go to these, so they count like the request itself.
+      for (const [part, address] of oauthAddresses(ready.authConfig)) {
+        const text = String(address || "").trim();
+        found.set(JSON.stringify([environment.id, request.id, part]), {
+          part,
+          origin: filledOrigin(text, mergeVariableScopes(authOwner.vars, active, authOwner.scopedVars)), values: {}, parameters: new Map(), head: text,
+          name: request.name || request.url || "", environment: environment.name || "", requestId: request.id, environmentId: environment.id,
+        });
+      }
     }
     const values = { ...active };
     if (values.baseUrl === undefined && values.baseURL !== undefined) values.baseUrl = values.baseURL;
