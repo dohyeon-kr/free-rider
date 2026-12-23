@@ -128,7 +128,7 @@ Environment는 스크립트에서 읽기 전용입니다.
 const apiKey = ctx.env.get('API_KEY')
 ```
 
-값이 없거나 환경변수 화면에서 꺼 둔 변수면 `undefined`를 반환합니다.
+값이 없으면 `undefined`를 반환합니다. 0.39.0부터는 환경변수 화면에서 꺼 둔 변수도 `undefined`를 반환합니다.
 
 ## `ctx.vars`
 

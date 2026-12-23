@@ -30,6 +30,8 @@ Runtime Vars carry over to subsequent requests within the same collection and En
 
 ## Switch a variable off
 
+Available from 0.39.0.
+
 Clear the checkbox next to a variable in the `Environment variables` screen to keep its value but leave it out of requests. Use this to try a request without the value instead of deleting it. You can also switch off variables from a linked `.env` file. The file itself does not change.
 
 If a request uses a switched-off variable, Free Rider does not send it and tells you which variable is off in which Environment. If the collection or request has a value with the same name, that value is used and the `Console` tab lists the switched-off variable. In scripts, `ctx.env.get` returns no value for it.
