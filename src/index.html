@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="ui/pages.css" />
     <link rel="stylesheet" href="ui/track.css" />
     <link rel="stylesheet" href="ui/mcp.css" />
+    <link rel="stylesheet" href="ui/daily.css" />
   </head>
   <body>
     <header class="topbar">
@@ -22,8 +23,9 @@
         <div id="collectionPicker" class="menu" popover aria-label="컬렉션 목록"></div>
       </div>
       <div id="workTabs" class="work-tabs" role="tablist"></div>
+      <button id="quickFindButton" class="icon-button" title="빠른 찾기" aria-label="빠른 찾기"><span data-lucide="search"></span></button>
       <select id="environmentSelect" aria-label="사용할 환경" title="요청에 사용할 환경"></select>
-      <button id="saveWorkspace" class="quiet" aria-label="워크스페이스 저장" title="워크스페이스 저장 · ⌘⇧S / Ctrl+Shift+S"><span data-lucide="save"></span><span>모두 저장</span></button>
+      <button id="saveWorkspace" class="quiet" aria-label="모두 저장" title="모두 저장"><span data-lucide="save"></span><span>모두 저장</span></button>
     </header>
     <nav class="rail" aria-label="주 메뉴">
       <div class="toolbar-actions">
@@ -47,9 +49,9 @@
         <div class="sidebar-heading">
           <div class="search-box">
             <span class="search-icon" aria-hidden="true"><span data-lucide="search"></span></span>
-            <input id="search" placeholder="요청 검색" aria-label="요청 검색" title="요청 검색 · ⌘K" />
+            <input id="search" placeholder="요청 검색" aria-label="요청 검색" title="목록에서 요청 찾기" />
           </div>
-          <button id="newRequest" class="icon-button" title="새 요청 · ⌘N / ⌘T" aria-label="새 요청"><span data-lucide="plus"></span></button>
+          <button id="newRequest" class="icon-button" title="새 요청" aria-label="새 요청"><span data-lucide="plus"></span></button>
           <button id="toggleTreeCollapse" class="icon-button" title="모두 접기" aria-label="모두 접기"><span data-lucide="chevrons-down-up"></span></button>
           <button id="openCollection" class="icon-button" title="컬렉션 메뉴" aria-label="컬렉션 메뉴" aria-expanded="false" popovertarget="collectionActions"><span data-lucide="ellipsis"></span></button>
           <div id="collectionActions" class="menu" popover aria-label="컬렉션 작업">

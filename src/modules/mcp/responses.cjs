@@ -97,7 +97,7 @@ function readable(response, safeBody, limit, offset) {
 // The result of a request that was just sent.
 function sentView(result, request, mask, limit) {
   if (!result || typeof result !== "object") return result;
-  const { headers, setCookies, body, bodyTruncated, request: sent, logs, scriptError, ...rest } = result;
+  const { headers, setCookies, body, bodyTruncated, request: sent, logs, scriptError, bodyHash: _hash, ...rest } = result;
   const safeBody = body === undefined ? "" : readBody(body, mask);
   const large = String(body ?? "").length > MAX_READ;
   return {

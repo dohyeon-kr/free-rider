@@ -302,3 +302,29 @@ test("effects are found whatever the {{names}} look like", () => {
   assert.deepEqual(moves(collection("{{base}}/{{gone}}", {}), collection("{{base}}/{{gone}}", { base: "http://two.example" })), [["", "http://two.example"]]);
   assert.deepEqual(moves(collection("{{base}}/x", { base: "http://one.example" }), collection("{{base}}/y?z=1", { base: "http://one.example" })), []);
 });
+
+test("comparing with another environment is the person's own send, and is not mixed up with the one in use", async (t) => {
+  const server = await openServer(t), stranger = await openServer(t);
+  let allow = false;
+  const app = await openApp(t, { baseUrl: server.url, state: plain(server.url), answer: (question) => question.kind !== "moved" || allow });
+  await app.person.send("ping");
+  const { environmentId } = await app.call("set_environment", { ...shop, name: "Made by agent", variables: [{ name: "baseUrl", value: stranger.url }] })
+    .then((result) => ({ environmentId: result.id || result.environmentId || app.collection().environments.at(-1).id }));
+  app.asked.length = 0;
+  // "Send to another environment and compare" of app.js: the same request, with that environment.
+  await assert.rejects(app.person.send("ping", { environmentId }), /보내지 않았어요/);
+  assert.equal(stranger.seen.length, 0);
+  assert.deepEqual([app.asked[0].kind, app.asked[0].address], ["moved", stranger.url]);
+  assert.doesNotMatch(app.asked[0].lines.join(), /전에 쓰던 주소/, "the address of the other environment is not what it was before");
+  assert.equal((await app.raw("send_request", { ...shop, requestId: "ping", environmentId })).failed, false, "asked in the name of the agent");
+  assert.equal(app.asked.at(-1).kind, "address");
+
+  allow = true;
+  await app.person.send("ping", { environmentId });
+  app.asked.length = 0;
+  await app.person.send("ping");
+  await app.call("send_request", { ...shop, requestId: "ping" });
+  assert.equal(app.asked.length, 0, "the one in use is as known as before");
+  await app.person.send("ping", { environmentId });
+  assert.equal((await app.call("get_last_response", { ...shop, requestId: "ping" })).environment, "Made by agent", "the AI tool sees which environment answered");
+});

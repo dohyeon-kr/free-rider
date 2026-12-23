@@ -394,6 +394,7 @@ function historyEntries(entries, args = {}, mask) {
       status: entry.response?.status || 0,
       elapsed: entry.response?.elapsed || entry.timing?.total || 0,
       error: safe.response.error || "",
+      ...(entry.environmentName ? { environment: mask(entry.environmentName) } : {}),
       ...(via === "mcp" ? { sentBy: "agent" } : {}),
     };
   };

@@ -38,6 +38,8 @@ const requestHistory = new RequestHistory();
 import { isCurl, parseCurl } from "../modules/curl/index.mjs";
 import { $, el, button, icon, input, select, textarea, field, table } from "./dom.js";
 import { action, modal, showError, status } from "./dialog.js";
+import { isHeld, onHold, saveInTurn, setSaver, takeTurn, whenFree } from "./saving.mjs";
+import { commitSaved, mergeChanged, unsavedCollections } from "./save-commit.mjs";
 import { mergeObject, mergeSaved } from "./merge-saved.mjs";
 import { shareNotice } from "./share-notice.mjs";
 import { folderContents, movedPath, parentPath, removeFolder } from "./folders.mjs";
@@ -67,8 +69,20 @@ import {
   isTreeFullyCollapsed,
 } from "./tree-collapse.mjs";
 import { moveItem, nextTabIndex, numberedTabIndex } from "./tab-actions.mjs";
-import { resolveShortcut } from "../shortcut-keys.mjs";
+import { repeats, resolveShortcut, shortcutGroups, shortcutKeys, shortcutLabel, withKeys } from "../shortcut-keys.mjs";
+import { addResponse, environmentPrint, onlyReads, requestPrint } from "./response-log.mjs";
+import { compareView, entryLabel } from "./response-compare.js";
+import { closeFind, findBar, findStep, isFinding, openFind } from "./response-find.js";
+import { closeQuickFind, openQuickFind, quickFindOpen, rememberRecent, runQuickFind } from "./quick-find.js";
 const api = window.client;
+// Until the stored workspace is on the screen there is nothing to save, send or change.
+let ready = false, heldFocus = null;
+onHold((held) => {
+  if (held) heldFocus = document.activeElement;
+  for (const node of document.body.children) node.inert = held || !ready;
+  if (!held && document.activeElement === document.body && heldFocus?.isConnected) heldFocus.focus();
+});
+for (const node of document.body.children) node.inert = true;
 let state = {
     collections: [collection("My API Collection")],
     activeCollection: null,
@@ -96,7 +110,10 @@ let state = {
   subtabs = new Map(),
   realtimeSessions = new Map(),
   realtimeById = new Map(),
-  recentlyClosedTabs = [];
+  recentlyClosedTabs = [],
+  // Which two responses the Compare tab shows, and what a request answered before the app was opened.
+  compared = new Map(),
+  earlier = new Map();
 const key = (t) => `${t.cid}|${t.kind}|${t.id || ""}`;
 const c = () =>
   state.collections.find((c) => c.id === state.activeCollection) ||
@@ -176,6 +193,7 @@ function closeTab(t) {
       }, { id: "discardRequest", class: "danger" })
     ), async () => {
       await persist(t);
+      if (drafts.changed(t.cid, request)) return; // Edited while it was saved.
       drafts.discard(t.cid, t.id);
       finishCloseTab(t);
     }, tr("저장하고 닫기"));
@@ -702,7 +720,7 @@ function renderTabs() {
           e.stopPropagation();
           closeTab(t);
         },
-        { class: "close", "data-lucide": "x", title: tr("탭 닫기"), "aria-label": tr`${tabTitle(t)} 탭 닫기` },
+        { class: "close", "data-lucide": "x", title: withKeys(tr("탭 닫기"), "close-tab"), "aria-label": tr`${tabTitle(t)} 탭 닫기` },
       ),
     );
     root.append(tab);
@@ -711,7 +729,7 @@ function renderTabs() {
     button("", () => c() ? newRequest() : $("newCollection").click(), {
       class: "new-request-tab",
       "data-lucide": "plus",
-      title: c() ? tr("새 요청") : tr("새 컬렉션"),
+      title: c() ? withKeys(tr("새 요청"), "new-request") : tr("새 컬렉션"),
       "aria-label": c() ? tr("새 요청 탭 추가") : tr("새 컬렉션 만들기"),
     }),
   );
@@ -800,7 +818,9 @@ function showRequests() {
   else $("search").focus();
 }
 function drawView() {
-    if (active()?.kind === "request") lastRequest = state.activeTab;
+    const opened = active();
+    if (opened?.kind === "request") lastRequest = state.activeTab;
+    if (opened) rememberRecent(opened.kind === "runner" && c()?.activeRideId ? `${opened.cid}|ride|${c().activeRideId}` : state.activeTab);
     renderTree();
     renderTabs();
     renderRail();
@@ -1431,7 +1451,7 @@ async function sendRealtimeMessage(col, r) {
 function requestHeading(col, r, ...actions) {
   const save = button("", () => saveRequest({ cid: col.id, kind: "request", id: r.id }), {
     class: "request-save quiet",
-    title: tr("요청 저장 · ⌘S"),
+    title: withKeys(tr("현재 요청 저장"), "save-request"),
     "aria-label": tr("현재 요청 저장"),
   });
   save.append(icon("save"), el("span", { text: tr("저장") }));
@@ -1501,7 +1521,7 @@ function realtimeRequestView(col, r) {
         {
           class: session.id ? "realtime-connect" : "realtime-connect primary",
           "data-role": "realtime-connect",
-          title: tr("연결 전환 · ⌘Enter"),
+          title: withKeys(tr("연결 전환"), "send-request"),
         },
       ),
     ),
@@ -1702,7 +1722,7 @@ function realtimeRequestView(col, r) {
             class: "primary",
             disabled: !session.connected,
             "data-role": "realtime-send",
-            title: tr("메시지 보내기 · ⌘Enter"),
+            title: withKeys(tr("메시지 보내기"), "send-request"),
           },
         ),
       ),
@@ -1722,7 +1742,7 @@ async function quickMockRequest(col,requestDraft) {
   // unsaved method or URL edit. Save the request, not unrelated tabs.
   if(drafts.changed(col.id,target)){
     await persist({cid:col.id,kind:"request",id:target.id});
-    drafts.discard(col.id,target.id);
+    if(!drafts.changed(col.id,target)) drafts.discard(col.id,target.id);
   }
   const {method,path,created}=ensureEndpointMockRule(col,target);
   mark(col,{history:false});
@@ -1740,26 +1760,27 @@ async function quickMockRequest(col,requestDraft) {
     : tr("Mock 규칙을 열었습니다. 변경사항을 저장하세요."))+note);
 }
 
+const cancelSending = () => action(() => {
+  sending.cancelled = true;
+  return api.cancel();
+});
 function sendButton(col, r) {
   const mine = sending?.id === col.id + r.id;
   return button(
     mine ? "Cancel" : "Send",
     () =>
       mine
-        ? action(() => {
-            sending.cancelled = true;
-            return api.cancel();
-          })
+        ? cancelSending()
         : sendRequest(col, r),
     {
       id: "sendRequest",
       class: "primary",
       disabled: busy && !mine,
       title: mine
-        ? tr("요청 취소")
+        ? withKeys(tr("보내기 취소"), "cancel-request")
         : busy
           ? (sending ? tr("다른 요청이 끝난 뒤 보낼 수 있습니다.") : tr("Ride가 끝난 뒤 보낼 수 있습니다."))
-          : tr("요청 보내기 · ⌘Enter"),
+          : withKeys(tr("요청 보내기"), "send-request"),
     },
   );
 }
@@ -1990,25 +2011,27 @@ function requestNow(col, id) {
   if (!saved) throw Error(tr("삭제된 요청입니다."));
   return drafts.get(col.id, saved);
 }
+function renameRequest(col, id) {
+  askName(tr("요청 이름 변경"), requestNow(col, id).name, (name) => {
+    requestNow(col, id).name = name;
+    mark(col);
+    render();
+  });
+}
+function duplicateRequest(col, id) {
+  const copy = structuredClone(requestNow(col, id));
+  copy.id = crypto.randomUUID();
+  copy.name = copyName(copy.name, col.requests);
+  copy.manual = true;
+  delete copy.baseline;
+  col.requests.push(copy);
+  mark(col);
+  open("request", copy.id, col);
+}
 function requestMenu(col, { id, name: title }, anchor) {
   openMenu(title, [
-    button(tr("이름 변경"), () =>
-      askName(tr("요청 이름 변경"), requestNow(col, id).name, (name) => {
-        requestNow(col, id).name = name;
-        mark(col);
-        render();
-      }),
-    ),
-    button(tr("복제"), () => {
-      const copy = structuredClone(requestNow(col, id));
-      copy.id = crypto.randomUUID();
-      copy.name = copyName(copy.name, col.requests);
-      copy.manual = true;
-      delete copy.baseline;
-      col.requests.push(copy);
-      mark(col);
-      open("request", copy.id, col);
-    }),
+    button(tr("이름 변경"), () => renameRequest(col, id), { title: withKeys(tr("요청 이름 변경"), "rename-request") }),
+    button(tr("복제"), () => duplicateRequest(col, id), { title: withKeys(tr("요청 복제"), "duplicate-request") }),
     button(tr("폴더로 이동"), () => {
       let value = requestNow(col, id).group || "";
       modal(
@@ -2094,6 +2117,76 @@ function responseStatus(res, waiting) {
     details: [elapsed, `${(res.bytes || 0).toLocaleString(locale())} B`],
   });
 }
+const copyable = (res) => !!res?.body && !binaryType(res.headers, res.body);
+const copyResponse = (res) => action(async () => {
+  await api.copy(res.body);
+  status(tr("응답 본문을 복사했어요."));
+});
+// This session's responses, then the ones kept from before the app was opened.
+function responsesOf(col, r) {
+  const id = col.id + r.id;
+  if (!earlier.has(id)) {
+    earlier.set(id, []);
+    api["response-history"]?.(col.id, r.id).then((entries) => {
+      const past = entries.filter((entry) => entry.at < performance.timeOrigin);
+      if (!past.length) return;
+      earlier.set(id, past.map(({ at, ...entry }) => ({ ...entry, key: entry.id, time: at, past: true })));
+      if (["history", "compare"].includes(subtabs.get(id + "response"))) renderResponse(col, r);
+    }).catch((e) => status(e.message));
+  }
+  return [...history.filter((entry) => entry.id === id), ...earlier.get(id)];
+}
+// Track was cleared, so the responses kept there cannot be shown any more.
+window.addEventListener("free-rider:track-cleared", () => {
+  earlier.clear();
+  const opened = openedRequest();
+  if (opened && ["history", "compare"].includes(subtabs.get(opened.id + "response"))) renderResponse(opened.col, opened.r);
+});
+function compareResponses(col, r, choice = {}) {
+  const id = col.id + r.id;
+  compared.set(id, { left: null, right: null, ...choice });
+  subtabs.set(id + "response", "compare");
+  if (document.querySelector(".response-pane")) renderResponse(col, r);
+}
+// Both sides must be answers to the same request: the one on the screen now.
+function sendToCompare(col, r, environmentId) {
+  const target = structuredClone(col.environments.find((item) => item.id === environmentId)), here = structuredClone(env(col));
+  if (!target || busy) return;
+  // Editing goes on while the first answer is awaited; both get what was on the screen.
+  const frozen = structuredClone(col), request = structuredClone(r);
+  // The newest answer from the environment in use, if nothing was edited since.
+  const newest = responsesOf(col, r).find((entry) => entry.response?.status && entry.environmentId === here.id);
+  const current = newest?.sent.request === requestPrint(request, frozen) && newest.sent.environment === environmentPrint(here);
+  const go = async () => {
+    const ask = async (environment, more) => {
+      const answer = await sendRequest(frozen, request, { environment, fixed: true, ...more });
+      return !answer || answer.cancelled ? null : history.find((entry) => entry.response === answer);
+    };
+    const base = current ? newest : await ask(here);
+    const entry = base && await ask(target, { apart: true });
+    if (entry) compareResponses(col, r, { left: base.key, right: entry.key });
+  };
+  if (onlyReads(r.method)) return void go();
+  modal(tr`${target.name} 환경으로 보낼까요?`, el("div", {},
+    el("p", { text: tr`${r.method} 요청은 서버의 데이터를 바꿀 수 있어요.` }),
+    current ? null : el("p", { text: newest
+      ? tr`마지막 응답을 받은 뒤 요청이나 환경이 바뀌어서 ${here.name} 환경에도 다시 보내요.`
+      : tr`아직 받은 응답이 없어서 ${here.name} 환경에도 함께 보내요.` }),
+    el("p", { class: "hint", text: r.method + " " + r.url })), () => void go(), tr("보내기"));
+}
+function historyRows(col, r) {
+  const entries = responsesOf(col, r), now = entries.find((entry) => !entry.apart);
+  return el("div", { class: "response-history" }, entries.map((entry) => {
+    const kept = entry.past || entry.response;
+    return el("div", { class: "history-entry" },
+      el("span", { text: entryLabel(entry) }),
+      el("span", { class: "history-detail", text: `${entry.method} · ${entry.elapsed} ms` }),
+      entry === now ? el("span", { class: "history-detail", text: tr("지금 응답") })
+        : button(tr("지금 응답과 비교"), () => compareResponses(col, r, { left: entry.key }), {
+          class: "text-button", disabled: !kept, title: kept ? "" : tr("오래된 큰 응답이라 본문을 지웠어요"),
+        }));
+  }));
+}
 function responseView(col, r) {
   const id = col.id + r.id,
     res = responses.get(id),
@@ -2122,15 +2215,12 @@ function responseView(col, r) {
       },
     ),
     button("", () =>
-      action(async () => {
-        await api.copy(res.body);
-        status(tr("응답 본문을 복사했어요."));
-      }), {
+      copyResponse(res), {
       class: "icon-button",
-      title: tr("응답 본문 복사"),
+      title: withKeys(tr("응답 본문 복사"), "copy-response"),
       "aria-label": tr("응답 본문 복사"),
       "data-lucide": "copy",
-      disabled: !res?.body || !!binaryType(res.headers, res.body),
+      disabled: !copyable(res),
     }),
   );
   root.append(
@@ -2141,11 +2231,13 @@ function responseView(col, r) {
         [
           ["body", "Body"],
           ["headers", "Headers"],
+          ["history", "History"],
+          ["compare", "Compare"],
+          ["console", "Console"],
+          // Last, so the number keys of the others stay the same without it.
           ...(r.openapi || Object.keys(r.responses || {}).length
             ? [["schema", "Schema"]]
             : []),
-          ["history", "History"],
-          ["console", "Console"],
         ],
         tab,
         showTab,
@@ -2153,6 +2245,36 @@ function responseView(col, r) {
       tools,
     ),
   );
+  const bar = findBar(root, () => {
+    closeFind();
+    renderResponse(col, r);
+    document.querySelector('.response-pane .subtabs .active')?.focus();
+  });
+  if (bar) root.append(bar);
+  if (tab === "compare") {
+    root.append(compareView({
+      id,
+      entries: responsesOf(col, r),
+      choice: compared.get(id) || {},
+      environments: col.environments.filter((item) => item !== env(col)),
+      busy,
+      print: requestPrint(requestNow(col, r.id), col),
+      read: async (entry) => {
+        if (!entry.past) return entry.response;
+        try {
+          return await api["response-history-get"](entry.key);
+        } catch (error) {
+          // Track keeps a limited number: what it let go of is no longer offered.
+          earlier.set(id, (earlier.get(id) || []).filter((item) => item !== entry));
+          queueMicrotask(() => renderResponse(col, r));
+          throw error;
+        }
+      },
+      choose: (choice) => compareResponses(col, r, { ...compared.get(id), ...choice }),
+      sendTo: (environment) => sendToCompare(col, requestNow(col, r.id), environment),
+    }));
+    return root;
+  }
   if (tab === "console") {
     const entries = executionLogs.get(id) || [];
     root.append(button(tr("Console 지우기"), () => {executionLogs.delete(id); renderResponse(col, r);}, {class:"clear-console quiet", disabled: !entries.length}));
@@ -2166,16 +2288,9 @@ function responseView(col, r) {
     return root;
   }
   if (tab === "history") {
-    const entries = history.filter((h) => h.id === id);
-    root.append(
-      ...entries.map((h) =>
-        el("div", {
-          class: "history-entry",
-          text: `${h.at}  ${h.method}  ${h.status || (h.cancelled ? tr("취소됨") : tr("실패"))}  ${h.elapsed} ms`,
-        }),
-      ),
-    );
-    if (!entries.length)
+    const list = historyRows(col, r);
+    if (list.children.length) root.append(list);
+    else
       root.append(
         el("div", {
           class: "empty-response",
@@ -2192,7 +2307,7 @@ function responseView(col, r) {
     root.append(
       el("div", {
         class: "empty-response",
-        text: waiting ? tr("응답을 기다리고 있어요…") : tr("Send를 누르면 응답이 여기에 보여요. 단축키는 ⌘ Enter예요."),
+        text: waiting ? tr("응답을 기다리고 있어요…") : tr`Send를 누르면 응답이 여기에 보여요. 단축키는 ${shortcutKeys("send-request")[0]}예요.`,
       }),
     );
     return root;
@@ -2221,14 +2336,16 @@ function responseView(col, r) {
   );
   return root;
 }
-async function sendRequest(
-  col,
-  r,
+// `apart` keeps the answer out of the response area: it came from another environment, to compare.
+async function sendRequest(col, r, {
   fromRunner = false,
-  fixedEnvironment = null,
-  fixedInterceptors = null,
-) {
-  if (!fromRunner) r = drafts.get(col.id, r);
+  environment: fixedEnvironment = null,
+  interceptors: fixedInterceptors = null,
+  apart = false,
+  // `r` is a copy to send as it is, not the request being edited.
+  fixed = false,
+} = {}) {
+  if (!fromRunner && !fixed) r = drafts.get(col.id, r);
   if ((r.type || "http") !== "http") {
     if (fromRunner)
       throw Error(tr("실시간 요청은 Ride에서 실행할 수 없습니다."));
@@ -2237,17 +2354,25 @@ async function sendRequest(
   if (busy && !fromRunner) return;
   const environment = structuredClone(fixedEnvironment || env(col));
   const startedAt = performance.now();
+  // The open tab may be another request, whose Send button was waiting.
+  const redraw = () => {
+    const tab = active();
+    const shown = tab?.kind === "request" ? openRequest(tab) : r;
+    renderResponse(state.collections.find((x) => x.id === tab?.cid) || col, shown);
+  };
+  // Before it is sent: it may be edited while the answer is awaited.
+  const sent = { request: requestPrint(r, col), environment: environmentPrint(environment), url: r.url };
   if (!fromRunner) {
     busy = true;
     sending = { id: col.id + r.id, cancelled: false };
-    renderResponse(col, r);
+    redraw();
   }
   logExecution(col.id + r.id, "info", tr`${r.method} 요청 시작 · 환경 ${environment.name}`);
   // A collection variable or a script may stand in for it, so say it even when nothing fails.
   const off = offVariablesUsed(environment, [r, col.headers, col.authConfig, col.folders], fixedInterceptors || col.interceptors);
   if (off.length) logExecution(col.id + r.id, "info", tr`꺼 둔 환경변수라 쓰지 않음: ${off.join(", ")}`);
   status(tr`${r.name} 보내는 중…`);
-  let result;
+  let result, refused = false;
   try {
     result = await api.send(readyToSend(r), environment, col, structuredClone(fixedInterceptors || col.interceptors || {}));
     for(const line of result.logs || []) logExecution(col.id+r.id,"info",line);
@@ -2258,32 +2383,41 @@ async function sendRequest(
       `${r.name}: ${result.status}${result.variables.length ? tr` · 변수 저장: ${result.variables.join(", ")}` : ""}`,
     );
   } catch (e) {
-    const cancelled = fromRunner ? rideManualStop : sending.cancelled;
+    // The person said no to the address: nothing was sent, and nothing went wrong.
+    refused = !fromRunner && e.message.includes(tr("보내지 않았어요. 주소를 확인한 뒤 다시 보내요."));
+    const cancelled = fromRunner ? rideManualStop : sending.cancelled || refused;
     const elapsed = Math.round(performance.now() - startedAt);
     result = { status: 0, body: "", error: e.message, headers: {}, elapsed, cancelled };
     logExecution(col.id + r.id, cancelled ? "info" : "error", e.message);
-    if (cancelled) status(tr`${r.name} 요청을 취소했습니다.`);
+    if (refused) status(tr("보내지 않았어요. 주소를 확인한 뒤 다시 보내요."));
+    else if (cancelled) status(tr`${r.name} 요청을 취소했습니다.`);
     else if (fromRunner) status(tr`${r.name} 요청 실패: ${e.message}`);
     else showError(tr`${r.name} 요청 실패: ${e.message}`);
   }
-  responses.set(col.id + r.id, result);
-  history.unshift({
+  if (!apart && !refused) {
+    responses.set(col.id + r.id, result);
+    // Compare goes back to the newest pair, unless only the older side was chosen.
+    if (compared.get(col.id + r.id)?.right) compared.delete(col.id + r.id);
+  }
+  // What was not sent has no answer to show or to compare.
+  if (!refused) history = addResponse(history, {
     id: col.id + r.id,
-    at: new Date().toLocaleTimeString(locale()),
+    time: Date.now(),
+    environment: environment.name,
+    environmentId: environment.id,
+    apart,
+    sent,
     method: r.method,
     status: result.status,
     elapsed: result.elapsed,
     cancelled: result.cancelled,
+    response: result,
   });
-  history = history.slice(0, 100);
   if (fromRunner) render();
   else {
     busy = false;
     sending = null;
-    // The open tab may be another request, whose Send button was waiting.
-    const tab = active();
-    const shown = tab?.kind === "request" ? openRequest(tab) : r;
-    renderResponse(state.collections.find((x) => x.id === tab?.cid) || col, shown);
+    redraw();
   }
   return result;
 }
@@ -2609,18 +2743,20 @@ function beginSyncReview(col, result) {
   status(tr("변경 검토 후 반영할 엔드포인트를 선택하세요."));
 }
 async function saveCollectionTransaction(col,next) {
-  const before=structuredClone(col);
-  await inTurn(async()=>{
+  const before=structuredClone(col), kept=t=>t.cid!==col.id || t.kind!=="request" || next.requests.some(r=>r.id===t.id);
+  await saveInTurn(async()=>{
+    let written;
     const snapshot=await storeWorkspace(()=>{
       const value=structuredClone(state);
       // An AI tool may have changed this collection since `next` was made from it.
       if(JSON.stringify(col)!==JSON.stringify(before)) mergeObject(next,before,structuredClone(col));
+      written=structuredClone(col);
       value.collections=value.collections.map(c=>c.id===col.id?structuredClone(next):c);
-      value.tabs=value.tabs.filter(t=>t.cid!==col.id || t.kind!=="request" || next.requests.some(r=>r.id===t.id));
+      value.tabs=value.tabs.filter(kept);
       return value;
     });
-    for(const key of Object.keys(col)) delete col[key];
-    Object.assign(col,next);state.tabs=snapshot.tabs;
+    mergeChanged(col,written,next);
+    state.tabs=state.tabs.filter(kept);
     requestHistory.discardCollection(col.id);
     await markSaved(snapshot);
   });
@@ -2770,6 +2906,11 @@ function rideSummaryKey(col, ride) {
   return col.id + ":" + ride.id;
 }
 
+const stopRide = () => action(() => {
+  rideManualStop = true;
+  stopRun = true;
+  return api.cancel();
+});
 function runnerView(col) {
   const root = el("div", { class: "view-inner", "data-view": "runner" });
   const list = rides(col);
@@ -2787,11 +2928,7 @@ function runnerView(col) {
         busy ? tr("중지") : tr("Ride 실행"),
         () =>
           busy
-            ? action(() => {
-                rideManualStop = true;
-                stopRun = true;
-                return api.cancel();
-              })
+            ? stopRide()
             : runCollection(col, ride),
         { class: "primary", id: "runSelected" },
       ),
@@ -3060,9 +3197,7 @@ async function runCollection(col, ride = activeRide(col)) {
       const result = await sendRequest(
         runContext,
         request,
-        true,
-        runEnvironment,
-        runInterceptors,
+        { fromRunner: true, environment: runEnvironment, interceptors: runInterceptors },
       );
       rideStepResults.set(rideStepKey(col, ride, stepId), result);
       completed++;
@@ -3251,60 +3386,38 @@ function applyRequestHistory(direction) {
   status(direction === "redo" ? tr("변경을 다시 적용했습니다.") : tr("변경을 되돌렸습니다."));
   return true;
 }
-// Saves, and taking over what an AI tool saved, wait for each other.
-let turn = Promise.resolve();
-function inTurn(run) {
-  const task = turn.then(run);
-  turn = task.catch(() => {});
-  return task;
-}
 // How many writes of AI tools the page has taken over; main.cjs counts them. It
 // refuses a save that has not seen the last one, because that save would put an
 // older copy over it. `build` makes the workspace again after taking it over.
 let seenRevision;
 async function storeWorkspace(build) {
-  const workspace = document.querySelector(".workspace");
-  workspace.inert = true;
-  try {
-    for (;;) {
-      const snapshot = build();
-      snapshot.collapsed = [...collapsed];
-      const result = await api["workspace-save"](snapshot, { seen: seenRevision });
-      if (!result?.stale) return snapshot;
-      await mergeFromFile();
-    }
-  } finally {
-    workspace.inert = false;
+  if (!ready) throw Error(tr("저장된 작업을 아직 불러오지 않아서 저장하지 않았어요. 잠시 뒤 다시 저장해 주세요."));
+  for (;;) {
+    const snapshot = build();
+    snapshot.collapsed = [...collapsed];
+    const result = await api["workspace-save"](snapshot, { seen: seenRevision });
+    if (!result?.stale) return snapshot;
+    await mergeFromFile();
   }
 }
 function persist(only = null) {
-  return inTurn(async () => {
+  return saveInTurn(async () => {
     const snapshot = await storeWorkspace(() => drafts.snapshot(state, only));
     // Commit only after durable storage succeeds; preserve object references used by views.
-    for (const col of state.collections) {
-      const saved = snapshot.collections.find(c => c.id === col.id);
-      if (!saved) continue; // Added in the meantime, so it is not in the file.
-      for (const request of col.requests) {
-        if (only && (only.cid !== col.id || (only.id && only.id !== request.id))) continue;
-        const next = saved.requests.find(r => r.id === request.id);
-        if (!next) continue;
-        for (const name of Object.keys(request)) delete request[name];
-        Object.assign(request, structuredClone(next));
-      }
-    }
+    commitSaved(state, snapshot, only);
     await markSaved(snapshot);
     renderTabs();
   });
 }
-// `snapshot` is what has just reached the disk. Anything else is still unsaved.
+// `snapshot` has just reached the disk: everything except open request drafts, and
+// except what changed while it was written.
 async function markSaved(snapshot) {
   rememberSaved(snapshot);
   await countUnsaved();
 }
 async function countUnsaved() {
-  dirty.clear();
-  for (const col of state.collections)
-    if (savedCollections.get(col.id) !== savedForm(col) || col.requests.some(r => drafts.changed(col.id, r))) dirty.add(col.id);
+  dirty = unsavedCollections(state.collections, savedCollections, savedForm,
+    (col) => col.requests.some((r) => drafts.changed(col.id, r)));
   await api["set-dirty"](dirty.size > 0);
 }
 async function saveRequest(tab = active()) {
@@ -3320,18 +3433,18 @@ async function saveRequest(tab = active()) {
   }
   await action(async () => {
     await persist(tab);
-    drafts.discard(col.id, target.id);
+    if (!drafts.changed(col.id, target)) drafts.discard(col.id, target.id);
     render();
     status(tr`${target.name} 요청을 저장했습니다.`);
   });
 }
-async function save() {
-  await action(async () => {
-    await persist();
-    render();
-    status(tr("워크스페이스를 저장했습니다."));
-  });
+async function saveEverything() {
+  await persist();
+  render();
+  status(tr("워크스페이스를 저장했습니다."));
 }
+setSaver(saveEverything);
+const save = () => action(saveEverything);
 // Shared files are written from saved requests, so open edits are saved first
 // instead of being left out without a word.
 function shareDialog(col, title, share, label = tr("저장")) {
@@ -3426,7 +3539,7 @@ function newCollectionFlow() {
     el(
       "div",
       { class: "actions" },
-      button(tr("빈 컬렉션으로 시작"), startBlankCollection),
+      button(tr("빈 컬렉션으로 시작"), startBlankCollection, { "data-first": "" }),
       button(tr("OpenAPI로 시작하기"), startOpenApiCollection, { class: "primary" }),
     ),
     () => true,
@@ -3485,43 +3598,35 @@ $("environmentSelect").onchange = (e) => {
   render();
   void syncRunningMockEnvironment(collection);
 };
-$("shortcuts").onclick = () =>
+function showShortcuts() {
   modal(
     tr("키보드 단축키"),
-    el(
-      "div",
-      { class: "shortcut-list" },
-      ...[
-        tr("요청 보내기"),
-        "⌘ / Ctrl + Enter",
-        tr("현재 요청 저장"),
-        "⌘ / Ctrl + S",
-        tr("워크스페이스 저장"),
-        "⇧ + ⌘ / Ctrl + S",
-        tr("요청 편집 되돌리기"),
-        "⌘ / Ctrl + Z",
-        tr("요청 편집 다시 적용"),
-        "⇧ + ⌘ / Ctrl + Z",
-        tr("새 요청 / 탭"),
-        "⌘ / Ctrl + N / T",
-        tr("탭 닫기"),
-        "⌘ / Ctrl + W",
-        tr("닫은 탭 다시 열기"),
-        "⇧ + ⌘ / Ctrl + T",
-        tr("다음 / 이전 탭"),
-        "Ctrl + Tab / Ctrl + ⇧ + Tab",
-        tr("다음 / 이전 탭 (Mac)"),
-        "⌘ + ⌥ + → / ←",
-        tr("탭 바로 가기 (9 = 마지막)"),
-        "⌘ / Ctrl + 1–9",
-        tr("요청 검색"),
-        "⌘ / Ctrl + K",
-        ...(api.language ? [tr("설정 열기"), "⌘ / Ctrl + ,"] : []),
-      ].map((text) => el("span", { text })),
-    ),
+    el("div", { class: "shortcut-groups" }, shortcutGroups({ settings: !!api.language }).map(({ title, items }) =>
+      el("section", {}, el("h3", { text: title }), el("dl", {}, items.flatMap(({ label, keys }) => [
+        el("dt", { text: label }), el("dd", {}, keys.map((text) => el("kbd", { text }))),
+      ]))))),
     () => true,
     tr("닫기"),
   );
+}
+$("shortcuts").onclick = showShortcuts;
+$("quickFindButton").onclick = () => openQuickFind(quickFindItems());
+// Hints of the buttons written in index.html.
+function showKeysInHints() {
+  for (const [id, label, shortcut] of [
+    ["saveWorkspace", tr("모두 저장"), "save-workspace"],
+    ["quickFindButton", tr("빠른 찾기"), "quick-find"],
+    ["search", tr("목록에서 요청 찾기"), "filter-requests"],
+    ["newRequest", tr("새 요청"), "new-request"],
+    ["environmentSelect", tr("요청에 사용할 환경"), "switch-environment"],
+    ["envButton", tr("환경변수 설정"), "environments"],
+    ["importCollectionFile", tr("컬렉션 파일 가져오기"), "import-collection"],
+    ["settingsButton", tr("설정"), "settings"],
+    ["shortcuts", tr("키보드 단축키"), "shortcuts"],
+    ["sidebarResizer", tr("두 번 누르면 접거나 펼쳐요"), "toggle-sidebar"],
+  ]) $(id).title = withKeys(label, shortcut);
+}
+showKeysInHints();
 function showSettings() {
   const picker = select(languageChoice(), [
     ["system", tr("시스템 언어 따르기")],
@@ -3550,6 +3655,7 @@ $("settingsButton").onclick = showSettings;
 $("settingsButton").hidden = !api.language; // The browser demo has its own language switch.
 window.addEventListener("free-rider:language", () => {
   bodyViews = new WeakMap();
+  showKeysInHints();
   // Review notes are sentences, so write them again in the new language.
   for (const [id, pending] of syncReviews) {
     if (!state.collections.some((item) => item.id === id)) continue;
@@ -3563,31 +3669,176 @@ window.addEventListener("free-rider:language", () => {
   status(tr("화면 언어를 바꿨습니다."));
   showSettings();
 });
-// Behind an open dialog, a question of an AI tool included, nothing may change.
-const dialogOpen = () => !!document.querySelector("dialog[open]");
-function handleAppShortcut(shortcut) {
-  if (dialogOpen()) return;
-  closeMenus(); // What a menu was opened for may be gone after the shortcut.
-  if (shortcut === "save-request") void saveRequest();
-  else if (shortcut === "save-workspace") void save();
-  else if (shortcut === "new-request" || shortcut === "new-tab") newRequest();
-  else if (shortcut === "close-tab" && active()) closeTab(active());
-  else if (shortcut === "restore-tab") reopenClosedTab();
-  else if (shortcut === "tab-next") cycleTab(1);
-  else if (shortcut === "tab-previous") cycleTab(-1);
-  else if (shortcut.startsWith("select-tab-"))
-    selectTab(numberedTabIndex(state.tabs.length, Number(shortcut.slice(-1))));
-  else if (shortcut === "search") {
-    window.dispatchEvent(new Event("free-rider:show-sidebar"));
-    $("search").focus();
-  }
-  else if (shortcut === "settings" && api.language) showSettings();
-  else if (shortcut === "send-request" && active()?.kind === "request") {
-    const col = c(), request = col.requests.find((r) => r.id === active().id);
+// The open request with its unsaved edits, or null on every other screen.
+function openedRequest() {
+  const tab = active(), col = c();
+  const saved = tab?.kind === "request" && col.requests.find((item) => item.id === tab.id);
+  return saved ? { col, r: drafts.get(col.id, saved), id: col.id + saved.id } : null;
+}
+// The Nth choice of the tab row in one half of the request screen.
+const pressSubtab = (half, number) =>
+  document.querySelectorAll(`#view ${half} > .subtabs button, #view ${half} > .response-toolbar .subtabs button`)[number - 1]?.click();
+const focusField = (id) => { $(id)?.focus(); $(id)?.select?.(); };
+const REQUEST_COMMANDS = {
+  "send-request": ({ col, r }) => {
     // In the message box the same keys send the message, not the connection button.
-    if (document.activeElement?.dataset.role === "realtime-message") action(() => sendRealtimeMessage(col, request));
-    else sendRequest(col, request);
+    if (document.activeElement?.dataset.role === "realtime-message") void action(() => sendRealtimeMessage(col, r));
+    else void sendRequest(col, r);
+  },
+  "save-request": () => void saveRequest(),
+  "duplicate-request": ({ col, r }) => duplicateRequest(col, r.id),
+  "rename-request": ({ col, r }) => renameRequest(col, r.id),
+  "focus-url": () => focusField("requestUrl"),
+  "copy-response": ({ id }) => {
+    if (copyable(responses.get(id))) void copyResponse(responses.get(id));
+    else status(tr("복사할 응답 본문이 없어요."));
+  },
+  "compare-response": ({ col, r, id }) => {
+    if (document.querySelector(".response-pane")) compareResponses(col, r, compared.get(id));
+  },
+};
+const COMMANDS = {
+  "cancel-request": () => {
+    if (sending) void cancelSending();
+    else if (busy) void stopRide();
+    else status(tr("보내는 중인 요청이 없어요."));
+  },
+  "save-workspace": () => void save(),
+  "new-request": () => newRequest(),
+  "new-folder": () => c() ? newFolder(c()) : newCollectionFlow(),
+  "import-collection": () => void importCollection(),
+  "quick-find": () => openQuickFind(quickFindItems()),
+  "switch-environment": () => c() && openQuickFind(environmentItems(c()), { placeholder: tr("바꿀 환경 찾기"), recents: false }),
+  environments: () => c() && open("environments"),
+  "filter-requests": () => {
+    window.dispatchEvent(new Event("free-rider:show-sidebar"));
+    focusField("search");
+  },
+  "toggle-sidebar": () => window.dispatchEvent(new Event("free-rider:toggle-sidebar")),
+  settings: () => api.language && showSettings(),
+  shortcuts: showShortcuts,
+  "close-tab": () => active() && closeTab(active()),
+  "restore-tab": reopenClosedTab,
+  "tab-next": () => cycleTab(1),
+  "tab-previous": () => cycleTab(-1),
+  "move-tab-left": () => moveTabByOffset(state.activeTab, -1),
+  "move-tab-right": () => moveTabByOffset(state.activeTab, 1),
+  "find-response": () => {
+    const opened = openedRequest();
+    // From the request list, or without a response area, the same keys look in the list.
+    if (!opened || !document.querySelector(".response-pane") || document.activeElement?.closest("#tree")) return COMMANDS["filter-requests"]();
+    openFind();
+    renderResponse(opened.col, opened.r);
+    focusField("responseFind");
+  },
+  "find-next": () => isFinding() ? findStep(1) : COMMANDS["find-response"](),
+  "find-previous": () => isFinding() ? findStep(-1) : COMMANDS["find-response"](),
+};
+// Behind an open dialog, a question of an AI tool included, nothing may change.
+// Quick find is one too, but takes some of the keys itself.
+const behindDialog = () => !!document.querySelector("dialog[open]:not(#quickFind)");
+// The keys, the macOS menu and quick find all come through here.
+function handleAppShortcut(shortcut) {
+  if (!ready) return;
+  // Cancelling changes nothing that is being saved.
+  if (isHeld() && shortcut !== "cancel-request") return whenFree(() => handleAppShortcut(shortcut));
+  if (behindDialog()) return;
+  if (quickFindOpen()) {
+    // The same keys close it again, and ⌘Enter sends or runs what is chosen.
+    if (shortcut === "quick-find") closeQuickFind();
+    if (shortcut === "send-request") runQuickFind();
+    return;
   }
+  closeMenus(); // What a menu was opened for may be gone after the shortcut.
+  const [, name, number] = /^(.+?)-?(\d)?$/.exec(shortcut);
+  if (name === "select-tab") selectTab(numberedTabIndex(state.tabs.length, Number(number)));
+  else if (name === "request-tab") pressSubtab(":is(.request-pane, .realtime-config-pane)", number);
+  else if (name === "response-tab") pressSubtab(".response-pane", number);
+  else if (REQUEST_COMMANDS[name]) {
+    const opened = openedRequest();
+    if (opened) REQUEST_COMMANDS[name](opened);
+    else status(tr("요청 탭을 열면 쓸 수 있어요."));
+  } else COMMANDS[name]?.();
+}
+
+/* ---- Everything quick find can open or run ---- */
+function environmentItems(col) {
+  return col.environments.map((item) => ({
+    key: `${col.id}|env|${item.id}`, name: item.name, place: tr("이 환경으로 바꾸기"), kind: col.title, icon: "sliders-horizontal",
+    words: "environment", current: item.id === env(col).id,
+    run: () => {
+      state.activeCollection = col.id;
+      rememberRecent(`${col.id}|env|${item.id}`);
+      selectEnvironment(col, item.id);
+      render();
+      void syncRunningMockEnvironment(col);
+      status(tr`${item.name} 환경을 사용해요.`);
+    },
+  }));
+}
+function quickFindItems() {
+  const here = c(), items = [];
+  const opens = (kind, id, col, rest) => ({
+    key: key({ cid: col.id, kind, id }), current: state.activeTab === key({ cid: col.id, kind, id }), run: () => open(kind, id, col), ...rest,
+  });
+  for (const col of here ? [here, ...state.collections.filter((item) => item !== here)] : []) {
+    for (const saved of col.requests) {
+      const r = drafts.peek(col.id, saved.id) || saved, type = requestTypeLabel(r);
+      items.push(opens("request", r.id, col, {
+        name: r.name, place: r.url, words: `${type} ${r.type || "http"}`, method: type, kind: [col.title, r.group].filter(Boolean).join(" / "),
+        runNow: (r.type || "http") === "http" && !busy
+          ? { label: tr`${env(col).name} 환경으로 ${r.method} 보내기`, run: () => { open("request", r.id, col); void sendRequest(col, saved); } } : null,
+      }));
+    }
+    items.push(opens("overview", null, col, { name: col.title, kind: tr("컬렉션"), words: "collection", icon: "hexagon" }));
+    for (const { path } of col.folders)
+      items.push(opens("folder", path, col, { name: path.split("/").at(-1), place: path.includes("/") ? path : "", kind: `${col.title} · ${tr("폴더")}`, words: "folder", icon: "folder" }));
+    items.push(...environmentItems(col));
+    // Read as stored: asking run-plan.mjs would add a first course to a collection without one.
+    for (const ride of col.rides || []) {
+      const show = () => {
+        if (!busy && ride.id !== col.activeRideId) { selectRide(col, ride.id); mark(col); }
+        open("runner", null, col);
+      };
+      items.push({
+        key: `${col.id}|ride|${ride.id}`, name: ride.name, kind: `${col.title} · Ride`, words: "ride course", icon: "play",
+        current: active()?.kind === "runner" && col === here && ride.id === col.activeRideId, run: show,
+        runNow: busy ? null : { label: tr("Ride 실행"), run: () => { show(); void runCollection(col, activeRide(col)); } },
+      });
+    }
+  }
+  const command = (id) => ({ key: "command|" + id, name: shortcutLabel(id), action: true, command: id, words: id.replaceAll("-", " "), kind: tr("동작"), run: () => handleAppShortcut(id) });
+  const onRequest = openedRequest() ? Object.keys(REQUEST_COMMANDS) : [];
+  items.push(...[
+    "new-request", ...onRequest, ...(openedRequest() ? ["find-response"] : []), ...(busy ? ["cancel-request"] : []),
+    ...(here ? ["new-folder"] : []), "save-workspace", "switch-environment", "filter-requests",
+    "toggle-sidebar", "restore-tab", ...(active() ? ["close-tab"] : []), "import-collection",
+    ...(api.language ? ["settings"] : []), "shortcuts",
+  ].map(command));
+  const screens = [
+    ["environments", tr("환경변수 설정"), "sliders-horizontal", "environment variables"], ["runner", "Ride", "play", "run"],
+    ["mock", "Mock Server", "server", ""], ["git", "Git", "git-branch", "commit"],
+    ["spec", "OpenAPI", "braces", "swagger sync"], ["scripts", "Interceptors", "code", "scripts"],
+  ];
+  if (here) for (const [kind, name, icon, words] of screens)
+    items.push(opens(kind, null, here, { name, icon, words, kind: tr("메뉴"), action: true, command: kind === "environments" ? kind : null }));
+  // Buttons that live in other files are pressed like a person would.
+  for (const [id, name, icon, words] of [
+    ["networkButton", "Track", "activity", "network history"], ["announcementButton", tr("공지"), "bell", "news"],
+    ["newCollection", tr("새 컬렉션"), "plus", "collection"], ["exportActiveCollection", tr("현재 컬렉션 내보내기"), "file-down", "export share"],
+    ["mcpButton", tr("MCP 열기"), "server", "mcp ai agent claude codex cursor"], ["updateButton", tr("업데이트 확인"), "arrow-down", "update version"],
+  ]) {
+    const control = $(id);
+    const inMenu = control?.closest("[popover]");
+    if (control && !control.disabled && (inMenu || control.getClientRects().length))
+      items.push({ key: "button|" + id, name, icon, words, kind: tr("동작"), action: true, run: () => control.click() });
+  }
+  if (openedRequest()) items.push({
+    key: "button|layout", name: state.layout === "vertical" ? tr("응답을 오른쪽에 보기") : tr("응답을 아래에 보기"),
+    icon: state.layout === "vertical" ? "panel-right" : "panel-bottom", words: "layout", kind: tr("동작"), action: true,
+    run: () => document.querySelector(".layout-toggle")?.click(),
+  });
+  return items;
 }
 api.onShortcut(handleAppShortcut);
 api.onSaveBeforeClose?.(() =>
@@ -3597,21 +3848,21 @@ api.onSaveBeforeClose?.(() =>
   }),
 );
 document.addEventListener("keydown", (e) => {
-  if (dialogOpen()) return;
+  if (!ready || behindDialog() || quickFindOpen()) return;
   if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "z" && active()?.kind === "request") {
     if (!undoesRequestEdit(document.activeElement)) return;
     e.preventDefault();
-    applyRequestHistory(e.shiftKey ? "redo" : "undo");
+    whenFree(() => applyRequestHistory(e.shiftKey ? "redo" : "undo"));
     return;
   }
   // Fallback for keyboard events not intercepted by Electron (also useful in smoke tests).
   const shortcut = resolveShortcut({
     type: "keyDown", key: e.key, meta: e.metaKey, control: e.ctrlKey,
-    shift: e.shiftKey, alt: e.altKey,
+    shift: e.shiftKey, alt: e.altKey, code: e.code,
   });
   if (!shortcut) return;
   e.preventDefault();
-  handleAppShortcut(shortcut);
+  if (!e.repeat || repeats(shortcut)) handleAppShortcut(shortcut);
 });
 // Network panel is a separate module: pass only the entry ID over this event.
 // Actual response capture and secret scrubbing happen in the Electron main process.
@@ -3808,27 +4059,36 @@ function showLoadError(error) {
     tr("다시 시도"),
   );
 }
-async function loadWorkspace() {
-  let loadError = null;
-  seenRevision = await api["workspace-revision"]?.();
-  const saved = await api["workspace-load"]().catch((e) => {
-    loadError = e;
-    return null;
+function showDrawError(error) {
+  modal(
+    tr("마지막에 보던 탭을 열지 못했어요"),
+    el("div", {},
+      el("p", { text: tr("저장한 작업은 그대로 있어요. 왼쪽 목록에서 다른 요청을 골라 이어서 쓸 수 있어요.") }),
+      el("p", { class: "hint", text: tr("더 새 버전에서 만든 탭일 수 있어요. 앱을 업데이트한 뒤 다시 열어 보세요.") }),
+      el("p", { class: "hint", text: error.message }),
+    ),
+    () => true,
+    tr("닫기"),
+  );
+}
+// What the page starts with, and shows when the stored workspace cannot be read.
+const emptyWorkspace = structuredClone(state);
+function applyWorkspace(saved) {
+  if (!Array.isArray(saved.collections)) throw Error(tr("작업 공간 파일의 형식이 올바르지 않아요."));
+  const legacyInterceptors = saved.globalScripts;
+  saved.collections.forEach((col) => {
+    if (!col.interceptors && legacyInterceptors)
+      col.interceptors = structuredClone(legacyInterceptors);
+    normalize(col);
   });
-  if (saved && Array.isArray(saved.collections)) {
-    state = saved;
-    const legacyInterceptors = state.globalScripts;
-    state.collections.forEach((col) => {
-      if (!col.interceptors && legacyInterceptors)
-        col.interceptors = structuredClone(legacyInterceptors);
-      normalize(col);
-    });
-    delete state.globalScripts;
-    state.selectedEnvironments ||= {};
-    state.tabs ||= [];
-    state.layout ||= "vertical";
-    collapsed = new Set(state.collapsed || []);
-  }
+  delete saved.globalScripts;
+  saved.selectedEnvironments ||= {};
+  saved.tabs ||= [];
+  saved.layout ||= "vertical";
+  state = saved;
+  collapsed = new Set(state.collapsed || []);
+}
+function drawWorkspace() {
   if (state.collections.length) {
     state.activeCollection ||= state.collections[0].id;
     if (!state.activeTab) open("overview");
@@ -3838,9 +4098,46 @@ async function loadWorkspace() {
     state.activeTab = null;
     render();
   }
+}
+async function loadWorkspace() {
+  ready = false;
+  // In turn, so that what an AI tool saves meanwhile is taken over afterwards.
+  const { loadError, drawError } = await takeTurn(readWorkspace);
+  // From here on a save is taken from this page, and a command that waited for it runs.
+  await api["workspace-ready"]?.(!loadError);
+  if (loadError) return showLoadError(loadError);
+  if (drawError) showDrawError(drawError);
+  void reconnectRepositories();
+}
+async function readWorkspace() {
+  let loadError = null, drawError = null;
+  try {
+    seenRevision = await api["workspace-revision"]?.();
+    const saved = await api["workspace-load"]();
+    if (saved) applyWorkspace(saved);
+  } catch (error) {
+    loadError = error;
+    state = structuredClone(emptyWorkspace);
+  }
+  try {
+    drawWorkspace();
+  } catch (error) {
+    try {
+      // Mostly one open tab this version cannot show. The rest of the work is there.
+      state.activeTab = null;
+      render();
+      drawError = error;
+    } catch {
+      loadError ||= error;
+      state = structuredClone(emptyWorkspace);
+      // Whatever happens here, the page must answer and say why.
+      try { drawWorkspace(); } catch (last) { console.error(last); }
+    }
+  }
   rememberSaved();
-  if (loadError) showLoadError(loadError);
-  else void reconnectRepositories();
+  ready = true;
+  for (const node of document.body.children) node.inert = isHeld();
+  return { loadError, drawError };
 }
 // An AI tool changed the saved workspace. What it changed is put into the one on
 // screen; what the person changed or is typing stays (merge-saved.mjs).
@@ -3849,7 +4146,7 @@ document.addEventListener("compositionstart", () => { composing = true; });
 document.addEventListener("compositionend", () => { composing = false; });
 async function mergeFromFile() {
   const revision = await api["workspace-revision"]();
-  const saved = await api["workspace-load"]();
+  const saved = await api["workspace-load"]({ peek: true });
   if (!Array.isArray(saved?.collections)) throw Error(tr("저장된 작업 공간을 다시 읽지 못했어요."));
   const theirs = saved.collections.map(normalize);
   // Drawing the page again would end a Korean letter that is still being put together.
@@ -3878,7 +4175,8 @@ async function mergeFromFile() {
   return changed;
 }
 async function takeSavedWorkspace() {
-  const changed = await inTurn(async () =>
+  // Without holding the page still: putting it together is one step, and typing goes on.
+  const changed = await takeTurn(async () =>
     await api["workspace-revision"]() === seenRevision ? null : mergeFromFile());
   if (!changed) return;
   if (changed.added.size) void reconnectRepositories();

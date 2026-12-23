@@ -129,7 +129,9 @@ function strictUrl(value) {
 }
 function redactNetworkEntry(entry, mask = (value) => value) {
   const { hidden, ...safe } = structuredClone(entry || {});
-  const old = isOldRecord(entry), request = safe.request || {}, response = safe.response || {};
+  const old = isOldRecord(entry), request = safe.request || {};
+  // The hash would let somebody try out what a hidden part of the body is.
+  const { bodyHash: _hash, ...response } = safe.response || {};
   const headers = (value) => old
     ? Object.fromEntries(Object.entries(value || {}).map(([name, item]) => [name, PLAIN_HEADERS.has(name.toLowerCase()) ? item : REDACTED]))
     : redactHeaders(value);

@@ -23,7 +23,7 @@ async function run({ js, poll, screenshot }) {
     await js(`new Promise(resolve=>setTimeout(resolve,60))`);
     await check(place);
   };
-  const cancel = () => js(`document.querySelector('#dialog').close(); document.querySelector('#itemMenu')?.hidePopover()`);
+  const cancel = () => js(`document.querySelectorAll('dialog[open]').forEach(node=>node.close()); document.querySelector('#itemMenu')?.hidePopover()`);
   // Opens each item of a list that is drawn again after every click.
   const each = async (selector, reset) => {
     if (reset) await js(`document.querySelector(${JSON.stringify(reset)}).click()`);
@@ -45,7 +45,7 @@ async function run({ js, poll, screenshot }) {
   await cancel();
   await each(".overview-item button", "#collectionHome");
   for (const name of ["#envButton", "#specButton", "#gitButton", "#runnerButton", "#mockButton"]) await press(name);
-  for (const name of ["#newCollection", "#newRequest", "#shortcuts", "#exportActiveCollection", "#tree .more"]) {
+  for (const name of ["#newCollection", "#newRequest", "#quickFindButton", "#shortcuts", "#exportActiveCollection", "#tree .more"]) {
     await press(name);
     await cancel();
   }

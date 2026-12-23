@@ -8,7 +8,7 @@ MCP opens on this computer only and refuses web pages. Secrets such as Auth, env
 
 MCP is **on from the start**. The app says so once, at the bottom right of the window.
 
-- To turn it off or on, click **MCP on** at the bottom right and change **Turn on MCP**. **Settings** also has **Open MCP**.
+- To turn it off or on, click **MCP on** at the bottom right and change **Turn on MCP**. **Settings** and [quick find](./requests.md#quick-find) also have **Open MCP**.
 - Once you turn it off, it stays off until you turn it on again, also after a restart or an update.
 - Address: `http://127.0.0.1:48173/mcp`
 
@@ -77,7 +77,7 @@ AI tools cannot save while the app has unsaved edits. Click **Save all** first. 
 ### Requests you send yourself {#own-requests}
 
 - A value that an AI tool's request saved with `extract` does not replace a variable that already has a value. It is used only for names that had none.
-- If you send a request to a new server in a collection an AI tool changed, the app checks that address with you once before sending.
+- If you send a request to a new server in a collection an AI tool changed, the app checks that address with you once before sending. This includes **Compare with another environment**. If you refuse, nothing is sent and nothing is added to the comparison.
 
 ## Secrets {#secrets}
 

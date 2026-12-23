@@ -17,7 +17,7 @@ async function start() {
   await fs.writeFile(specPath,JSON.stringify({openapi:"3.0.3",info:{title:"File fixture",version:"1"},paths:{"/file-test":{get:{summary:"File endpoint",responses:{"200":{description:"OK"}}}}}}));
   server = http.createServer((req, res) => {
     res.setHeader("Content-Type", "application/json");
-    if (require("./spec-auth-smoke.cjs").serve(req, res) || require("./request-screen-smoke.cjs").serve(req, res)) return;
+    if (require("./spec-auth-smoke.cjs").serve(req, res) || require("./request-screen-smoke.cjs").serve(req, res) || require("./daily-smoke.cjs").serve(req, res) || require("./window-smoke.cjs").serve(req, res) || require("./dialog-smoke.cjs").serve(req, res)) return;
     if (req.url === "/spec") return res.end(JSON.stringify({
       openapi:"3.0.3",info:{title:"Fixture",version:"1"},
       servers:[{url:"/api"}],paths:{"/review-test":{get:{summary:"Review fixture",responses:{"200":{description:"OK"}}}}}
@@ -130,8 +130,8 @@ async function run(win) {
   await poll(() => js("Boolean(window.appReady)"));
   await js("window.appReady");
   await require("./mcp-smoke.cjs").notice({ js, poll, screenshot });
-  // SMOKE_ONLY=mcp runs one group of checks while working on it.
-  if (process.env.SMOKE_ONLY) return require(`./${process.env.SMOKE_ONLY}-smoke.cjs`).run({ js, poll, win, baseUrl, screenshot });
+  // SMOKE_ONLY=daily runs one group of checks while working on it.
+  if (process.env.SMOKE_ONLY) return require(`./${process.env.SMOKE_ONLY}-smoke.cjs`).run({ js, poll, win, baseUrl, screenshot, workspacePath });
   if(!await js(`!!document.querySelector("[data-view=overview]")&&document.querySelector("#activeTitle").textContent==="Workspace API"`))throw Error("Overview did not initialize");
   await js(`document.querySelector('#newCollection').click(); if (![...document.querySelectorAll('#dialogContent button')].some(b=>b.textContent==='OpenAPI로 시작하기')) throw new Error('OpenAPI collection start option missing'); document.querySelector('#dialogCancel').click()`);
   if (await js(`document.querySelector('#dialog').open`))
@@ -338,10 +338,14 @@ async function run(win) {
   await poll(()=>js(`document.querySelector('[data-view=git]').textContent.includes('최근 컬렉션 커밋')`));
   await screenshot("git");
   await require("./request-screen-smoke.cjs").run({ js, poll, win, baseUrl });
+  await require("./daily-smoke.cjs").run({ js, poll, win, baseUrl, screenshot });
   await require("./language-smoke.cjs").run({ js, poll, screenshot });
   await require("./git-create-smoke.cjs").run({ js, poll, win, gitPath });
   await require("./spec-auth-smoke.cjs").run({ js, poll, baseUrl, win });
-  await require("./mcp-smoke.cjs").run({ js, poll, win, screenshot });
+  await require("./mcp-smoke.cjs").run({ js, poll, win, screenshot, workspacePath });
+  await require("./dialog-smoke.cjs").run({ js, poll, win, baseUrl, workspacePath });
+  // Last: it closes the window.
+  await require("./window-smoke.cjs").run({ js, poll, win, baseUrl, workspacePath });
   server.close();
   await removeTemp(path.dirname(workspacePath));
   return "Native tabs, Network panel, Ride login chain with Cookie Jar, multiple scenarios, inherited auth, environments and IPC passed";
@@ -364,4 +368,4 @@ async function poll(fn) {
   }
   throw Error("UI test timed out");
 }
-module.exports = { chooseFile:options=>options.title==="환경 파일 연결"?envPath:options.filters?.[0]?.name==="OpenAPI"?specPath:options.properties?.includes("openDirectory")?gitPath:null, start, fixture, run, workspacePath };
+module.exports = { chooseFile:options=>options.title==="환경 파일 연결"||options.filters?.[0]?.name==="Environment"?envPath:options.filters?.[0]?.name==="OpenAPI"?specPath:options.properties?.includes("openDirectory")?gitPath:null, start, fixture, run, workspacePath };

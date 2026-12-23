@@ -5,6 +5,8 @@ export const SCENARIOS = Object.freeze([
   { id: 'orders', name: 'Orders', method: 'GET', path: '/orders' },
 ]);
 const ORIGIN = 'https://api.freerider.example';
+// A second environment that answers a little differently, to compare with.
+const STAGING = 'https://staging.freerider.example';
 const TOKEN = 'demo-token-not-a-real-credential';
 const sampleOrders = [
   { id: 'FR-1042', item: 'Studio headphones', total: 129, currency: 'USD', status: 'paid' },
@@ -40,7 +42,10 @@ export function createWorkspace({ view = 'request', samples = null } = {}) {
       ...(view === 'ride' ? { rides: [clone(COURSE)], activeRideId: COURSE.id } : {}),
       folders: [], vars: [], headers: [], authConfig: { type: 'none' },
       interceptors: { enabled: false, before: '', after: '' },
-      environments: [{ id: 'demo-env', name: 'Sandbox', values: { baseUrl: ORIGIN } }],
+      environments: [
+        { id: 'demo-env', name: 'Sandbox', values: { baseUrl: ORIGIN } },
+        { id: 'demo-staging', name: 'Staging', values: { baseUrl: STAGING } },
+      ],
       defaultEnvironment: 'demo-env',
     }],
     activeCollection: 'demo-store',
@@ -94,7 +99,7 @@ export function createDemoClient({ delay = 420, onEvent = () => {}, copy, view =
         const body = JSON.stringify(data, null, 2);
         const result = {
           status, body, elapsed: Date.now() - started, bytes: new TextEncoder().encode(body).length,
-          headers: { 'content-type': 'application/json', 'x-free-rider-demo': 'true' },
+          headers: { 'content-type': 'application/json', 'x-free-rider-demo': 'true', 'x-request-id': crypto.randomUUID() },
           variables, tests: [],
           logs: ['Simulated response. No external network request was made.'],
         };
@@ -112,7 +117,8 @@ export function createDemoClient({ delay = 420, onEvent = () => {}, copy, view =
       let url;
       try { url = new URL(resolve(request.url)); }
       catch { return respond(400, { error: 'invalid_url', message: 'Use {{baseUrl}} and a sample endpoint.' }); }
-      if (url.origin !== ORIGIN || url.username || url.password) {
+      const staging = url.origin === STAGING;
+      if (url.origin !== ORIGIN && !staging || url.username || url.password) {
         return respond(403, { error: 'demo_origin_only', message: `This sandbox only simulates ${ORIGIN}. No request was sent.` });
       }
       for (const row of rows(request.query)) {
@@ -139,13 +145,14 @@ export function createDemoClient({ delay = 420, onEvent = () => {}, copy, view =
       if (!runtime.authToken || auth?.type !== 'bearer' || resolve(auth.token) !== TOKEN) {
         return respond(401, { error: 'unauthorized', message: 'Send Login first. Its demo token is captured as {{authToken}} for the next request.' });
       }
-      if (route.id === 'profile') return respond(200, clone(profile));
+      if (route.id === 'profile') return respond(200, staging ? { ...profile, plan: 'pro', beta: true } : clone(profile));
       const limit = Number(url.searchParams.get('limit') ?? 2);
       const status = url.searchParams.get('status');
       if (!Number.isInteger(limit) || limit < 1 || limit > 100 || (status && !['paid', 'shipped', 'pending'].includes(status))) {
         return respond(422, { error: 'invalid_query', message: 'limit: integer 1–100; status: paid, shipped, or pending.' });
       }
-      const matching = sampleOrders.filter(order => !status || order.status === status);
+      const orders = staging ? sampleOrders.map(order => order.id === 'FR-1043' ? { ...order, total: 95, status: 'pending' } : order) : sampleOrders;
+      const matching = orders.filter(order => !status || order.status === status);
       return respond(200, { data: clone(matching.slice(0, limit)), meta: { total: matching.length, limit, simulated: true } });
     } catch (error) {
       if (controller.signal.aborted) emit({ type: 'cancelled', scenario });
@@ -169,6 +176,8 @@ export function createDemoClient({ delay = 420, onEvent = () => {}, copy, view =
       await copy(String(text));
       return true;
     },
+    // Every response of a demo is still on the page: nothing came before it.
+    'response-history': async () => [],
     onShortcut: () => () => {},
   };
   for (const name of [

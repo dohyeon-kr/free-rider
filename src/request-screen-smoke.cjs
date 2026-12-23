@@ -25,7 +25,7 @@ async function run({ js, poll, win, baseUrl }) {
     await js(`document.querySelectorAll(':popover-open').forEach(node=>node.hidePopover()); document.querySelector('#dialog').close()`);
   };
   const shortcut = async (keyCode, ...more) => {
-    for (const type of ["keyDown", "keyUp"]) win.webContents.sendInputEvent({ type, keyCode, modifiers: ["control", ...more] });
+    for (const type of ["keyDown", "keyUp"]) win.webContents.sendInputEvent({ type, keyCode, modifiers: [process.platform === "darwin" ? "meta" : "control", ...more] });
     await js(`new Promise(resolve=>setTimeout(resolve,80))`);
   };
   const type = (selector, value) => js(`{ const input=document.querySelector(${JSON.stringify(selector)}); input.value=${JSON.stringify(value)}; input.dispatchEvent(new Event('input',{bubbles:true})); }`);
@@ -133,7 +133,7 @@ async function run({ js, poll, win, baseUrl }) {
   await check("search opens a hidden request list", async () => {
     await js(`document.querySelector('#sidebarResizer').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
     assert.equal(await js(`document.body.classList.contains('sidebar-collapsed')`), true);
-    await shortcut("K");
+    await shortcut("F", "shift");
     assert.deepEqual(await js(`[document.body.classList.contains('sidebar-collapsed'), document.activeElement.id]`), [false, "search"]);
   });
   await check("the Interceptors hint names the Console tab", async () => {

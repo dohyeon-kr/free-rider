@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 // Reuse the request renderer, not Electron-only integrations (updater, MCP, filesystem).
 const REQUEST_SCRIPTS = ['ui/lucide-icons.js', 'ui/app.js', 'ui/dialog-enter.mjs', 'ui/reveal-passwords.js'];
+// Used when the app has it, but the demo works without it.
+const EXTRA_SCRIPTS = ['ui/sidebar-collapse.js'];
 const here = dirname(fileURLToPath(import.meta.url));
 const attribute = (tag, name) => tag.match(new RegExp(`\\b${name}\\s*=\\s*["']([^"']+)["']`, 'i'))?.[1];
 
@@ -21,7 +23,7 @@ export async function buildDemo({
   const original = await readFile(join(sourceDir, 'index.html'), 'utf8');
   if (!/connect-src\s+'none'/.test(original)) throw new Error('The browser demo requires the renderer no-network CSP.');
   const scriptTags = original.match(/<script\b[^>]*>\s*<\/script>/gi) || [];
-  const scripts = scriptTags.map(tag => attribute(tag, 'src')).filter(src => REQUEST_SCRIPTS.includes(src));
+  const scripts = scriptTags.map(tag => attribute(tag, 'src')).filter(src => [...REQUEST_SCRIPTS, ...EXTRA_SCRIPTS].includes(src));
   for (const required of REQUEST_SCRIPTS) {
     if (!scripts.includes(required)) throw new Error(`Required renderer entry missing: ${required}`);
   }
@@ -50,7 +52,8 @@ export async function buildDemo({
     manifest.push({ path: name, sha256: createHash('sha256').update(content).digest('hex') });
     const text = content.toString('utf8');
     const imports = /\.(?:js|mjs)$/.test(name)
-      ? [...text.matchAll(/(?:\b(?:import|export)\s+(?:[^;]*?\s+from\s*)?|\bimport\s*\()\s*["']([^"']+)["']/g)].map(match => match[1])
+      // Imports, and workers: new URL('./worker.mjs', import.meta.url).
+      ? [...text.matchAll(/(?:\b(?:import|export)\s+(?:[^;]*?\s+from\s*)?|\bimport\s*\(|\bnew URL\((?=[^)]*import\.meta\.url))\s*["']([^"']+)["']/g)].map(match => match[1])
       : /\.css$/.test(name)
         ? [...text.matchAll(/(?:@import\s*|url\(\s*)["']?([^\s"'();]+)["']?/g)].map(match => match[1])
         : [];

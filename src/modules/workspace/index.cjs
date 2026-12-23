@@ -1,11 +1,17 @@
 const fs = require("node:fs/promises");
 const { tr } = require("../../i18n.mjs");
 class WorkspaceStore {
-  constructor(filename, codec) {
+  // `backup` keeps the file as it was before the last save, as <filename>.bak.
+  constructor(filename, codec, { backup = false } = {}) {
     this.filename = filename;
     this.codec = codec;
     this.queue = Promise.resolve();
     this.unreadable = false;
+    this.backup = backup;
+  }
+  // What is on the screen does not come from the file: copy it before the next save.
+  keepOriginal() {
+    this.unreadable = true;
   }
   // `peek` reads the file for MCP. The screen may still show an empty workspace
   // after a failed load, so only a load for the screen clears `unreadable`.
@@ -32,19 +38,20 @@ class WorkspaceStore {
     value = structuredClone(value);
     return this.#enqueue(async () => {
       if (!wanted()) return false;
-      await this.#write(value);
+      await this.#write(value, this.backup);
       return true;
     });
   }
   // Update a few fields of the stored file without saving other unsaved edits.
   // Returns false when there is no stored workspace yet, unless it may `create` one.
-  patch(change, { create = false } = {}) {
+  // `backup`: this is a save like the ones of the page, so it keeps the file before it.
+  patch(change, { create = false, backup = false } = {}) {
     return this.#enqueue(async () => {
       if (this.unreadable) return false;
       const value = await this.load() || (create ? { collections: [] } : null);
       if (!value) return false;
       change(value);
-      await this.#write(value);
+      await this.#write(value, backup && this.backup);
       return true;
     });
   }
@@ -63,7 +70,7 @@ class WorkspaceStore {
     this.queue = task.catch(() => {});
     return task;
   }
-  async #write(value) {
+  async #write(value, backup = false) {
     value.formatVersion=2;
     if (!this.codec.isEncryptionAvailable())
       throw Error(tr("운영체제의 암호화 저장소를 사용할 수 없습니다."));
@@ -75,8 +82,19 @@ class WorkspaceStore {
       });
       this.unreadable = false;
     }
+    if (backup) await this.#backup().catch((error) => console.error("workspace backup failed", error));
     await fs.writeFile(this.filename + ".tmp", bytes, { mode: 0o600 });
     await fs.rename(this.filename + ".tmp", this.filename);
+  }
+  // Still encrypted. A change to a few fields (patch) leaves the backup alone.
+  async #backup() {
+    try {
+      await fs.copyFile(this.filename, this.filename + ".bak.tmp");
+    } catch (error) {
+      if (error.code === "ENOENT") return; // The first save.
+      throw error;
+    }
+    await fs.rename(this.filename + ".bak.tmp", this.filename + ".bak");
   }
 }
 module.exports = { WorkspaceStore };

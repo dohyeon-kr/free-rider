@@ -244,6 +244,10 @@ function drawApproval() {
     event.preventDefault();
     answer(false);
   });
+  // Ctrl+Enter was meant for sending a request, not as an answer.
+  node.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) event.preventDefault();
+  });
   document.body.append(node);
   node.showModal();
   refuse.focus();

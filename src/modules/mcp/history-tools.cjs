@@ -72,6 +72,8 @@ function createHistoryTools({ workspace, collectionById, requestById, save, asse
       return {
         entryId: entry.id,
         at: entry.at,
+        // The person may have sent it to another environment to compare the two.
+        ...(entry.environmentName ? { environment: mask()(entry.environmentName) } : {}),
         request: { method: safe.request.method, url: safe.request.url },
         status: response.status || 0,
         statusText: response.statusText || "",

@@ -87,12 +87,14 @@ function createDestinations({ preference, history = () => [], ask, mock = () => 
   });
   // Before something the person sends. Nothing is asked unless an AI tool
   // changed this collection and the address is one the person never used.
-  async function person({ collection, request, url, name = request?.name, ...sent }) {
+  async function person({ collection, request, environment, url, name = request?.name, ...sent }) {
     if (!collection?.id) return;
     const { origin, answered } = resolve({ ...sent, url });
     if (answered || !origin) return;
     if (!known(collection.id, origin) && preference.touched(collection.id) && !preference.own(collection.id, origin)) {
-      const last = history().find((entry) => entry.collectionId === collection.id && entry.requestId === request?.id && !entry.via && entry.source !== "mock-proxy");
+      // Another environment is another server anyway, for example when the answers of two are compared.
+      const last = history().find((entry) => entry.collectionId === collection.id && entry.requestId === request?.id && !entry.via && entry.source !== "mock-proxy" &&
+        (!entry.environmentName || !environment?.name || entry.environmentName === environment.name));
       try {
         await ask(moved({ collection, origin, name, before: originOf(last?.request?.url) }));
       } catch (error) {

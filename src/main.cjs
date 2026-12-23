@@ -24,6 +24,7 @@ const { applyChanges } = require("./modules/workspace/changes.cjs");
 const { shareCollection } = require("./modules/workspace/share.mjs");
 const { parseCollectionFile } = require("./modules/workspace/collection-file.cjs");
 const { resolveShortcut } = require("./shortcut-keys.mjs");
+const { createWindowCommands } = require("./window-commands.cjs");
 const { macMenu } = require("./mac-menu.cjs");
 const { createSender, withHidden } = require("./modules/runner/send.cjs");
 const { EnvironmentFiles } = require("./modules/env/files.cjs");
@@ -52,6 +53,8 @@ let win,
   apiSession,
   updater,
   dirty = false,
+  started = false,
+  smokeRunning = false,
   quitting = false,
   resumeClose = null,
   networkEntries = [];
@@ -84,6 +87,12 @@ function handle(name, fn) {
     return fn(...args);
   });
 }
+// The window waits for the answer, and the menu must not change what is behind it.
+let choosing = 0;
+async function whileChoosing(show) {
+  choosing++;
+  try { return await show(); } finally { choosing--; }
+}
 async function chooseOpen(options) {
   if(process.argv.includes("--smoke-test")) {
     const fixture=require("./smoke.cjs").chooseFile(options);
@@ -91,7 +100,7 @@ async function chooseOpen(options) {
     console.log("[smoke] file chooser", options.title || options.filters?.[0]?.name || options.properties?.join(","), fixture);
     return {canceled:false,filePaths:[fixture]};
   }
-  return dialog.showOpenDialog(win,options);
+  return whileChoosing(() => dialog.showOpenDialog(win,options));
 }
 async function readChosen(filters) {
   const r = await chooseOpen({
@@ -234,6 +243,20 @@ handle("network-replay", async (id) => {
   );
 });
 handle("network-history", () => networkEntries.map(forPage));
+// What one request answered before, without the bodies: up to 200 of them can be 512 KB each.
+handle("response-history", (collectionId, requestId) =>
+  networkEntries
+    .filter((entry) => entry.source !== "mock-proxy" && entry.collectionId === collectionId && entry.requestId === requestId)
+    .map(({ id, at, environmentName, request, response }) => ({
+      id, at, environment: environmentName || "", method: request?.method || "",
+      status: response?.status || 0, elapsed: response?.elapsed || 0, bytes: response?.bytes || 0,
+    })),
+);
+handle("response-history-get", (id) => {
+  const entry = networkEntries.find((item) => item.id === String(id));
+  if (!entry) throw Error(tr("Track 기록을 찾을 수 없습니다."));
+  return entry.response;
+});
 handle("mock-candidate", id => {
   if(typeof id !== "string"||id.length>128)throw Error("Invalid Network entry ID");
   const entry=networkEntries.find(item=>item.id===id);
@@ -328,10 +351,10 @@ handle("open-collection", async () => {
   return text === null ? null : parseCollectionFile(text);
 });
 handle("save-collection", async (value, options) => {
-  const r = await dialog.showSaveDialog(win, {
+  const r = await whileChoosing(() => dialog.showSaveDialog(win, {
     defaultPath: "collection.json",
     filters: [{ name: "Collection", extensions: ["json"] }],
-  });
+  }));
   if (r.canceled) return false;
   await fs.writeFile(
     r.filePath,
@@ -378,11 +401,20 @@ handle("workspace-load", async (options) => {
     if(typeof root==="string") gitRoots.set(id,root);
   return value;
 });
+// The page shows the stored workspace now, or an empty one because it could not read it.
+handle("workspace-ready", (opened) => {
+  if (!opened) workspace.keepOriginal();
+  commands.pageReady(opened === true);
+});
 // How often MCP or "Undo" wrote the workspace. The page says which of those
 // writes it has taken over; without the last one it would save an older copy over it.
 let agentRevision = 0;
 handle("workspace-revision", () => agentRevision);
 handle("workspace-save", async (value, { seen } = {}) => {
+  // A page that never read the file holds an empty workspace, and would replace everything.
+  // MCP does not come through here: it changes the file itself (saveForAgent).
+  if (!commands.loaded)
+    throw Error(tr("저장된 작업을 아직 불러오지 않아서 저장하지 않았어요. 잠시 뒤 다시 저장해 주세요."));
   const ids = new Set((value.collections || []).map((col) => col.id));
   const saved = await workspace.save(
     { ...value, gitRoots: Object.fromEntries([...gitRoots].filter(([id]) => ids.has(id))) },
@@ -408,7 +440,7 @@ async function saveForAgent(changes) {
     }
     value.gitRoots = Object.fromEntries(gitRoots);
     agentRevision += 1;
-  }, { create: true });
+  }, { create: true, backup: true });
   if (!saved) throw Error("Free Rider could not read its saved workspace, so nothing was changed. Ask the user to look at the app.");
   if (win && !win.isDestroyed()) win.webContents.send("workspace-changed", agentRevision);
 }
@@ -438,7 +470,9 @@ handle("language-set", (choice) => {
   } catch (error) {
     throw Error(tr`언어 설정을 저장하지 못했습니다: ${error.message}`, { cause: error });
   }
-  return applyLanguage();
+  const applied = applyLanguage();
+  showMenu();
+  return applied;
 });
 handle("copy", (text) => clipboard.writeText(String(text)));
 handle("update-state", () => updater?.getState() || {
@@ -449,12 +483,18 @@ handle("update-state", () => updater?.getState() || {
 });
 handle("update-check", () => updater?.check());
 handle("update-install", () => updater?.install());
-function openSettings() {
-  if (win && !win.isDestroyed()) return win.webContents.send("ui-shortcut", "settings");
-  createWindow(); // macOS keeps the menu after the window is closed.
-  win.webContents.once("did-finish-load", () => win.webContents.send("ui-shortcut", "settings"));
+const commands = createWindowCommands({
+  getWindow: () => win,
+  // macOS keeps the menu after the window is closed, and shows it before the first one.
+  openWindow: () => { if (started) createWindow(); },
+  isBlocked: () => choosing > 0,
+});
+function showMenu() {
+  if (process.platform === "darwin")
+    Menu.setApplicationMenu(Menu.buildFromTemplate(macMenu("Free Rider", commands.fromMenu)));
 }
 function createWindow() {
+  commands.pageStarted();
   win = new BrowserWindow({
     show: !process.argv.includes("--smoke-test"),
     width: 1440,
@@ -518,9 +558,10 @@ function createWindow() {
   win.webContents.on("before-input-event", (event, input) => {
     const shortcut = resolveShortcut(input);
     if (!shortcut) return;
-    event.preventDefault();
-    win.webContents.send("ui-shortcut", shortcut);
+    event.preventDefault(); // The menu does not see the keys either.
+    commands.fromKeys(shortcut, input.isAutoRepeat);
   });
+  win.webContents.on("did-navigate", commands.pageStarted);
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (e) => e.preventDefault());
   const currentWindow = win;
@@ -533,7 +574,8 @@ function createWindow() {
   win
     .loadFile(path.join(__dirname, "index.html"))
     .then(async () => {
-      if (!process.argv.includes("--smoke-test")) return;
+      if (!process.argv.includes("--smoke-test") || smokeRunning) return;
+      smokeRunning = true;
       try {
         const result = await require("./smoke.cjs").run(win);
         console.log(result);
@@ -552,7 +594,7 @@ app.whenReady().then(async () => {
   applyLanguage();
   if (process.platform === "darwin") {
     app.setAboutPanelOptions({ applicationName: "Free Rider" });
-    Menu.setApplicationMenu(Menu.buildFromTemplate(macMenu("Free Rider", openSettings)));
+    showMenu();
   }
   const smokeTest = process.argv.includes("--smoke-test");
   if (smokeTest)
@@ -562,6 +604,7 @@ app.whenReady().then(async () => {
   workspace = new WorkspaceStore(
     smokeTest ? require("./smoke.cjs").workspacePath : path.join(app.getPath("userData"), "workspace.enc"),
     safeStorage,
+    { backup: true },
   );
   networkStore = new WorkspaceStore(
     smokeTest
@@ -588,6 +631,7 @@ app.whenReady().then(async () => {
     smokeTest,
   });
   updater.init();
+  started = true;
   createWindow();
   app.on("activate", () => {
     if (!BrowserWindow.getAllWindows().length) createWindow();
@@ -608,6 +652,7 @@ app.on("window-all-closed", () => {
 // The rest is for MCP, which runs in this process and is not reachable from the page.
 module.exports = {
   apiSession: () => apiSession,
+  menu: () => macMenu("Free Rider", commands.fromMenu), // The smoke test presses it.
   window: () => win,
   isDirty: () => dirty,
   capturedValues: () => runtime.captured(),

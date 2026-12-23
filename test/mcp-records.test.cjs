@@ -191,3 +191,15 @@ test("a rule or folder the person has does not become the agent's by adding the 
   app.saved = saved;
   assert.equal((await app.raw("set_folder", { ...shop, path: "tmp2", headers: { a: "d" } })).failed, true);
 });
+
+test("the hash of a body, kept to compare responses, is not given to an AI tool", async (t) => {
+  const server = await openServer(t, (_req, res) => res.end("x".repeat(600 * 1024) + SECRETS.API_KEY));
+  const app = await openApp(t, { baseUrl: server.url, state: plain(server.url) });
+  const { text } = await app.raw("send_request", { ...shop, requestId: "ping", maxBodyChars: 10 });
+  const [entry] = app.history;
+  assert.match(entry.response.bodyHash, /^[0-9a-f]{64}$/, "Compare needs it");
+  for (const shown of [text, (await app.raw("get_network_entry", { id: entry.id })).text, (await app.raw("get_last_response", { ...shop, requestId: "ping" })).text]) {
+    assert.doesNotMatch(shown, /bodyHash/);
+    assert.equal(shown.includes(entry.response.bodyHash), false);
+  }
+});
