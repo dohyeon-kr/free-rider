@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { MOCK_PORT, SECRETS, openApp, openServer, request, workspace } = require("./mcp-app-fixture.cjs");
+const { until } = require("./until.cjs");
 
 const shop = { collectionId: "shop" };
 function plain(baseUrl) {
@@ -105,10 +106,10 @@ test("steady runs can be stopped, by the tool and by turning MCP off, and the pe
 
   const before = server.seen.length;
   const second = app.raw("send_concurrent", { ...shop, requestId: "ping", mode: "steady", concurrency: 2, total: 50 });
-  while (server.seen.length < before + 2) await new Promise((resolve) => setTimeout(resolve, 20));
+  await until(() => server.seen.length >= before + 2, "2 more requests at the server");
   await app.mcp.toggle(false);
   await second.catch(() => {});
-  while (app.concurrent.busy()) await new Promise((resolve) => setTimeout(resolve, 20));
+  await until(() => !app.concurrent.busy(), "the end of the run");
   assert.equal(server.seen.length, before + 2);
 });
 

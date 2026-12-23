@@ -64,7 +64,7 @@ function receive(event) {
   if (over) {
     byRun.delete(event.id);
     sendingIn = null;
-    status(run.phase === "done" ? tr("동시 요청을 다 보냈어요.") : run.phase === "stopped" ? tr("동시 요청을 멈췄어요.") : run.error);
+    status(run.phase === "done" && run.rows.every(({ state }) => state === "failed") ? tr("동시 요청을 하나도 보내지 못했어요.") : run.phase === "done" ? tr("동시 요청을 다 보냈어요.") : run.phase === "stopped" ? tr("동시 요청을 멈췄어요.") : run.error);
     if (run.phase === "failed") showError(run.error);
   }
   panel.draw?.(event.changed ? Object.keys(event.changed) : null);
@@ -94,7 +94,7 @@ const targetNames = () => ({ "2xx": tr("성공(2xx) 응답"), distinct: tr("서�
 const opNames = () => ({ exactly: tr("정확히"), atMost: tr("많아야"), atLeast: tr("적어도") });
 const targetName = (target) => targetNames()[target] || tr`${target} 응답`;
 
-const scriptNote = ({ scriptMoves }) => scriptMoves ? tr("주소는 스크립트가 정해요. 경로는 요청마다 다를 수 있지만, 여기 적힌 메서드와 서버로만 보내요.") : tr("스크립트가 여기 적힌 주소를 바꾸면 보내지 않아요.");
+const scriptNote = ({ scriptMoves }) => scriptMoves ? tr("주소는 스크립트가 정해요. 경로와 쿼리는 요청마다 다를 수 있지만, 여기 적힌 메서드와 서버로만 보내요.") : tr("스크립트가 여기 적힌 메서드, 서버, 경로를 바꾸면 보내지 않아요. 주소의 ? 뒤에 붙는 쿼리는 바뀔 수 있어요.");
 
 // What is about to happen, before anything is sent. Asked every time.
 function question(plan) {
@@ -378,15 +378,17 @@ function build(panel) {
   }
   function drawVerdict(run, sum, over) {
     const { expect, total: all } = run.options;
+    const notSent = sum.unsent + sum.failed;
     let head = "", more = "", look = "";
     if (run.phase === "preparing") [head, more] = [tr("준비하는 중…"), run.waitsForToken ? tr("OAuth 2.0 토큰을 받고 있어요") : tr`값과 스크립트를 ${run.prepared || 0}/${all}개 준비했어요`];
     else if (!over) [head, more] = sum.sent ? [tr("보내는 중…"), tr`${sum.answered}/${all}개가 응답을 받았어요`] : [tr("연결하는 중…"), tr`연결 ${run.connections}개`];
-    else if (run.phase === "failed") [head, more, look] = [tr("보내지 못했어요"), run.error, "fail"];
+    else if (run.phase === "failed") [head, more, look] = [sum.answered || sum.lost ? tr("끝까지 보내지 못했어요") : tr("보내지 못했어요"), run.error, "fail"];
     else if (sum.verdict) {
-      const { result, count: many, unknown } = sum.verdict, rule = tr`${targetName(expect.target)} ${many}개 · ${opNames()[expect.op]} ${expect.count}개여야 해요`;
+      const { result, count: many } = sum.verdict, rule = tr`${targetName(expect.target)} ${many}개 · ${opNames()[expect.op]} ${expect.count}개여야 해요`;
       [head, more, look] = result === "pass" ? [tr("통과"), rule, "pass"] : result === "fail" ? [tr("실패"), rule, "fail"]
-        : [tr("아직 알 수 없어요"), rule + " · " + tr`응답을 받지 못한 요청이 ${unknown}개 있어요`, "open"];
-    } else [head, more] = [run.phase === "stopped" ? tr("멈췄어요") : tr("다 보냈어요"), tr`${sum.answered}/${all}개가 응답을 받았어요`];
+        : [tr("아직 알 수 없어요"), [rule, sum.lost ? tr`응답을 받지 못한 요청이 ${sum.lost}개 있어요` : "", notSent ? tr`나가지 않은 요청이 ${notSent}개 있어요` : ""].filter(Boolean).join(" · "), "open"];
+    } else if (run.phase === "done" && notSent === all) [head, more, look] = [tr("보내지 못했어요"), tr`나가지 않은 요청이 ${all}개 있어요`, "fail"];
+    else [head, more] = [run.phase === "stopped" ? tr("멈췄어요") : tr("다 보냈어요"), tr`${sum.answered}/${all}개가 응답을 받았어요`];
     if (over && run.phase === "stopped" && sum.verdict) more += " · " + tr("중간에 멈췄어요");
     if (sum.scriptErrors) more += " · " + tr`스크립트 오류 ${sum.scriptErrors}개`;
     verdict.className = "concurrent-verdict " + look;

@@ -2,6 +2,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { openApp, request } = require("./mcp-app-fixture.cjs");
+const { until } = require("./until.cjs");
 const { createStore } = require("../src/modules/concurrent/store.cjs");
 const { KEPT_TEXT } = require("../src/modules/concurrent/wire.cjs");
 const { tokenMask } = require("../src/modules/mcp/redact.cjs");
@@ -43,7 +44,7 @@ test("a hundred at once renew an ended token once, together with a request sent 
   assert.equal(plan.tokenFrom, server.url, "the question says that a token comes first");
   assert.equal(waitsForToken, true);
   const alone = app.person.send("me");
-  while (!refreshes(server).length) await pause(5);
+  await until(() => refreshes(server).length, "a renewal at the login server");
   await pause(50);
   assert.deepEqual(server.seen.slice(before).map(({ path }) => path), ["/token"], "nothing else leaves before the token is there");
   release();
@@ -100,7 +101,7 @@ test("stopping while the token is on its way sends nothing, and the new token is
   let release;
   server.change.wait = new Promise((resolve) => { release = resolve; });
   const { id } = await start("me");
-  while (!refreshes(server).length) await pause(5);
+  await until(() => refreshes(server).length, "a renewal at the login server");
   app.concurrent.stop(id);
   assert.equal((await app.concurrent.wait(id)).phase, "stopped");
   release();
@@ -170,7 +171,7 @@ test("an AI tool without a login: the login is asked about, and a failed renewal
   assert.equal(server.seen.length, 0);
   allowed = ["login"];
   assert.match((await app.raw("send_concurrent", args)).text, /open in their browser. Nothing was sent/);
-  while (!server.accessTokens.size || app.oauth.signingIn()) await pause(5);
+  await until(() => server.accessTokens.size && !app.oauth.signingIn(), "the end of the login");
   kinds();
   server.refreshTokens.clear();
   allowed = ["concurrent"];

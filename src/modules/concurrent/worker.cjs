@@ -100,3 +100,4 @@ parentPort.on("message", ({ type, item, index, note, id }) => {
   } else if (type === "note") store.note(index, note);
   else if (type === "read") parentPort.postMessage({ type: "read", id, value: store.read(index) });
 });
+parentPort.postMessage({ type: "ready" }); // Before this it sent nothing.

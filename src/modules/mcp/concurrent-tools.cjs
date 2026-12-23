@@ -90,7 +90,7 @@ function createConcurrentTools({ concurrent, workspace, collectionById, requestB
         ...(unknown.length ? [tr`이 컬렉션에서 처음 쓰는 주소예요: ${unknown.join(", ")}`] : []),
         ...(targets.some(({ local }) => !local) ? [tr("이 컴퓨터가 아닌 서버로 보내요. 보내도 되는 서버인지 확인해요.")] : []),
         ...(writing.length ? [tr`${writing.join(", ")} 요청은 서버의 데이터를 바꿀 수 있어요. ${total}번 처리될 수 있어요.`] : []),
-        ...(script ? [scriptMoves ? tr("주소는 스크립트가 정해요. 경로는 요청마다 다를 수 있지만, 여기 적힌 메서드와 서버로만 보내요.") : tr("스크립트가 여기 적힌 주소를 바꾸면 보내지 않아요.")] : []),
+        ...(script ? [scriptMoves ? tr("주소는 스크립트가 정해요. 경로와 쿼리는 요청마다 다를 수 있지만, 여기 적힌 메서드와 서버로만 보내요.") : tr("스크립트가 여기 적힌 메서드, 서버, 경로를 바꾸면 보내지 않아요. 주소의 ? 뒤에 붙는 쿼리는 바뀔 수 있어요.")] : []),
         tr`컬렉션: ${short(collection.title)} · 요청: ${short(request.name || request.url)}`,
       ],
     };

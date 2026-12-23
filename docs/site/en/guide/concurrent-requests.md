@@ -77,7 +77,7 @@ Before Request scripts all run first, and sending starts when they are done. A t
 Before the confirmation, the script runs once for the first request to find out the address.
 
 - If the script leaves the address alone, every request must keep the method and path shown in the confirmation. The script may still change the part after `?`.
-- If the script chooses the address, the confirmation says so. Paths may then differ between requests, but the method and server must be the ones shown.
+- If the script chooses the address, the confirmation says so. Paths and the part after `?` may then differ between requests, but the method and server must be the ones shown.
 
 If any request is about to go elsewhere, the run stops.
 
@@ -88,6 +88,16 @@ Requests that use [OAuth 2.0](./requests.md#oauth) all share one token. If there
 The token does not change while sending. If it expires during a long run, later responses can be 401. To send with a different token per user, switch the auth type to **Bearer Token** and put the tokens in the [list](#data).
 
 Tokens the app received show as `[REDACTED]` in results and logs, even when the server sends one back in its response.
+
+## Good to know {#notes}
+
+An HTTP/2 server can limit how many requests it takes at once on one connection. With **Keep sending**, if that limit is lower than the number under **At once**, read the result like this.
+
+- Requests over the limit count as sent while they still wait their turn on this computer. The server really gets fewer at once than you entered.
+- The time spent waiting for a turn is part of **Time**.
+- If you stop in the middle, requests that never left can also show as **No response**.
+
+This does not happen when the limit is 100 or more.
 
 ## When it is not available {#limits}
 

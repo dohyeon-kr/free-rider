@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { summarize } = require("../src/modules/concurrent/results.mjs");
 const { config, items, open, overWire, pause, shop, shop2 } = require("./concurrent-fixture.cjs");
+const { until } = require("./until.cjs");
 
 test("ten claims at one moment all get the coupon of a server that checks too late", async (t) => {
   const server = await shop(t), { run } = open(t);
@@ -142,7 +143,7 @@ test("stopping sends nothing more, and says which ones got no answer", async (t)
   const server = await shop(t, { answer: (_req, res) => setTimeout(() => res.end("late"), 5000).unref() }), { concurrent } = open(t);
   const input = config(server.url, { options: { mode: "steady", concurrency: 4, total: 50 } });
   const { id } = await concurrent.start((await concurrent.plan(input)).id);
-  while (server.seen.length < 4) await pause(5);
+  await until(() => server.seen.length >= 4, "4 requests at the server");
   concurrent.stop(id);
   const result = await concurrent.wait(id);
   await pause(100);
@@ -355,7 +356,7 @@ test("a page that comes back takes over the person's run that is still going", a
   assert.equal(concurrent.current(), null);
   const input = config(server.url, { options: { mode: "steady", concurrency: 3, total: 20 } });
   const { id } = await concurrent.start((await concurrent.plan(input)).id);
-  while (server.seen.length < 3) await pause(5);
+  await until(() => server.seen.length >= 3, "3 requests at the server");
   await pause(100);
   const found = concurrent.current();
   assert.deepEqual([found.run.id, found.collectionId, found.requestId, found.run.rows.length], [id, "shop", "claim", 20]);

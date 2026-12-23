@@ -202,6 +202,7 @@ async function run({ js, poll, win, baseUrl, screenshot }) {
   await click("[data-mode=steady]");
   await type("[data-name=concurrency]", 5);
   await type("[data-name=total]", 50);
+  await type(".concurrent-expect select", "2xx", "change");
   assert.match(await confirm(), /동시에 5개씩, 모두 50개/);
   await poll(() => held.size === 5).catch(() => { throw Error(`only ${held.size} of 5 arrived`); });
   assert.equal(await read(`$('#sendConcurrent').textContent`), "멈추기");
@@ -211,8 +212,19 @@ async function run({ js, poll, win, baseUrl, screenshot }) {
   await pause(200);
   assert.equal(held.size, 5);
   assert.match(await read(`$('.concurrent-groups').textContent`), /응답 없음5개안 보냄45개/);
+  assert.match(await read(`$('.concurrent-verdict').textContent`), /^아직 알 수 없어요.*응답을 받지 못한 요청이 5개 있어요 · 나가지 않은 요청이 45개 있어요/);
   for (const res of held) res.destroy();
   held.clear();
+
+  // Nobody listens there: none went out, so it is not called sent.
+  await newRequest("Nobody", "/concurrent/hello", "GET");
+  await click(".concurrent-back");
+  await type("#requestUrl", "http://127.0.0.1:1/");
+  await click(".request-concurrent-button");
+  await confirm();
+  await until(over);
+  assert.match(await read(`$('.concurrent-verdict').textContent`), /^보내지 못했어요나가지 않은 요청이 10개 있어요/);
+  assert.match(await read(`$('#status').textContent`), /하나도 보내지 못했어요/);
 
   // 1,000 different answers of 200 KB each: the window keeps answering meanwhile. Without the
   // collection's scripts, which take longer than the sending.

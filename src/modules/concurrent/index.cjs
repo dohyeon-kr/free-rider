@@ -175,8 +175,9 @@ function createConcurrent({ sender, resolveFile, cookies, defaults = () => ({}),
     const complete = hasScript(job, "after") || Object.keys(job.extract || {}).length > 0;
     const worker = run.worker = new Worker(path.join(__dirname, "worker.cjs"), { workerData: { mode, concurrency, whole: complete, language: language(), timeoutMs, tokens: run.tokens } });
     const files = new Map(), kept = new Map(), pool = createPool(SCRIPTS_AT_ONCE), readers = createPool(SCRIPTS_AT_ONCE);
-    let door = Promise.resolve(), bodies = 0, fed = 0, left = 0, scripts = 0, waiting = 0, wake = () => {}, wireOver, wireError = null;
-    const sending = new Promise((resolve) => { wireOver = resolve; });
+    let door = Promise.resolve(), bodies = 0, fed = 0, left = 0, scripts = 0, waiting = 0, wake = () => {}, wireOver, wireError = null, loaded = false, gone = false;
+    const sending = new Promise((resolve) => { wireOver = (error) => { gone = true; resolve(error); wake(); }; });
+    const handed = new Set(); // What the thread may have sent.
     const progress = (part = {}) => { if (!OVER.has(run.phase)) tell(run, { id: run.id, phase: run.phase, ...part }); };
 
     worker.on("message", (message) => {
@@ -185,7 +186,8 @@ function createConcurrent({ sender, resolveFile, cookies, defaults = () => ({}),
         for (const sample of message.samples) run.samples[sample.exact] = sample;
         if (message.connections !== undefined) run.connections = message.connections;
         progress({ changed: Object.fromEntries(Object.keys(message.rows).map((index) => [index, run.rows[index]])), samples: Object.fromEntries(message.samples.map((sample) => [sample.exact, sample])), connections: run.connections });
-      } else if (message.type === "sent") { left++; wake(); }
+      } else if (message.type === "ready") loaded = true;
+      else if (message.type === "sent") { left++; wake(); }
       else if (message.type === "answer") {
         const size = message.response.body?.length || 0;
         scripts++;
@@ -203,9 +205,17 @@ function createConcurrent({ sender, resolveFile, cookies, defaults = () => ({}),
         wireOver();
       }
     });
-    worker.on("error", (error) => { console.error("concurrent requests failed", error); wireOver(error); });
+    // Without a word that it was done. Whatever it had may have reached the server.
+    const lose = () => {
+      if (gone) return;
+      const error = Error(tr("보내던 작업이 갑자기 끝나서 멈췄어요. 이미 보낸 요청은 서버에서 처리됐을 수 있어요."));
+      for (const row of run.rows)
+        if (row.state === "sent" || (row.state === "waiting" && loaded && handed.has(row.index))) Object.assign(row, { state: "lost", error: error.message });
+      wireOver(error);
+    };
+    worker.on("error", (error) => { console.error("concurrent requests failed", error); }); // "exit" follows, after every message.
     worker.on("exit", () => {
-      wireOver();
+      lose();
       for (const resolve of run.reading.values()) resolve(null);
       run.reading.clear();
       run.gone = true;
@@ -243,7 +253,10 @@ function createConcurrent({ sender, resolveFile, cookies, defaults = () => ({}),
       if (complete) kept.set(index, { p, variables, captured });
       signal.throwIfAborted();
       if (mode === "steady" && ahead) prepared.set(index, item);
-      else worker.postMessage({ type: "add", item });
+      else {
+        if (mode === "steady") handed.add(index);
+        worker.postMessage({ type: "add", item });
+      }
       if (captured.logs.length) worker.postMessage({ type: "note", index, note: { logs: captured.logs.slice(0, LOG_LINES) } });
     }
 
@@ -287,12 +300,12 @@ function createConcurrent({ sender, resolveFile, cookies, defaults = () => ({}),
       }
     }
     if (mode === "race") {
-      if (!signal.aborted) { run.phase = "sending"; progress(); worker.postMessage({ type: "go" }); }
+      if (!signal.aborted) { run.phase = "sending"; progress(); for (const { index } of run.rows) handed.add(index); worker.postMessage({ type: "go" }); }
     } else {
       run.phase = "sending";
       progress();
       let trouble = null;
-      while (fed < total && !signal.aborted && !trouble) {
+      while (fed < total && !signal.aborted && !trouble && !gone) {
         if (fed - left >= concurrency * 2 || waiting > MOST_WAITING) {
           await new Promise((resolve) => { wake = resolve; });
           continue;
@@ -301,7 +314,7 @@ function createConcurrent({ sender, resolveFile, cookies, defaults = () => ({}),
         for (const room = Math.min(total - fed, concurrency * 2 - (fed - left), SCRIPTS_AT_ONCE); batch.length < room;) batch.push(fed++);
         if (ahead) {
           for (const index of batch) {
-            if (prepared.has(index)) worker.postMessage({ type: "add", item: prepared.get(index) });
+            if (prepared.has(index)) { handed.add(index); worker.postMessage({ type: "add", item: prepared.get(index) }); }
             else left++;
             prepared.delete(index);
           }
@@ -317,7 +330,7 @@ function createConcurrent({ sender, resolveFile, cookies, defaults = () => ({}),
       if (!signal.aborted) worker.postMessage({ type: "go" });
     }
     const broken = await sending;
-    if (broken || wireError) throw broken || wireError;
+    if (!signal.aborted && (broken || wireError)) throw broken || wireError;
     while (scripts && !signal.aborted) await new Promise((resolve) => { wake = resolve; });
     finish(run, signal.aborted ? "stopped" : "done");
   }
