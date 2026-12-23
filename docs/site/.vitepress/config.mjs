@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitepress'
-import { BRAND_ICON_PATH, prepareBrandAssets } from './brand.mjs'
+import { BRAND_ICONS, BRAND_LOGO, prepareBrandAssets } from './brand.mjs'
 import { outlineLifecycleGuard } from './outline-lifecycle.mjs'
 
 const base = '/free-rider/'
@@ -41,7 +41,7 @@ export default defineConfig({
   cleanUrls: true,
   vite: { plugins: [outlineLifecycleGuard()] },
   head: [
-    ['link', { rel: 'icon', type: 'image/png', href: `${base}${BRAND_ICON_PATH.slice(1)}` }],
+    ...BRAND_ICONS.map(({ size, path }) => ['link', { rel: 'icon', type: 'image/png', sizes: `${size}x${size}`, href: `${base}${path.slice(1)}` }]),
     ['meta', { name: 'theme-color', content: '#f8f9f8', media: '(prefers-color-scheme: light)' }],
     ['meta', { name: 'theme-color', content: '#0c0e0f', media: '(prefers-color-scheme: dark)' }],
     ['meta', { property: 'og:type', content: 'website' }],
@@ -220,8 +220,9 @@ export default defineConfig({
     }
   },
   themeConfig: {
-    siteTitle: 'Free Rider',
-    logo: { src: BRAND_ICON_PATH, alt: '' },
+    // The logo includes the name.
+    siteTitle: false,
+    logo: { ...BRAND_LOGO, alt: 'Free Rider' },
     search: {
       provider: 'local',
       options: {
