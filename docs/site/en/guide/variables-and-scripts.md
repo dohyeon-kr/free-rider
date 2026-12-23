@@ -30,9 +30,7 @@ Runtime Vars carry over to subsequent requests within the same collection and En
 
 ## Switch a variable off
 
-Available from 0.39.0.
-
-Clear the checkbox next to a variable in the `Environment variables` screen to keep its value but leave it out of requests. Use this to try a request without the value instead of deleting it. You can also switch off variables from a linked `.env` file. The file itself does not change.
+Clear the checkbox next to a variable in the `Environments` screen to keep its value but leave it out of requests. Use this to try a request without the value instead of deleting it. You can also switch off variables from a linked `.env` file. The file itself does not change.
 
 If a request uses a switched-off variable, Free Rider does not send it and tells you which variable is off in which Environment. If the collection or request has a value with the same name, that value is used and the `Console` tab lists the switched-off variable. In scripts, `ctx.env.get` returns no value for it.
 
@@ -40,7 +38,7 @@ The setting stays on this computer and is not shared through Git. Version 0.38 a
 
 ## Link `.env` files
 
-You can create multiple Environments or link `.env` files from the `Environment variables` screen.
+You can create multiple Environments or link `.env` files from the `Environments` screen.
 
 For a linked file, edit the source text and use `Apply edits` or `Save file`. `Reload` reads the latest content from disk.
 
@@ -48,7 +46,7 @@ If the file changed outside Free Rider, saving is blocked to avoid overwriting e
 
 ## Collection Interceptors
 
-Enable them under `Interceptors` in the collection overview. They apply to that collection only, and a Ride keeps the Interceptors it started with.
+Enable them from `Scripts` in the left menu or `Interceptor settings` in the collection overview. They apply to that collection only, and a Ride keeps the Interceptors it started with.
 
 ### Before Request example
 

@@ -14,7 +14,7 @@ Each Course stores its own:
 - Ordered endpoint steps
 - Stop-on-failure setting
 
-## Insert endpoints
+## Insert requests
 
 Choose `Insert request`, search by request name, method, or URL, then click a result or press Enter.
 
