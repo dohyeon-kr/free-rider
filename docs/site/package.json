@@ -6,7 +6,7 @@
     "dev": "vitepress",
     "prebuild": "node --test tests/brand-assets.test.mjs tests/outline-lifecycle.spec.mjs tests/activity.test.mjs tests/mcp-handoff-prompt.test.mjs tests/landing.test.mjs tests/seo.test.mjs && node demo/build.mjs",
     "build": "vitepress build",
-    "postbuild": "node --test tests/built-search.test.mjs",
+    "postbuild": "node --test tests/built-search.spec.mjs",
     "preview": "vitepress preview",
     "test:demo": "node --test demo/*.test.mjs",
     "smoke:demo": "node demo/smoke.mjs"
