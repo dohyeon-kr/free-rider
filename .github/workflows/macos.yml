@@ -209,7 +209,7 @@ jobs:
       matrix:
         include:
           - arch: arm64
-            os: macos-26
+            os: macos-15-intel
           - arch: x64
             os: macos-15-intel
     runs-on: ${{ matrix.os }}
@@ -338,7 +338,8 @@ jobs:
 
   publish-release:
     needs: [release, build]
-    if: ${{ needs.release.outputs.released == 'true' && needs.build.result == 'success' }}
+    # Held on this branch only: the draft is checked on a Mac before it is published.
+    if: false
     runs-on: ubuntu-latest
     permissions:
       contents: write
