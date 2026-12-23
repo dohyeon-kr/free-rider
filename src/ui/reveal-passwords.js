@@ -1,4 +1,5 @@
-import { t } from "./english.mjs";
+
+import { tr } from "../i18n.mjs";
 
 function enhance(input) {
   if (!(input instanceof HTMLInputElement)) return;
@@ -15,13 +16,13 @@ function enhance(input) {
   toggle.type = "button";
   toggle.className = "secret-toggle";
   toggle.textContent = "👁";
-  toggle.title = t("값 보기");
+  toggle.title = tr("값 보기");
   toggle.setAttribute("aria-label", toggle.title);
   toggle.setAttribute("aria-pressed", "false");
   toggle.addEventListener("click", () => {
     const revealing = input.type === "password";
     input.type = revealing ? "text" : "password";
-    toggle.title = t(revealing ? "값 가리기" : "값 보기");
+    toggle.title = revealing ? tr("값 가리기") : tr("값 보기");
     toggle.setAttribute("aria-label", toggle.title);
     toggle.setAttribute("aria-pressed", String(revealing));
     input.focus();

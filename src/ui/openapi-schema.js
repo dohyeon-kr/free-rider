@@ -1,4 +1,5 @@
 import { el } from "./dom.js";
+import { tr } from "../i18n.mjs";
 
 function typeLabel(schema = {}) {
   if (schema.$ref) return schema.$ref.split("/").pop() || "$ref";
@@ -77,7 +78,7 @@ export function openApiBadge(request) {
   const meta = request?.openapi;
   if (!meta) return null;
   const title = [
-    "OpenAPI에서 가져옴",
+    tr("OpenAPI에서 가져옴"),
     meta.document?.title,
     meta.document?.version,
     meta.operationId ? `operationId: ${meta.operationId}` : "",
@@ -146,7 +147,7 @@ export function requestBodySchemaView(request) {
       : null,
     media?.schema
       ? schemaNode("body", media.schema, body.required)
-      : el("p", { class: "schema-detail", text: "요청 본문 스키마가 없습니다." }),
+      : el("p", { class: "schema-detail", text: tr("요청 본문 스키마가 없습니다.") }),
   );
 }
 
@@ -158,7 +159,7 @@ export function responseSchemaView(request) {
     root.append(
       el("div", {
         class: "empty-response",
-        text: "OpenAPI 응답 스키마가 없습니다.",
+        text: tr("OpenAPI 응답 스키마가 없습니다."),
       }),
     );
     return root;
@@ -178,14 +179,14 @@ export function responseSchemaView(request) {
     );
     const content = Object.entries(response?.content || {});
     if (!content.length) {
-      card.append(el("p", { class: "schema-detail", text: "응답 본문 스키마가 없습니다." }));
+      card.append(el("p", { class: "schema-detail", text: tr("응답 본문 스키마가 없습니다.") }));
     } else {
       for (const [contentType, media] of content)
         card.append(
           el("div", { class: "schema-media-type" }, el("code", { text: contentType })),
           media?.schema
             ? schemaNode("response", media.schema, true)
-            : el("p", { class: "schema-detail", text: "스키마가 없습니다." }),
+            : el("p", { class: "schema-detail", text: tr("스키마가 없습니다.") }),
         );
     }
     root.append(card);

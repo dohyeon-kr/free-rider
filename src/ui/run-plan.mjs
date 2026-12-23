@@ -1,3 +1,5 @@
+import { tr } from "../i18n.mjs";
+
 function isHttpRequest(request) {
   return !request?.type || request.type === "http";
 }
@@ -88,7 +90,7 @@ export function renameRide(col, rideId, name) {
   const ride = rides(col).find((item) => item.id === rideId);
   if (!ride) return null;
   const next = String(name || "").trim();
-  if (!next) throw Error("코스 이름을 입력하세요.");
+  if (!next) throw Error(tr("코스 이름을 입력하세요."));
   ride.name = next;
   return ride;
 }
@@ -113,11 +115,11 @@ export function selectRide(col, rideId) {
 
 export function insertRideStep(col, rideId, requestId, index = null) {
   const ride = rides(col).find((item) => item.id === rideId);
-  if (!ride) throw Error("코스를 찾을 수 없습니다.");
+  if (!ride) throw Error(tr("코스를 찾을 수 없습니다."));
   const request = col.requests.find(
     (item) => item.id === requestId && isHttpRequest(item),
   );
-  if (!request) throw Error("HTTP 엔드포인트를 찾을 수 없습니다.");
+  if (!request) throw Error(tr("HTTP 엔드포인트를 찾을 수 없습니다."));
   const step = { id: id("step"), requestId };
   const target =
     index === null

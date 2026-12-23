@@ -1,5 +1,7 @@
 "use strict";
 
+const { tr } = require("../../i18n.mjs");
+
 // Convert a recorded HTTP response into an editable, secret-redacted Mock draft.
 // Keep the original record intact; the caller must explicitly confirm any write.
 const { safeBody } = require("./server.cjs");
@@ -58,7 +60,7 @@ function captureCandidate(entry) {
     method,path,status,
     contentType:type||"application/json",
     body:JSON.stringify(redacted,null,2),
-    warning:"응답 데이터에 개인 정보가 남을 수 있습니다. 저장 전 JSON과 경로를 검토하세요.",
+    warning:tr("응답 데이터에 개인 정보가 남을 수 있습니다. 저장 전 JSON과 경로를 검토하세요."),
   };
 }
 module.exports={captureCandidate,contentType,redactTokens};

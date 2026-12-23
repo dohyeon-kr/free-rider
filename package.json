@@ -1,6 +1,6 @@
 {
   "name": "open-api-client",
-  "version": "0.37.1",
+  "version": "0.38.0",
   "private": true,
   "description": "Git-friendly OpenAPI collaboration client",
   "repository": "https://github.com/dohyeon-kr/free-rider",
@@ -19,6 +19,7 @@
     "yaml": "2.9.0"
   },
   "devDependencies": {
+    "acorn": "8.19.2",
     "electron": "44.3.0",
     "electron-builder": "26.15.3"
   },

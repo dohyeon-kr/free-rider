@@ -1,5 +1,6 @@
 const { randomUUID } = require("node:crypto");
 const { requestError } = require("../runner/errors.cjs");
+const { tr } = require("../../i18n.mjs");
 
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const MAX_EVENT_BYTES = 1024 * 1024;
@@ -12,20 +13,20 @@ function normalizeRealtimeUrl(kind, value) {
   try {
     url = new URL(String(value || "").trim());
   } catch {
-    throw Error("실시간 연결 URL이 올바르지 않습니다.");
+    throw Error(tr("실시간 연결 URL이 올바르지 않습니다."));
   }
   if (url.username || url.password)
-    throw Error("URL 대신 헤더나 쿼리 파라미터로 인증하세요.");
+    throw Error(tr("URL 대신 헤더나 쿼리 파라미터로 인증하세요."));
   if (kind === "sse") {
     if (!["http:", "https:"].includes(url.protocol))
-      throw Error("SSE는 HTTP/HTTPS URL만 지원합니다.");
+      throw Error(tr("SSE는 HTTP/HTTPS URL만 지원합니다."));
   } else if (kind === "websocket") {
     if (url.protocol === "http:") url.protocol = "ws:";
     else if (url.protocol === "https:") url.protocol = "wss:";
     if (!["ws:", "wss:"].includes(url.protocol))
-      throw Error("WebSocket은 WS/WSS URL만 지원합니다.");
+      throw Error(tr("WebSocket은 WS/WSS URL만 지원합니다."));
   } else {
-    throw Error("지원하지 않는 실시간 연결 방식입니다.");
+    throw Error(tr("지원하지 않는 실시간 연결 방식입니다."));
   }
   return url.toString();
 }
@@ -33,15 +34,15 @@ function normalizeRealtimeUrl(kind, value) {
 function normalizeHeaders(value) {
   if (value == null) return {};
   if (typeof value !== "object" || Array.isArray(value))
-    throw Error("헤더 형식이 올바르지 않습니다.");
+    throw Error(tr("헤더 형식이 올바르지 않습니다."));
   const entries = Object.entries(value);
-  if (entries.length > 100) throw Error("헤더는 100개까지 사용할 수 있습니다.");
+  if (entries.length > 100) throw Error(tr("헤더는 100개까지 사용할 수 있습니다."));
   const headers = {};
   for (const [key, raw] of entries) {
     const name = String(key).trim();
     const headerValue = String(raw ?? "");
-    if (!name || !HEADER_NAME.test(name)) throw Error(`올바르지 않은 헤더 이름입니다: ${name || "(빈 값)"}`);
-    if (/\r|\n/.test(headerValue)) throw Error(`${name} 헤더 값에 줄바꿈을 사용할 수 없습니다.`);
+    if (!name || !HEADER_NAME.test(name)) throw Error(tr`올바르지 않은 헤더 이름입니다: ${name || tr("(빈 값)")}`);
+    if (/\r|\n/.test(headerValue)) throw Error(tr`${name} 헤더 값에 줄바꿈을 사용할 수 없습니다.`);
     headers[name] = headerValue;
   }
   return headers;
@@ -62,10 +63,10 @@ function normalizeProtocols(value) {
   if (value == null || value === "") return [];
   const list = Array.isArray(value) ? value : String(value).split(",");
   const protocols = list.map((item) => String(item).trim()).filter(Boolean);
-  if (protocols.length > 10) throw Error("WebSocket 서브프로토콜은 10개까지 사용할 수 있습니다.");
-  if (new Set(protocols).size !== protocols.length) throw Error("WebSocket 서브프로토콜이 중복되었습니다.");
+  if (protocols.length > 10) throw Error(tr("WebSocket 서브프로토콜은 10개까지 사용할 수 있습니다."));
+  if (new Set(protocols).size !== protocols.length) throw Error(tr("WebSocket 서브프로토콜이 중복되었습니다."));
   for (const protocol of protocols) {
-    if (!HEADER_NAME.test(protocol)) throw Error(`올바르지 않은 WebSocket 서브프로토콜입니다: ${protocol}`);
+    if (!HEADER_NAME.test(protocol)) throw Error(tr`올바르지 않은 WebSocket 서브프로토콜입니다: ${protocol}`);
   }
   return protocols;
 }
@@ -89,7 +90,7 @@ class SseParser {
       if (event) events.push(event);
     }
     if (Buffer.byteLength(this.buffer, "utf8") > MAX_EVENT_BYTES)
-      throw Error("SSE 한 줄이 1MB 제한을 넘었습니다.");
+      throw Error(tr("SSE 한 줄이 1MB 제한을 넘었습니다."));
     return events;
   }
 
@@ -129,7 +130,7 @@ class SseParser {
     if (field === "data") {
       this.data.push(value);
       if (Buffer.byteLength(this.data.join("\n"), "utf8") > MAX_EVENT_BYTES)
-        throw Error("SSE 이벤트가 1MB 제한을 넘었습니다.");
+        throw Error(tr("SSE 이벤트가 1MB 제한을 넘었습니다."));
     } else if (field === "event") this.eventName = value;
     else if (field === "id" && !value.includes("\0")) this.lastEventId = value;
     else if (field === "retry" && /^\d+$/.test(value))
@@ -149,7 +150,7 @@ class SseParser {
       retry: this.retry,
     };
     if (Buffer.byteLength(event.data, "utf8") > MAX_EVENT_BYTES)
-      throw Error("SSE 이벤트가 1MB 제한을 넘었습니다.");
+      throw Error(tr("SSE 이벤트가 1MB 제한을 넘었습니다."));
     this.data = [];
     this.eventName = "";
     return event;
@@ -178,7 +179,7 @@ function eventData(value) {
 
 class RealtimeManager {
   constructor({ emit, fetcher = fetch, WebSocketImpl = globalThis.WebSocket, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
-    if (typeof emit !== "function") throw Error("RealtimeManager emit 함수가 필요합니다.");
+    if (typeof emit !== "function") throw Error(tr("RealtimeManager emit 함수가 필요합니다."));
     this.emit = emit;
     this.fetcher = fetcher;
     this.WebSocketImpl = WebSocketImpl;
@@ -206,7 +207,7 @@ class RealtimeManager {
       closedEmitted: false,
     };
     if (kind === "websocket" && Object.keys(state.headers).length)
-      throw Error("WebSocket 사용자 정의 헤더는 현재 지원하지 않습니다. 쿼리 파라미터나 서브프로토콜을 사용하세요.");
+      throw Error(tr("WebSocket 사용자 정의 헤더는 현재 지원하지 않습니다. 쿼리 파라미터나 서브프로토콜을 사용하세요."));
     this.sessions.set(id, state);
     if (kind === "sse") this.#runSse(state).catch((error) => this.#fatal(state, error));
     else this.#connectWebSocket(state);
@@ -215,10 +216,10 @@ class RealtimeManager {
 
   send(id, data) {
     const state = this.sessions.get(String(id));
-    if (!state || state.kind !== "websocket") throw Error("열린 WebSocket 연결을 찾을 수 없습니다.");
-    if (!state.socket || state.socket.readyState !== 1) throw Error("WebSocket이 아직 연결되지 않았습니다.");
+    if (!state || state.kind !== "websocket") throw Error(tr("열린 WebSocket 연결을 찾을 수 없습니다."));
+    if (!state.socket || state.socket.readyState !== 1) throw Error(tr("WebSocket이 아직 연결되지 않았습니다."));
     const text = String(data ?? "");
-    if (Buffer.byteLength(text, "utf8") > MAX_MESSAGE_BYTES) throw Error("WebSocket 메시지는 1MB 이하여야 합니다.");
+    if (Buffer.byteLength(text, "utf8") > MAX_MESSAGE_BYTES) throw Error(tr("WebSocket 메시지는 1MB 이하여야 합니다."));
     state.socket.send(text);
     this.#event(state, "sent", { data: text, bytes: Buffer.byteLength(text, "utf8") });
     return true;
@@ -288,7 +289,7 @@ class RealtimeManager {
           signal: controller.signal,
         });
         if (!response.ok) {
-          const refused = Error(`SSE 연결 실패: HTTP ${response.status}`);
+          const refused = Error(tr`SSE 연결 실패: HTTP ${response.status}`);
           // A stream that worked before may be behind a server that is restarting
           // or busy, so keep trying at growing intervals. Anything else is final.
           if (!state.openedOnce || !state.autoReconnect || (response.status < 500 && response.status !== 429))
@@ -300,7 +301,7 @@ class RealtimeManager {
         }
         const type = response.headers?.get?.("content-type") || "";
         if (!String(type).toLowerCase().includes("text/event-stream"))
-          return this.#fatal(state, Error("SSE 응답 Content-Type이 text/event-stream이 아닙니다."));
+          return this.#fatal(state, Error(tr("SSE 응답 Content-Type이 text/event-stream이 아닙니다.")));
         state.openedOnce = true;
         refusals = 0;
         this.#event(state, "open", { status: response.status, headers: responseHeaders(response.headers) });
@@ -336,7 +337,7 @@ class RealtimeManager {
 
   #connectWebSocket(state) {
     if (state.closed) return;
-    if (typeof this.WebSocketImpl !== "function") return this.#fatal(state, Error("현재 런타임에서 WebSocket을 사용할 수 없습니다."));
+    if (typeof this.WebSocketImpl !== "function") return this.#fatal(state, Error(tr("현재 런타임에서 WebSocket을 사용할 수 없습니다.")));
     this.#event(state, state.openedOnce ? "reconnecting" : "connecting", state.openedOnce ? { retry: state.retry } : {});
     let socket;
     try {
@@ -355,13 +356,13 @@ class RealtimeManager {
       if (state.closed) return;
       const payload = eventData(event.data);
       if (payload.bytes > MAX_MESSAGE_BYTES) {
-        this.#event(state, "error", { message: "WebSocket 메시지가 1MB 제한을 넘었습니다." });
+        this.#event(state, "error", { message: tr("WebSocket 메시지가 1MB 제한을 넘었습니다.") });
         return;
       }
       this.#event(state, "message", payload);
     });
     socket.addEventListener("error", (event) => {
-      if (!state.closed) this.#event(state, "error", { message: event?.message || "WebSocket 연결 오류" });
+      if (!state.closed) this.#event(state, "error", { message: event?.message || tr("WebSocket 연결 오류") });
     });
     socket.addEventListener("close", async (event) => {
       if (state.socket === socket) state.socket = null;

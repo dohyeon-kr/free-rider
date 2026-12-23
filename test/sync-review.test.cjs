@@ -143,3 +143,11 @@ test("parameter type changes are reviewed without overwriting the current value"
  assert.equal(result.query.find(row=>row.key==="page").value,"77");
  assert.equal(result.openapi.parameters[0].schema.type,"string");
 });
+test("a review written again after a language switch still catches later edits", async () => {
+ const {preview,applyReview}=await import("../src/modules/sync/review.mjs");
+ const request={id:"GET /a",method:"GET",url:"/a",openapi:{path:"/a",method:"GET",parameters:[]}};
+ const again=preview(preview([request],[]).revision,[]);
+ assert.deepEqual(again.changes.map(c=>c.type),["removed"]);
+ assert.throws(()=>applyReview([{...request,url:"/edited"}],again,[request.id]),/요청이 변경/);
+ assert.deepEqual(applyReview([request],again,[request.id]),[]);
+});

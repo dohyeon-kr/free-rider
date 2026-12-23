@@ -1,3 +1,5 @@
+const { tr } = require("../i18n.mjs");
+
 const ANNOUNCEMENTS_FEED =
   "https://github.com/dohyeon-kr/free-rider/discussions/categories/announcements.atom";
 const ANNOUNCEMENTS_PAGE =
@@ -61,7 +63,7 @@ function parseAnnouncementsAtom(xml, limit = 5) {
     .map(([entry]) => {
       const url = entryLink(entry);
       const id = plainText(tagValue(entry, "id")) || url;
-      const title = plainText(tagValue(entry, "title")) || "공지";
+      const title = plainText(tagValue(entry, "title")) || tr("공지");
       const body = plainText(
         tagValue(entry, "content") || tagValue(entry, "summary"),
       );
@@ -79,14 +81,14 @@ function parseAnnouncementsAtom(xml, limit = 5) {
 }
 
 async function loadAnnouncements(fetcher, limit = 5) {
-  if (typeof fetcher !== "function") throw Error("공지 fetcher가 필요합니다.");
+  if (typeof fetcher !== "function") throw Error(tr("공지 fetcher가 필요합니다."));
   const response = await fetcher(ANNOUNCEMENTS_FEED, {
     headers: {
       accept: "application/atom+xml, application/xml;q=0.9, text/xml;q=0.8",
     },
   });
   if (!response?.ok)
-    throw Error(`공지 피드를 불러오지 못했습니다. (${response?.status || "network"})`);
+    throw Error(tr`공지 피드를 불러오지 못했습니다. (${response?.status || "network"})`);
   return parseAnnouncementsAtom(await response.text(), limit);
 }
 

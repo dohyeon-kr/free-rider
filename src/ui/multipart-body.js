@@ -1,3 +1,5 @@
+import { tr } from "../i18n.mjs";
+
 const api = window.client;
 const MARKER = "__freeRiderMultipart";
 const enhanced = new WeakSet();
@@ -59,7 +61,7 @@ function renderEditor(root, textarea, config) {
   const note = document.createElement("p");
   note.className = "hint multipart-hint";
   note.textContent =
-    "multipart/form-data · Content-Type과 boundary는 전송할 때 자동으로 설정됩니다. 파일 자체는 워크스페이스나 컬렉션 JSON에 저장되지 않습니다.";
+    tr("multipart/form-data · Content-Type과 boundary는 전송할 때 자동으로 설정됩니다. 파일 자체는 워크스페이스나 컬렉션 JSON에 저장되지 않습니다.");
   root.append(note);
 
   const rows = document.createElement("div");
@@ -77,15 +79,15 @@ function renderEditor(root, textarea, config) {
       const enabled = document.createElement("input");
       enabled.type = "checkbox";
       enabled.checked = part.enabled !== false;
-      enabled.title = "필드 사용";
-      enabled.setAttribute("aria-label", "필드 사용");
+      enabled.title = tr("필드 사용");
+      enabled.setAttribute("aria-label", tr("필드 사용"));
       enabled.addEventListener("change", () => {
         part.enabled = enabled.checked;
         save();
       });
 
       const kind = document.createElement("select");
-      kind.setAttribute("aria-label", "multipart 필드 유형");
+      kind.setAttribute("aria-label", tr("multipart 필드 유형"));
       for (const [value, label] of [
         ["text", "Text"],
         ["file", "File"],
@@ -112,15 +114,15 @@ function renderEditor(root, textarea, config) {
         part.key = value;
         save();
       });
-      key.setAttribute("aria-label", "multipart 필드 이름");
+      key.setAttribute("aria-label", tr("multipart 필드 이름"));
 
       const valueCell = document.createElement("div");
       valueCell.className = "multipart-value";
       if (part.kind === "file") {
         const selected = availability.get(part.id);
         const choose = makeButton(
-          part.file?.name ? "다시 선택" : "파일 선택",
-          "업로드할 파일 선택",
+          part.file?.name ? tr("다시 선택") : tr("파일 선택"),
+          tr("업로드할 파일 선택"),
           async () => {
             const file = await api["request-file-select"](part.id);
             if (!file) return;
@@ -134,10 +136,10 @@ function renderEditor(root, textarea, config) {
         const meta = document.createElement("span");
         meta.className = "multipart-file-meta";
         if (!part.file?.name) {
-          meta.textContent = "선택된 파일 없음";
+          meta.textContent = tr("선택된 파일 없음");
         } else {
           meta.textContent = `${part.file.name} · ${formatBytes(part.file.size)}${
-            selected === false ? " · 다시 선택 필요" : selected === true ? "" : " · 확인 중"
+            selected === false ? " · " + tr("다시 선택 필요") : selected === true ? "" : " · " + tr("확인 중")
           }`;
           if (selected === false) meta.classList.add("missing");
         }
@@ -147,11 +149,11 @@ function renderEditor(root, textarea, config) {
           part.value = next;
           save();
         });
-        value.setAttribute("aria-label", "multipart 필드 값");
+        value.setAttribute("aria-label", tr("multipart 필드 값"));
         valueCell.append(value);
       }
 
-      const remove = makeButton("×", "필드 삭제", () => {
+      const remove = makeButton("×", tr("필드 삭제"), () => {
         if (part.kind === "file") {
           availability.delete(part.id);
           api["request-file-release"](part.id).catch(() => {});
@@ -160,7 +162,7 @@ function renderEditor(root, textarea, config) {
         save();
         drawRows();
       }, "multipart-remove");
-      remove.setAttribute("aria-label", "multipart 필드 삭제");
+      remove.setAttribute("aria-label", tr("multipart 필드 삭제"));
 
       row.append(enabled, kind, key, valueCell, remove);
       rows.append(row);
@@ -170,7 +172,7 @@ function renderEditor(root, textarea, config) {
   const actions = document.createElement("div");
   actions.className = "multipart-actions";
   actions.append(
-    makeButton("+ Text", "텍스트 필드 추가", () => {
+    makeButton("+ Text", tr("텍스트 필드 추가"), () => {
       config.parts.push({
         id: crypto.randomUUID(),
         kind: "text",
@@ -181,7 +183,7 @@ function renderEditor(root, textarea, config) {
       save();
       drawRows();
     }, "text-button"),
-    makeButton("+ File", "파일 필드 추가", () => {
+    makeButton("+ File", tr("파일 필드 추가"), () => {
       config.parts.push({
         id: crypto.randomUUID(),
         kind: "file",

@@ -1,5 +1,6 @@
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { tr } = require("../../i18n.mjs");
 
 const UPDATE_SERVER = "https://update.electronjs.org";
 const CHECK_INTERVAL = 6 * 60 * 60 * 1000;
@@ -85,9 +86,9 @@ function createUpdateController({
   }
 
   function install() {
-    if (!state.enabled) throw Error("자동 업데이트를 사용할 수 없습니다.");
-    if (state.state !== "ready") throw Error("설치할 업데이트가 아직 준비되지 않았습니다.");
-    if (hasDirtyChanges?.()) throw Error("업데이트 전에 워크스페이스를 저장하세요.");
+    if (!state.enabled) throw Error(tr("자동 업데이트를 사용할 수 없습니다."));
+    if (state.state !== "ready") throw Error(tr("설치할 업데이트가 아직 준비되지 않았습니다."));
+    if (hasDirtyChanges?.()) throw Error(tr("업데이트 전에 워크스페이스를 저장하세요."));
     setState({ state: "installing" });
     setImmediate(() => autoUpdater.quitAndInstall());
     return true;

@@ -1,6 +1,8 @@
 // What may leave this computer in an exported file or a Git repository.
 // Environment values never do. Credentials typed directly into a request are
 // left out as well, unless the user explicitly asks to include them.
+import { tr } from "../../i18n.mjs";
+
 const SECRET_NAME = /(?:^|[_-])(?:password|passwd|pwd|passphrase|token|secret|authorization|credentials?|(?:api|auth|access|private|secret|service|functions|subscription)[_-]?key)$/i;
 // These end in "token" but only mark a page or guard one form submission.
 const PLAIN_TOKEN = /(?:^|[_-])(?:page|next|prev|previous|continuation|pagination|cursor|sync|csrf|xsrf|idempotency)[_-]?token$/i;
@@ -47,21 +49,21 @@ function visitRows(value, kind, found) {
 
 function visitSecrets(collection, found) {
   const places = [
-    ["컬렉션", collection],
-    ...(collection.folders || []).map((folder) => ["폴더 " + folder.path, folder]),
-    ...(collection.requests || []).map((request) => ["요청 " + (request.name || request.url), request]),
+    [tr("컬렉션"), collection],
+    ...(collection.folders || []).map((folder) => [tr`폴더 ${folder.path}`, folder]),
+    ...(collection.requests || []).map((request) => [tr`요청 ${request.name || request.url}`, request]),
   ];
   for (const [place, target] of places) {
     const auth = target.authConfig;
     // Values left behind after switching the Auth type are still written to the file.
-    for (const [key, label] of [["token", "Bearer Token"], ["password", "Basic Auth 비밀번호"]])
-      if (auth && literal(auth[key])) found(place, "Auth의 " + label, () => { auth[key] = ""; });
-    for (const [prop, label] of [["headers", "Header"], ["query", "Param"], ["vars", "변수"], ["form", "Form"]])
+    for (const [key, label] of [["token", "Bearer Token"], ["password", tr("Basic Auth 비밀번호")]])
+      if (auth && literal(auth[key])) found(place, tr`Auth의 ${label}`, () => { auth[key] = ""; });
+    for (const [prop, label] of [["headers", "Header"], ["query", "Param"], ["vars", tr("변수")], ["form", "Form"]])
       visitRows(target[prop], prop, (key, clear) => found(place, label + " " + key, clear));
   }
   for (const rule of collection.mock?.rules || []) {
     const place = `Mock ${rule.method || ""} ${rule.path || ""}`.trim();
-    for (const [rows, kind, label] of [[rule.headers, "headers", "Header"], [rule.when?.headers, "headers", "조건 Header"], [rule.when?.query, "query", "조건 Param"]])
+    for (const [rows, kind, label] of [[rule.headers, "headers", "Header"], [rule.when?.headers, "headers", tr("조건 Header")], [rule.when?.query, "query", tr("조건 Param")]])
       visitRows(rows, kind, (key, clear) => found(place, label + " " + key, clear));
   }
 }

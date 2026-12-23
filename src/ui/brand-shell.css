@@ -423,8 +423,10 @@ footer {
 
 footer > div {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
-  gap: 3px;
+  gap: 8px;
+  white-space: nowrap;
 }
 
 footer button {
@@ -437,6 +439,7 @@ footer button:hover {
 }
 
 #announcementButton [data-lucide],
+#settingsButton [data-lucide],
 #shortcuts [data-lucide] {
   font-size: 12px;
 }

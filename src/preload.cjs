@@ -47,6 +47,7 @@ for (const name of [
   "close-after-save",
   "set-dirty",
   "copy",
+  "language-set",
   "mcp-state",
   "mcp-toggle",
   "announcement-list",
@@ -102,4 +103,5 @@ api.onRealtimeEvent = (callback) => {
   ipcRenderer.on("realtime-event", listener);
   return () => ipcRenderer.removeListener("realtime-event", listener);
 };
+api.language = ipcRenderer.sendSync("language-get");
 contextBridge.exposeInMainWorld("client", api);

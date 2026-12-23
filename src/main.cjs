@@ -38,6 +38,17 @@ const {
 } = require("./modules/runner/request.cjs");
 const { EnvironmentFiles } = require("./modules/env/files.cjs");
 const { createUpdateController } = require("./modules/update/index.cjs");
+const { LanguagePreference } = require("./modules/language.cjs");
+const { setLanguage, tr } = require("./i18n.mjs");
+// The smoke test must not touch the settings of the person running it.
+const languagePreference = new LanguagePreference(process.argv.includes("--smoke-test")
+  ? path.dirname(require("./smoke.cjs").workspacePath)
+  : app.getPath("userData"));
+function applyLanguage() {
+  const current = languagePreference.current(app.getPreferredSystemLanguages());
+  setLanguage(current);
+  return { choice: languagePreference.choice, current };
+}
 const environmentFiles = new EnvironmentFiles();
 const specFiles = new Set();
 const requestFiles = new Map();
@@ -100,13 +111,13 @@ async function readChosen(filters) {
   });
   if (r.canceled) return null;
   const stat = await fs.stat(r.filePaths[0]);
-  if (stat.size > 10 * 1024 * 1024) throw Error("파일은 10MB 이하여야 합니다.");
+  if (stat.size > 10 * 1024 * 1024) throw Error(tr("파일은 10MB 이하여야 합니다."));
   return fs.readFile(r.filePaths[0], "utf8");
 }
 function requestFileId(value) {
   const id = String(value || "");
   if (!id || id.length > 240 || /[\u0000-\u001f]/.test(id))
-    throw Error("올바르지 않은 파일 슬롯입니다.");
+    throw Error(tr("올바르지 않은 파일 슬롯입니다."));
   return id;
 }
 function requestFileType(filename) {
@@ -128,17 +139,17 @@ async function resolveRequestFile(id, part = {}) {
   const key = requestFileId(id);
   const file = requestFiles.get(key);
   if (!file)
-    throw Error(`${part.name || part.key || "업로드"} 파일을 다시 선택하세요.`);
+    throw Error(tr`${part.name || part.key || tr("업로드")} 파일을 다시 선택하세요.`);
   let stat;
   try {
     stat = await fs.stat(file.path);
   } catch {
     requestFiles.delete(key);
-    throw Error(`${file.name} 파일을 다시 선택하세요.`);
+    throw Error(tr`${file.name} 파일을 다시 선택하세요.`);
   }
-  if (!stat.isFile()) throw Error(`${file.name}은 파일이 아닙니다.`);
+  if (!stat.isFile()) throw Error(tr`${file.name}은 파일이 아닙니다.`);
   if (stat.size > MAX_REQUEST_FILE_BYTES)
-    throw Error("첨부 파일은 각각 25MB 이하여야 합니다.");
+    throw Error(tr("첨부 파일은 각각 25MB 이하여야 합니다."));
   return {
     data: await fs.readFile(file.path),
     name: file.name,
@@ -187,7 +198,7 @@ function publishNetworkEntry(entry, replay = null) {
 }
 const mockServer = createMockServer({ onEntry: entry => publishNetworkEntry(entry) });
 async function runRequest(request, environment, collection, interceptors) {
-  if (controller) throw Error("요청이 실행 중입니다.");
+  if (controller) throw Error(tr("요청이 실행 중입니다."));
   controller = new AbortController();
   const startedAt = Date.now();
   let requestCookies = [];
@@ -309,9 +320,9 @@ function prepareRealtimeRequest(request, environment, collection) {
 }
 
 async function readSpecFile(filename) {
-  if(!specFiles.has(filename)) throw Error("명세 파일을 먼저 연결하세요.");
+  if(!specFiles.has(filename)) throw Error(tr("명세 파일을 먼저 연결하세요."));
   const stat=await fs.stat(filename);
-  if(!stat.isFile() || stat.size>10*1024*1024) throw Error("명세는 10MB 이하 파일이어야 합니다.");
+  if(!stat.isFile() || stat.size>10*1024*1024) throw Error(tr("명세는 10MB 이하 파일이어야 합니다."));
   const doc=parseSpec(await fs.readFile(filename,"utf8"));
   return {title:doc.info?.title || "API Collection",requests:operations(doc),baseUrl:serverUrl(doc.servers?.[0]),sourceFile:filename};
 }
@@ -338,7 +349,7 @@ handle("realtime-prepare", (request, environment, collection) =>
 );
 handle("network-replay", async (id) => {
   const replay = replayRequests.get(String(id));
-  if (!replay) throw Error("이 기록은 앱을 다시 연 뒤에는 재실행할 수 없습니다.");
+  if (!replay) throw Error(tr("이 기록은 앱을 다시 연 뒤에는 재실행할 수 없습니다."));
   return runRequest(
     structuredClone(replay.request),
     structuredClone(replay.environment),
@@ -383,14 +394,14 @@ handle("request-file-select", async (slot) => {
   const id = requestFileId(slot);
   const result = await chooseOpen({
     properties: ["openFile"],
-    title: "요청에 첨부할 파일 선택",
+    title: tr("요청에 첨부할 파일 선택"),
   });
   if (result.canceled) return null;
   const filename = result.filePaths[0];
   const stat = await fs.stat(filename);
-  if (!stat.isFile()) throw Error("파일을 선택하세요.");
+  if (!stat.isFile()) throw Error(tr("파일을 선택하세요."));
   if (stat.size > MAX_REQUEST_FILE_BYTES)
-    throw Error("첨부 파일은 각각 25MB 이하여야 합니다.");
+    throw Error(tr("첨부 파일은 각각 25MB 이하여야 합니다."));
   const file = {
     path: filename,
     name: path.basename(filename),
@@ -402,7 +413,7 @@ handle("request-file-select", async (slot) => {
 });
 handle("request-file-status", (slots) => {
   if (!Array.isArray(slots) || slots.length > 100)
-    throw Error("파일 슬롯 목록이 올바르지 않습니다.");
+    throw Error(tr("파일 슬롯 목록이 올바르지 않습니다."));
   return Object.fromEntries(
     slots.map((slot) => {
       const id = requestFileId(slot);
@@ -412,7 +423,7 @@ handle("request-file-status", (slots) => {
 });
 handle("request-file-release", (slot) => requestFiles.delete(requestFileId(slot)));
 handle("env-connect", async () => {
-  const result=await chooseOpen({properties:["openFile"],title:"환경 파일 연결"});
+  const result=await chooseOpen({properties:["openFile"],title:tr("환경 파일 연결")});
   if(result.canceled) return null;
   const filename=result.filePaths[0]; environmentFiles.allow(filename);
   const file=await environmentFiles.read(filename);
@@ -514,6 +525,16 @@ handle("set-dirty", (value) => {
   dirty = !!value;
   win.setDocumentEdited(dirty);
 });
+// The page needs its language before it draws anything, so preload.cjs waits for this.
+ipcMain.on("language-get", (event) => { event.returnValue = applyLanguage(); });
+handle("language-set", (choice) => {
+  try {
+    languagePreference.save(choice);
+  } catch (error) {
+    throw Error(tr`언어 설정을 저장하지 못했습니다: ${error.message}`, { cause: error });
+  }
+  return applyLanguage();
+});
 handle("copy", (text) => clipboard.writeText(String(text)));
 handle("update-state", () => updater?.getState() || {
   enabled: false,
@@ -523,6 +544,11 @@ handle("update-state", () => updater?.getState() || {
 });
 handle("update-check", () => updater?.check());
 handle("update-install", () => updater?.install());
+function openSettings() {
+  if (win && !win.isDestroyed()) return win.webContents.send("ui-shortcut", "settings");
+  createWindow(); // macOS keeps the menu after the window is closed.
+  win.webContents.once("did-finish-load", () => win.webContents.send("ui-shortcut", "settings"));
+}
 function createWindow() {
   win = new BrowserWindow({
     show: !process.argv.includes("--smoke-test"),
@@ -544,11 +570,11 @@ function createWindow() {
     if (dirty && !process.argv.includes("--smoke-test")) {
       const answer = dialog.showMessageBoxSync(win, {
         type: "question",
-        buttons: ["저장하고 닫기", "계속 편집", "저장하지 않고 닫기"],
+        buttons: [tr("저장하고 닫기"), tr("계속 편집"), tr("저장하지 않고 닫기")],
         defaultId: 0,
         cancelId: 1,
-        message: "저장하지 않은 변경이 있습니다.",
-        detail: "저장하지 않고 닫으면 마지막 저장 이후의 변경이 사라집니다.",
+        message: tr("저장하지 않은 변경이 있습니다."),
+        detail: tr("저장하지 않고 닫으면 마지막 저장 이후의 변경이 사라집니다."),
       });
       if (answer === 2) {
         // The window is gone after this, so a reopened one starts clean.
@@ -571,11 +597,11 @@ function createWindow() {
     if (process.argv.includes("--smoke-test")) return;
     const answer = dialog.showMessageBoxSync(win, {
       type: "question",
-      buttons: ["계속 편집", "저장하지 않고 새로고침"],
+      buttons: [tr("계속 편집"), tr("저장하지 않고 새로고침")],
       defaultId: 0,
       cancelId: 0,
-      message: "저장하지 않은 변경이 있습니다.",
-      detail: "새로고침하면 마지막 저장 이후의 변경이 사라집니다.",
+      message: tr("저장하지 않은 변경이 있습니다."),
+      detail: tr("새로고침하면 마지막 저장 이후의 변경이 사라집니다."),
     });
     if (answer !== 1) return;
     dirty = false;
@@ -616,9 +642,10 @@ function createWindow() {
     });
 }
 app.whenReady().then(async () => {
+  applyLanguage();
   if (process.platform === "darwin") {
     app.setAboutPanelOptions({ applicationName: "Free Rider" });
-    Menu.setApplicationMenu(Menu.buildFromTemplate(macMenu("Free Rider")));
+    Menu.setApplicationMenu(Menu.buildFromTemplate(macMenu("Free Rider", openSettings)));
   }
   const smokeTest = process.argv.includes("--smoke-test");
   if (smokeTest)

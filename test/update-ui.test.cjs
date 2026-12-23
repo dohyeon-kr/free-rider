@@ -4,7 +4,11 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const script = fs.readFileSync(path.join(__dirname, "../src/ui/update-ui.js"), "utf8");
+const { tr } = require("../src/i18n.mjs");
+
+// A vm script cannot import, so hand it tr() instead.
+const script = fs.readFileSync(path.join(__dirname, "../src/ui/update-ui.js"), "utf8")
+  .replace(/^import .*\n/, "");
 
 function createRenderer() {
   const button = {
@@ -20,6 +24,7 @@ function createRenderer() {
   let resolveSnapshot;
   const snapshot = new Promise(resolve => { resolveSnapshot = resolve; });
   vm.runInNewContext(script, {
+    tr,
     document: {
       getElementById: id => ({
         updateButton: button,
