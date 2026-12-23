@@ -42,7 +42,7 @@ jobs:
     # PR builds remain unsigned and require no Apple credentials.
     if: ${{ github.event_name != 'pull_request' }}
     needs: test
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 5
     steps:
       - name: Verify notarization access and Apple agreements
@@ -209,7 +209,7 @@ jobs:
       matrix:
         include:
           - arch: arm64
-            os: macos-15
+            os: macos-26
           - arch: x64
             os: macos-15-intel
     runs-on: ${{ matrix.os }}
