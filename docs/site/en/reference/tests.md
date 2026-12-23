@@ -1,8 +1,3 @@
----
-title: API Test Scenarios and PASS or FAIL Rules
-description: Put saved API requests in the order you want, run them as one test scenario, and see what makes a step PASS or FAIL.
----
-
 # Ride Tests
 
 In Free Rider, the test unit is a **Ride scenario**, not an individual request.

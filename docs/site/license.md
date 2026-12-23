@@ -1,8 +1,3 @@
----
-title: AGPL-3.0 라이선스와 무료 정책
-description: Free Rider는 AGPL-3.0-only 오픈소스예요. 공식 기능을 모두 무료로 제공하는 정책과 라이선스 조건을 설명해요.
----
-
 # 오픈소스와 라이선스
 
 Free Rider는 **모든 공식 기능을 무료로 제공하는 오픈소스 API 클라이언트**입니다. 기능을 Pro, Premium, Team, Enterprise 같은 유료 등급 뒤에 두지 않는 것을 공식 프로젝트 정책으로 삼습니다.

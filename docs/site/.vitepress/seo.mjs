@@ -55,8 +55,14 @@ export function searchMeta({ relativePath: page, description }, pages) {
   return head
 }
 
-/** Adds both languages to VitePress's sitemap entries. Drops the dates: the publishing checkout has no history to read them from. */
+/**
+ * Adds both languages to VitePress's sitemap entries. A document keeps the date of its last commit.
+ * The home pages get none: their text is in the theme, so the date of their own file would be too old.
+ */
 export function sitemapItems(items) {
   const pages = items.map(({ url }) => `${url.replace(/(^|\/)$/, '$1index')}.md`)
-  return pages.map(page => ({ url: pageUrl(page), links: alternates(page, pages) }))
+  return pages.map((page, index) => {
+    const { lastmod } = items[index]
+    return { url: pageUrl(page), links: alternates(page, pages), ...(lastmod && !isHome(page) && { lastmod }) }
+  })
 }

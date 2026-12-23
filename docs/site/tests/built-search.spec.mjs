@@ -1,5 +1,6 @@
 // Runs after the build and reads what search engines receive: the HTML files, without running scripts.
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { SITE } from '../.vitepress/seo.mjs'
@@ -20,7 +21,21 @@ const one = (html, pattern, name) => {
 test('the sitemap lists the pages of the site and nothing else', () => {
   assert.ok(pages.length >= 28, `${pages.length} pages`)
   assert.doesNotMatch(sitemap, /<loc>[^<]*(?:404|demo|\.html)/)
-  assert.doesNotMatch(sitemap, /<lastmod>/)
+})
+
+test('each document shows the date of its own last commit, here and in the sitemap', () => {
+  const git = (...args) => execFileSync('git', args, { cwd: new URL('..', import.meta.url), encoding: 'utf8' }).trim()
+  // Without the full history every document gets the date of the newest commit.
+  if (process.env.CI) assert.equal(git('rev-parse', '--is-shallow-repository'), 'false', 'Check out with fetch-depth: 0')
+  const dates = new Map([...sitemap.matchAll(/<loc>([^<]+)<\/loc>.*?(?=<\/url>)/g)].map(([entry, url]) => [url, /<lastmod>([^<]+)</.exec(entry)?.[1]]))
+  for (const { url, html } of pages) {
+    const path = url.slice(SITE.length)
+    if (/(?:^|\/)$/.test(path)) { assert.equal(dates.get(url), undefined, url); continue }
+    const committed = Number(git('log', '-1', '--format=%ct', '--', `${path}.md`)) * 1000
+    if (!committed) continue // A new page that is not committed yet.
+    assert.equal(Date.parse(dates.get(url)), committed, `${url} sitemap`)
+    assert.equal(Date.parse(one(html, /<time datetime="([^"]+)"/g, `${url} date`)), committed, `${url} page`)
+  }
 })
 
 test('every page has its own title and a heading and text without scripts', () => {

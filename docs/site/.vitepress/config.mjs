@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitepress'
 import { BRAND_ICONS, BRAND_LOGO, prepareBrandAssets } from './brand.mjs'
 import { outlineLifecycleGuard } from './outline-lifecycle.mjs'
+import { pageText } from './page-text.mjs'
 import { SITE, pageUrl, searchMeta, sitemapItems } from './seo.mjs'
 
 const base = '/free-rider/'
@@ -51,6 +52,7 @@ export default defineConfig({
     ['meta', { property: 'og:site_name', content: 'Free Rider' }],
     ['meta', { name: 'twitter:card', content: 'summary_large_image' }]
   ],
+  transformPageData: pageData => pageText(pageData.relativePath),
   transformHead: ({ pageData, siteConfig }) => [...socialMeta(pageData), ...searchMeta(pageData, siteConfig.pages)],
   locales: {
     root: {

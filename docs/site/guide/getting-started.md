@@ -1,8 +1,3 @@
----
-title: 맥에 설치하고 첫 API 요청 보내기
-description: Free Rider를 Homebrew나 DMG로 맥에 설치하고, 계정을 만들지 않고 첫 API 요청을 보내는 방법이에요.
----
-
 # 시작하기
 
 Free Rider는 서버와 계정 없이 동작하는 macOS Electron API 클라이언트입니다.

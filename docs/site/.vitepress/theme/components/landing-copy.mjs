@@ -1,5 +1,5 @@
-// Every visible landing string. Titles, labels and buttons are English on both pages;
-// the sentences that explain them follow the page's language.
+// Every visible landing string. Section titles, labels and buttons are English on both pages;
+// the page title and the sentences that explain them follow the page's language.
 const REPOSITORY = 'https://github.com/dohyeon-kr/free-rider'
 const FILE = `${REPOSITORY}/blob/main`
 
@@ -26,6 +26,7 @@ brew install --cask dohyeon-kr/free-rider/free-rider`
 
 const copy = {
   ko: {
+    title: '맥용 오픈소스 API 클라이언트',
     lead: 'HTTP, SSE, WebSocket 요청을 보내고 응답에서 받은 값을 다음 요청에 써요. 워크스페이스는 내 Mac에 암호화해서 저장해요.',
     demo: {
       note: '샘플 데이터를 넣은 실제 앱 화면이고, 여기서 하는 작업은 브라우저 밖으로 나가지 않아요.',
@@ -53,6 +54,7 @@ const copy = {
     download: { body: '공식 기능은 모두 무료이고, 유료 요금제는 없어요.', silicon: 'M 시리즈 Mac용이에요', intel: 'Intel 프로세서 Mac용이에요', brew: '터미널에서 cask로 설치해요.', copyFailed: '복사하지 못했어요. 텍스트를 선택해서 직접 복사해 주세요.' },
   },
   en: {
+    title: 'An open source API client for macOS',
     lead: 'Send HTTP, SSE and WebSocket requests and reuse response values in the next one. Your workspace is saved encrypted on your Mac.',
     demo: {
       note: 'This is the real app screen with sample data, and nothing you do here leaves your browser.',

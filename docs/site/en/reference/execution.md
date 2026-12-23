@@ -1,8 +1,3 @@
----
-title: Request Execution Rules and Limits
-description: "The rules Free Rider applies when it sends an API request: variable substitution, the 30-second timeout, the 10 MB response limit and redirects."
----
-
 # Execution Rules and Limits
 
 These are the network, Body, and security rules applied by the request execution engine.

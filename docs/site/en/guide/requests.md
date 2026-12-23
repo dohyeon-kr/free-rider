@@ -1,8 +1,3 @@
----
-title: Send HTTP, SSE and WebSocket Requests
-description: Create and send HTTP, SSE and WebSocket requests on your Mac and compare responses. Paste a curl command, attach files and set up auth.
----
-
 # Requests and Saving
 
 ## Collections, folders, and requests

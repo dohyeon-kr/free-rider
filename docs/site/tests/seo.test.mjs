@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { pageText } from '../.vitepress/page-text.mjs'
 import { SITE, alternates, pageUrl, searchMeta, sitemapItems, softwareApplication } from '../.vitepress/seo.mjs'
 
 const PAGES = ['index.md', 'en/index.md', 'guide/git.md', 'en/guide/git.md', 'guide/only-korean.md']
@@ -35,11 +36,15 @@ test('the app description holds facts only', () => {
   for (const unknown of ['aggregateRating', 'review', 'softwareVersion', 'interactionStatistic']) assert.ok(!(unknown in app), unknown)
 })
 
-test('the sitemap lists absolute addresses with both languages and no dates', () => {
-  const items = sitemapItems([{ url: '', lastmod: 1 }, { url: 'en/', lastmod: 1 }, { url: 'guide/git' }, { url: 'en/guide/git' }])
+test('the sitemap lists absolute addresses with both languages, and dates for documents only', () => {
+  const items = sitemapItems([{ url: '', lastmod: 1 }, { url: 'en/', lastmod: 1 }, { url: 'guide/git', lastmod: 2 }, { url: 'en/guide/git', lastmod: 3 }])
   assert.deepEqual(items.map(item => item.url), [SITE, `${SITE}en/`, `${SITE}guide/git`, `${SITE}en/guide/git`])
-  for (const item of items) {
-    assert.equal(item.links.length, 3)
-    assert.ok(!('lastmod' in item))
-  }
+  assert.deepEqual(items.map(item => item.lastmod), [undefined, undefined, 2, 3])
+  for (const item of items) assert.equal(item.links.length, 3)
+})
+
+test('titles and descriptions are in the language of the page', () => {
+  assert.match(pageText('guide/git.md').title, /[가-힣]/)
+  for (const text of Object.values(pageText('en/guide/git.md'))) assert.doesNotMatch(text, /[가-힣]/)
+  assert.equal(pageText('guide/not-listed.md'), undefined)
 })

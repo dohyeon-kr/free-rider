@@ -1,8 +1,3 @@
----
-title: OpenAPI 변경 검토하고 골라서 반영하기
-description: OpenAPI 3.x 파일이나 URL을 연결해 바뀐 엔드포인트와 Breaking Change를 확인하고, 고른 것만 API 요청에 반영하는 방법이에요.
----
-
 # OpenAPI 동기화
 
 Free Rider의 OpenAPI 연결은 컬렉션 내부에서 관리합니다. 새 컬렉션을 만들 때 `OpenAPI로 시작하기`를 선택할 수도 있으며, 동기화는 명세를 즉시 덮어쓰지 않고 **변경을 먼저 검토한 뒤 선택적으로 반영**합니다.

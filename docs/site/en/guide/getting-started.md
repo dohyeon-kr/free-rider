@@ -1,8 +1,3 @@
----
-title: Install on Mac and Send Your First API Request
-description: Install Free Rider on macOS with Homebrew or a DMG, then send your first API request without creating an account.
----
-
 # Getting Started
 
 Free Rider is a macOS Electron API client that works without a server or account.

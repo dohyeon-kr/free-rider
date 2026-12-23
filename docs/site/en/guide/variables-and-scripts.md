@@ -1,8 +1,3 @@
----
-title: Environment Variables and Scripts for API Requests
-description: Keep separate values for dev, staging and prod, link a .env file, and run scripts before a request or after a response.
----
-
 # Environments and Vars
 
 Free Rider separates values that change by execution environment from values that change during a run.

@@ -1,8 +1,3 @@
----
-title: API 테스트 시나리오와 PASS, FAIL 기준
-description: 저장한 API 요청을 원하는 순서로 묶어 테스트하는 방법과 PASS, FAIL을 정하는 기준이에요.
----
-
 # Ride 테스트
 
 Free Rider에서 테스트의 단위는 개별 Request가 아니라 **Ride 시나리오**입니다.

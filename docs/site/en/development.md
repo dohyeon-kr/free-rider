@@ -1,8 +1,3 @@
----
-title: Run and Build from Source
-description: Run Free Rider from source, run its tests, build it for macOS and build the documentation site.
----
-
 # Development and Docs Build
 
 ## Run the application
