@@ -50,7 +50,7 @@
 .multipart-actions { display: flex; gap: 16px; }
 
 /* Response: the status comes first and large, and the body gets the room. */
-.response-pane { background: var(--bg); }
+.response-pane { background: var(--bg); contain: strict; } /* A long response is not laid out again while typing. */
 .response-toolbar { display: flex; align-items: center; gap: 16px; flex: none; min-width: 0; height: 56px; padding: 0 var(--inset); }
 .response-tools { display: contents; }
 .metrics { display: inline-flex; align-items: baseline; gap: 12px; order: -1; min-width: 0; white-space: nowrap; color: var(--soft); }
@@ -68,13 +68,13 @@
 
 .response-body, .header-list, .execution-logs, .response-schema { flex: 1; min-height: 60px; margin: 0; overflow: auto; }
 .response-body { padding: 6px var(--inset) 16px; font: var(--text)/1.7 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; }
-.response-body.numbered { counter-reset: line; padding-left: 0; }
-.numbered .line { display: block; position: relative; min-height: 1.7em; padding-left: calc(var(--digits) * 1ch + 40px); }
+.response-body.numbered { padding-left: 0; }
+.response-block { display: block; padding-left: calc(var(--digits) * 1ch + 40px); content-visibility: auto; }
+.numbered .line { display: block; position: relative; }
 .numbered .line::before {
-  content: counter(line); counter-increment: line; position: absolute; left: 0; width: calc(var(--digits) * 1ch + 20px);
+  content: counter(line); counter-increment: line; position: absolute; right: calc(100% + 20px);
   text-align: right; color: var(--mute); user-select: none;
 }
-.response-block { display: block; content-visibility: auto; }
 .t-key { color: var(--info); }
 .t-number { color: var(--warn); }
 .t-literal { color: var(--violet); }

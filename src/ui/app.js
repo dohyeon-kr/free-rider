@@ -9,7 +9,7 @@ import { reviewView } from "./sync-review.js";
 import { locale, tr } from "../i18n.mjs";
 import { emptyStart } from "./empty-start.js";
 import { openMenu, placeUnder } from "./menu.js";
-import { headerList, NUMBERED_LIMIT, numberedLines, statusLine } from "./response-parts.js";
+import { headerList, numberedLines, statusLine } from "./response-parts.js";
 const syncReviews = new Map();
 import { specAuthEditor } from "./spec-auth.js";
 import { mockServerView, focusMockEndpoint } from "./mock-server.js";
@@ -40,7 +40,7 @@ import { $, el, button, icon, input, select, textarea, field, table } from "./do
 import { action, modal, showError, status } from "./dialog.js";
 import { shareNotice } from "./share-notice.mjs";
 import { folderContents, movedPath, parentPath, removeFolder } from "./folders.mjs";
-import { binaryType, textBlocks } from "./response-text.mjs";
+import { binaryType } from "./response-text.mjs";
 import { formatJson } from "../modules/runner/json-text.mjs";
 import {
   openApiBadge,
@@ -599,8 +599,7 @@ function moveTabRelative(sourceKey, targetKey, after) {
 let shownTab = null;
 function renderTabs() {
   const root = $("workTabs");
-  const scrolled = root.scrollLeft;
-  root.replaceChildren();
+  root.replaceChildren(); // Reading the layout from here on would lose the scroll position.
   for (const t of state.tabs) {
     const col = state.collections.find((c) => c.id === t.cid);
     if (!col) continue;
@@ -708,7 +707,6 @@ function renderTabs() {
       "aria-label": c() ? tr("새 요청 탭 추가") : tr("새 컬렉션 만들기"),
     }),
   );
-  root.scrollLeft = scrolled;
   // Only when another tab opens, so typing never moves tabs someone scrolled to.
   if (shownTab !== state.activeTab) root.querySelector(".work-tab.active")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   shownTab = state.activeTab;
@@ -2058,25 +2056,13 @@ function bodyView(res) {
       text: tr`글자로 볼 수 없는 응답입니다. ${binary} · ${(res.bytes || 0).toLocaleString(locale())} B`,
     });
   } else {
-    let text = res.body;
+    let text = res.body, json = true;
     try {
       text = formatJson(text);
-    } catch {}
-    text = String(text ?? "");
-    if (text.length <= NUMBERED_LIMIT) {
-      view = numberedLines(text);
-      bodyViews.set(res, view);
-      return view;
+    } catch {
+      json = false;
     }
-    view = el("pre", { class: "response-body" });
-    const blocks = textBlocks(text);
-    if (blocks.length === 1) view.textContent = text;
-    else
-      for (const block of blocks) {
-        const node = el("span", { class: "response-block", text: block.text });
-        node.style.containIntrinsicSize = "auto " + (block.lines * 1.8).toFixed(1) + "em";
-        view.append(node);
-      }
+    view = numberedLines(String(text ?? ""), json);
   }
   bodyViews.set(res, view);
   return view;
