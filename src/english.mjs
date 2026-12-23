@@ -491,6 +491,7 @@ export const ENGLISH = {
   "DTO 검증": "Validate schema",
   "검증 통과: HTTP {0}": "Validation passed: HTTP {0}",
   "검증 실패: {0}": "Validation failed: {0}",
+  "검사를 끝내지 못했어요. 시간이 너무 오래 걸려서 멈췄어요. 응답이 명세와 맞는지는 알 수 없어요. 명세의 pattern이 느릴 수 있어요.": "The check did not finish. It took too long and was stopped, so it is not known whether the response fits the spec. A pattern in the spec may be slow.",
   "Network 응답을 선택한 컬렉션의 Mock 규칙으로 등록합니다. 실제 API 요청이나 기존 응답은 변경하지 않습니다.": "Adds the Network response as a mock rule in the selected collection. No real API request or existing response changes.",
   "대상 컬렉션": "Target collection",
   "응답 JSON (저장 전 편집 가능)": "Response JSON (editable before saving)",

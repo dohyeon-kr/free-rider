@@ -1,6 +1,7 @@
 "use strict";
 
 const vm = require("node:vm");
+const { CHECK_TOO_LONG } = require("../../ui/mock-rules.mjs");
 
 // OpenAPI response contracts have already had local $refs expanded during sync.
 // Do not silently accept unresolved refs or unsatisfied generation constraints.
@@ -24,13 +25,10 @@ function fitsType(hidden, type) {
 // stop the app. Every item of a list is checked, so the limit is for the whole
 // check. A check that was given up has no result: it throws CheckTooLong.
 class CheckTooLong extends Error {
-  constructor() { super("The check against the OpenAPI schema took too long and was stopped."); }
+  constructor() { super(CHECK_TOO_LONG); }
 }
 class CheckTime {
-  constructor(ms=1000) { this.rest = ms; this.work = 0; this.resume(); }
-  // Several checks in a row can share one limit. What happens between them is free.
-  resume() { this.end = performance.now()+this.rest; }
-  pause() { this.rest = this.end-performance.now(); }
+  constructor(ms=1000) { this.end = performance.now()+ms; this.work = 0; }
   // `size`: how much is about to be done, in about a microsecond each.
   spend(size=1) {
     this.work += size;
@@ -201,4 +199,4 @@ function responseFor(request, rule) {
   }
   return {status:Number(status),mediaType,body:JSON.stringify(body),headers:rule.headers||{}};
 }
-module.exports={CheckTime,CheckTooLong,Hidden,validate,generate,responseFor};
+module.exports={CheckTooLong,Hidden,validate,generate,responseFor};

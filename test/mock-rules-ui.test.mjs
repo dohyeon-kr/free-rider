@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {ensureEndpointMockRule,filterMockEndpoints} from "../src/ui/mock-rules.mjs";
+import {createRequire} from "node:module";
+import {ensureEndpointMockRule,filterMockEndpoints,previewProblem} from "../src/ui/mock-rules.mjs";
 
 const request=(extra={})=>({
   id:"users",name:"사용자 조회",group:"Accounts",
@@ -63,4 +64,16 @@ test("mock rule search handles case-insensitive method, URL, request name and gr
   assert.deepEqual(filterMockEndpoints(endpoints,"sales post"),[endpoints[1]]);
   assert.deepEqual(filterMockEndpoints(endpoints,"ROLES"),[endpoints[2]]);
   assert.deepEqual(filterMockEndpoints(endpoints,"404"),[]);
+});
+
+test("a preview that could not finish its check is not called a failed one",()=>{
+  const {responseFor}=createRequire(import.meta.url)("../src/modules/mock/schema.cjs");
+  const preview=(schema,body)=>{
+    try{responseFor({responses:{200:{content:{"application/json":{schema}}}}},{status:200,responseMode:"custom",body:JSON.stringify(body)});}
+    catch(error){return previewProblem(error);}
+  };
+  const stopped=preview({type:"string",pattern:"^(a+)+$"},"a".repeat(40)+"!");
+  assert.match(stopped,/검사를 끝내지 못했어요.*오래 걸려/);
+  assert.doesNotMatch(stopped,/실패|[A-Z]\w+ check/);
+  assert.match(preview({type:"string",pattern:"^b$"},"a"),/^검증 실패: .*pattern mismatch/);
 });

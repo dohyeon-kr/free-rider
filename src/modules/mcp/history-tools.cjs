@@ -2,7 +2,6 @@
 
 const { tr } = require("../../i18n.mjs");
 const { captureCandidate } = require("../mock/capture.cjs");
-const { CheckTime } = require("../mock/schema.cjs");
 const { applyCapturedRule, prepareCapturedRule } = require("../../ui/mock-capture.mjs");
 const { short } = require("./approvals.cjs");
 const { isOldRecord, redactDiff, redactNetworkEntry } = require("./redact.cjs");
@@ -46,6 +45,9 @@ function historyToolDefinitions() {
   ];
 }
 
+// Each check has its own limit (schema.cjs). Many MCP clients give up on a call after 60 seconds.
+const CHECK_ALL_MS = 20 * 1000;
+
 function createHistoryTools({ workspace, collectionById, requestById, save, assertSaved, approve, created, changeText, history, mask, saveMock, git }) {
   const text = (value, name) => {
     if (typeof value !== "string" || !value.trim()) throw Error(`${name} must be a non-empty string.`);
@@ -55,8 +57,8 @@ function createHistoryTools({ workspace, collectionById, requestById, save, asse
   const latest = (entries, col, request) => entries.find((entry) => entry.collectionId === col.id && entry.requestId === request.id);
 
   // An older record does not say what is secret in it, so not even its shape is told.
-  const recordCheck = (request, entry, safe, time) => isOldRecord(entry) && Object.keys(request.responses || {}).length
-    ? { result: "unknown", detail: safe.note } : checkResponse(request, entry.response, safe.response.body, time);
+  const recordCheck = (request, entry, safe) => isOldRecord(entry) && Object.keys(request.responses || {}).length
+    ? { result: "unknown", detail: safe.note } : checkResponse(request, entry.response, safe.response.body);
 
   const tools = {
     async get_last_response(args) {
@@ -96,13 +98,17 @@ function createHistoryTools({ workspace, collectionById, requestById, save, asse
         ? (col.requests || []).filter((request) => !request.type || request.type === "http")
         : [requestById(col, text(args.requestId, "requestId"))];
       const entries = await history();
-      const results = [], notChecked = [], time = new CheckTime(2000);
+      const results = [], notChecked = [], until = performance.now() + CHECK_ALL_MS;
       for (const request of requests) {
         const entry = latest(entries, col, request);
         await new Promise(setImmediate); // Large answers take a moment each, and the app has to stay usable.
         const label = { requestId: request.id, name: request.name || "", method: request.method || "" };
         if (!entry) { notChecked.push({ ...label, reason: "no recorded response" }); continue; }
-        const check = recordCheck(request, entry, redactNetworkEntry({ ...entry, request: {}, logs: [] }, mask()), time);
+        if (performance.now() > until) {
+          notChecked.push({ ...label, reason: "This call ran out of time before this request. Check it on its own with requestId." });
+          continue;
+        }
+        const check = recordCheck(request, entry, redactNetworkEntry({ ...entry, request: {}, logs: [] }, mask()));
         if (["no_spec", "no_response", "unknown"].includes(check.result)) notChecked.push({ ...label, reason: check.detail });
         else results.push({ ...label, entryId: entry.id, ...check });
       }

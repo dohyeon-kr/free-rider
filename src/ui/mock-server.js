@@ -1,5 +1,5 @@
 import { el, button, input, select, textarea, field } from "./dom.js";
-import { filterMockEndpoints } from "./mock-rules.mjs";
+import { filterMockEndpoints, previewProblem } from "./mock-rules.mjs";
 import { mockServerConfig, mockUpstreamSetting } from "./mock-upstream.mjs";
 import { tr } from "../i18n.mjs";
 const api=window.client;
@@ -284,7 +284,7 @@ export function mockServerView(col,{state,mark,render,status,modal}){
                 const result=await api["mock-preview"](request,rule);
                 details.textContent="HTTP "+result.status+"\nContent-Type: "+result.mediaType+"\nHeaders: "+JSON.stringify(result.headers)+"\n\n"+
                   JSON.stringify(JSON.parse(result.body),null,2);
-              }catch(e){details.textContent=tr`검증 실패: ${e.message}`;}
+              }catch(e){details.textContent=previewProblem(e);}
               details.hidden=false;
             }),details);
           }else{
@@ -380,7 +380,7 @@ export function mockServerView(col,{state,mark,render,status,modal}){
               try{
                 const value=await api["mock-preview"](request,variant);
                 result.textContent="HTTP "+value.status+"\n\n"+JSON.stringify(JSON.parse(value.body),null,2);
-              }catch(e){result.textContent=tr`검증 실패: ${e.message}`;}
+              }catch(e){result.textContent=previewProblem(e);}
               result.hidden=false;
             }),result);
           }

@@ -129,7 +129,7 @@ Existing names and inputs have not changed, so tools you connected before keep w
 | `import_curl` | Create a request from a cURL command |
 | `send_request` | Send a request. `overrides` changes it for one send without saving. SSE and WebSocket listen for a set time |
 | `get_last_response` | Read the last response, script logs and spec check without sending again |
-| `check_responses` | Compare recorded responses with the OpenAPI spec |
+| `check_responses` | Compare recorded responses with the OpenAPI spec. Lists the requests it could not check within 20 seconds |
 | `list_network_history` | List recent requests in Track. `failed` shows failures only |
 | `get_network_entry` | Read one Track entry in full |
 | `get_collection_interceptors` / `set_collection_interceptors` | Read / change the collection's scripts. Changing is always asked |

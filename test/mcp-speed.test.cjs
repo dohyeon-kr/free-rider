@@ -83,7 +83,7 @@ test("a {{ that is never closed does not stop a send, a Course or a check of the
   assert.equal(interpolate("{{ a }}{{a}}{{\ta\n}}", { a: "1" }), "111");
 });
 
-test("many items with a bad pattern share one time limit, in one answer and over a whole collection", async (t) => {
+test("many items with a bad pattern are given up on once per answer, not once per item", async (t) => {
   const server = await openServer(t, (_req, res) => { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(Array.from({ length: 600 }, () => "a".repeat(40) + "!"))); });
   const schema = { type: "array", items: { type: "string", pattern: "^(a+)+$" } }, responses = { 200: { content: { "application/json": { schema } } } };
   const state = plain(server.url);
@@ -102,6 +102,43 @@ test("many items with a bad pattern share one time limit, in one answer and over
   assert.match(notChecked[0].reason, /too long/);
   // The same for a Mock answer.
   assert.throws(() => responseFor({ responses }, { status: 200, responseMode: "custom", body: JSON.stringify(Array.from({ length: 600 }, () => "a".repeat(40) + "!")) }), /too long/);
+});
+
+// A collection with long lists, and a spec with two patterns for each item.
+async function longLists(t, count, items) {
+  const server = await openServer(t, (_req, res) => { res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify(Array.from({ length: items }, () => ({ phone: "010-1234-5678", zip: "04524" })))); });
+  const schema = { type: "array", items: { type: "object", properties: { phone: { type: "string", pattern: "^\\d{3}-\\d{4}-\\d{4}$" }, zip: { type: "string", pattern: "^\\d{5}$" } } } };
+  const state = plain(server.url);
+  state.collections[0].requests = Array.from({ length: count }, (_, index) => request("r" + index, { responses: { 200: { content: { "application/json": { schema } } } } }));
+  const app = await openApp(t, { baseUrl: server.url, state });
+  await Promise.all(state.collections[0].requests.map(({ id }) => app.person.send(id)));
+  return app;
+}
+
+test("a collection with many long lists is checked to the end, and the app stays usable meanwhile", async (t) => {
+  const app = await longLists(t, 100, 120);
+  let last = performance.now(), longest = 0;
+  const turn = setInterval(() => { longest = Math.max(longest, performance.now() - last); last = performance.now(); }, 1);
+  const { matched, mismatched, notChecked } = await app.call("check_responses", shop);
+  clearInterval(turn);
+  assert.deepEqual([matched, mismatched, notChecked], [100, 0, []]);
+  assert.ok(longest < 1000, `the app waited ${Math.round(longest)}ms`);
+});
+
+test("what one check_responses call has no time for is named, and can be checked on its own", async (t) => {
+  const app = await longLists(t, 6, 2);
+  // Every look at the clock takes 4 seconds, so the time is over after a few requests.
+  const real = performance.now.bind(performance);
+  let looks = 0;
+  const clock = t.mock.method(performance, "now", () => real() + (looks += 1) * 4000);
+  const { matched, mismatched, notChecked } = await app.call("check_responses", shop);
+  clock.mock.restore();
+  assert.equal(mismatched, 0);
+  assert.equal(matched + notChecked.length, 6);
+  const left = notChecked.at(-1);
+  assert.match(left.reason, /ran out of time.*requestId/);
+  assert.equal((await app.call("check_responses", { ...shop, requestId: left.requestId })).matched, 1);
 });
 
 test("a long value of one letter in a body of the same letter is found in a moment", () => {

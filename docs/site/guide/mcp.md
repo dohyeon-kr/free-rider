@@ -129,7 +129,7 @@ MCP 화면의 **최근에 한 일**에서 AI 도구가 무엇을 했는지 볼 �
 | `import_curl` | cURL 명령으로 요청 만들기 |
 | `send_request` | 요청 보내기. `overrides`로 저장하지 않고 고쳐서 보내기. SSE와 WebSocket은 정한 시간만큼 듣기 |
 | `get_last_response` | 다시 보내지 않고 마지막 응답, 스크립트 로그, 명세와 맞는지 보기 |
-| `check_responses` | 기록된 응답이 OpenAPI 명세와 맞는지 비교 |
+| `check_responses` | 기록된 응답이 OpenAPI 명세와 맞는지 비교. 20초 안에 끝내지 못하면 검사하지 못한 요청을 알려 줌 |
 | `list_network_history` | Track의 최근 요청 보기. `failed`로 실패만 |
 | `get_network_entry` | Track 기록 하나를 자세히 보기 |
 | `get_collection_interceptors` / `set_collection_interceptors` | 컬렉션 스크립트 보기 / 바꾸기. 바꿀 때 매번 물음 |

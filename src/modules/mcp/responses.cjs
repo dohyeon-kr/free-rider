@@ -1,6 +1,6 @@
 "use strict";
 
-const { CheckTime, CheckTooLong, Hidden, validate } = require("../mock/schema.cjs");
+const { CheckTooLong, Hidden, validate } = require("../mock/schema.cjs");
 const { binaryType } = require("../../ui/response-text.mjs");
 const { redactCookies, redactHeaders, redactText, redactUrl } = require("./redact.cjs");
 
@@ -24,8 +24,8 @@ function withHidden(raw, safe) {
 }
 // Compares a response with what the saved request's OpenAPI operation promises.
 // safeBody: the same body as an agent may see it. The result never says more
-// about a hidden value than its type. `time`: shared by several checks in a row.
-function checkResponse(request, response, safeBody, time = new CheckTime()) {
+// about a hidden value than its type.
+function checkResponse(request, response, safeBody) {
   const documented = Object.keys(request?.responses || {});
   if (!documented.length)
     return { result: "no_spec", detail: "This request has no OpenAPI responses. Link a spec or use review_openapi with a document." };
@@ -64,14 +64,13 @@ function checkResponse(request, response, safeBody, time = new CheckTime()) {
     return { result: "unknown", status: response.status, detail: "Too much of this body is hidden to check it." };
   }
   let problems;
-  time.resume();
   try {
-    problems = validate(schema, body, "$", 0, time);
+    problems = validate(schema, body);
   } catch (error) {
     if (!(error instanceof CheckTooLong)) throw error;
     return { result: "unknown", status: response.status,
-      detail: "The check took too long and was stopped, so it is not known whether the body fits the spec. A pattern in the spec may be too slow to run. Check one request at a time with requestId." };
-  } finally { time.pause(); }
+      detail: "The check took too long and was stopped, so it is not known whether the body fits the spec. A pattern in the spec may be too slow to run." };
+  }
   return problems.length
     ? { result: "mismatch", status: response.status, problems: problems.slice(0, MAX_PROBLEMS),
       ...(problems.length > MAX_PROBLEMS ? { moreProblems: problems.length - MAX_PROBLEMS } : {}) }
