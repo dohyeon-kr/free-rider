@@ -73,7 +73,8 @@ export async function buildDemo({
   await writeFile(join(outDir, 'samples.mjs'), `export default ${JSON.stringify(samples)};\n`);
   const html = original
     .replace('<html ', '<html data-free-rider-demo ')
-    .replace(/<title>[^<]*<\/title>/, '<title>Free Rider — Interactive demo</title>')
+    // The landing page shows this frame. On its own it is not a page to land on from a search.
+    .replace(/<title>[^<]*<\/title>/, '<title>Free Rider — Interactive demo</title>\n    <meta name="robots" content="noindex" />')
     .replace(/<script\b[^>]*>\s*<\/script>/gi, '')
     .replace('</head>', '    <link rel="stylesheet" href="chrome.css" />\n  </head>')
     .replace('</body>', '    <script type="module" src="entry.mjs"></script>\n  </body>');
