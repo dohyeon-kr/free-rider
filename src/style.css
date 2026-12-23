@@ -136,6 +136,8 @@ tr:has(.checkcell input:not(:checked)) td input:not([type="checkbox"]) { color: 
   border-bottom: 1px solid var(--line); -webkit-app-region: drag;
 }
 .topbar :is(button, select, .work-tab) { -webkit-app-region: no-drag; }
+/* What opens over the top bar takes the clicks there; macOS would drag the window instead. */
+:is(dialog, [popover], .network-drawer) { -webkit-app-region: no-drag; }
 .collection-switcher { display: flex; align-items: center; flex: none; width: clamp(190px, calc(var(--sidebar) - 8px), 320px); min-width: 0; }
 .collection-title { flex: 1; min-width: 0; padding-right: 4px; border-color: transparent; font-weight: 600; justify-content: flex-start; }
 .collection-title span { overflow: hidden; text-overflow: ellipsis; }
