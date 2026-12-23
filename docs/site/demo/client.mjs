@@ -1,3 +1,5 @@
+import { createDemoConcurrent } from './concurrent.mjs';
+
 /** In-memory browser adapter. No fetch, Electron, storage, eval, or real credentials. */
 export const SCENARIOS = Object.freeze([
   { id: 'login', name: 'Login', method: 'POST', path: '/auth/login' },
@@ -88,80 +90,90 @@ export function createDemoClient({ delay = 420, onEvent = () => {}, copy, view =
     emit({ type: 'request-start', scenario });
     try {
       await pause(Math.max(0, Number(delay) || 0), controller.signal);
-      const values = Object.assign(Object.create(null), environment.values || {}, runtime);
-      const off = (environment.disabled || []).filter(name => Object.hasOwn(values, name));
-      for (const name of off) delete values[name];
-      for (const row of [...rows(collection.vars), ...rows(request.vars)]) {
-        if (row.enabled !== false && row.key) values[row.key] = row.value;
-      }
-      const resolve = text => String(text || '').replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (match, name) => Object.hasOwn(values, name) ? String(values[name]) : match);
-      const respond = (status, data, variables = []) => {
-        const body = JSON.stringify(data, null, 2);
-        const result = {
-          status, body, elapsed: Date.now() - started, bytes: new TextEncoder().encode(body).length,
-          headers: { 'content-type': 'application/json', 'x-free-rider-demo': 'true', 'x-request-id': crypto.randomUUID() },
-          variables, tests: [],
-          logs: ['Simulated response. No external network request was made.'],
-        };
-        if (interceptors.enabled || collection.interceptors?.enabled || request.assertions?.length) {
-          result.logs.push('Interceptors and assertions are not executed in the browser demo. Use the desktop app.');
-        }
-        // Only presentation metadata crosses the iframe boundary, never request/response data.
-        emit({ type: 'response', scenario, status, elapsed: result.elapsed, bytes: result.bytes });
-        return result;
-      };
-      const usedOff = off.find(name => !Object.hasOwn(values, name) &&
-        [request.url, request.authConfig?.token, ...rows(request.query).map(row => row.enabled !== false && row.value)]
-          .some(text => String(text || '').includes(`{{${name}}}`)));
-      if (usedOff) return respond(400, { error: 'variable_off', message: `${usedOff} is switched off in ${environment.name}. Turn it on in Environments.` });
-      let url;
-      try { url = new URL(resolve(request.url)); }
-      catch { return respond(400, { error: 'invalid_url', message: 'Use {{baseUrl}} and a sample endpoint.' }); }
-      const staging = url.origin === STAGING;
-      if (url.origin !== ORIGIN && !staging || url.username || url.password) {
-        return respond(403, { error: 'demo_origin_only', message: `This sandbox only simulates ${ORIGIN}. No request was sent.` });
-      }
-      for (const row of rows(request.query)) {
-        if (row.enabled !== false && row.key) url.searchParams.set(row.key, resolve(row.value));
-      }
-      const route = SCENARIOS.find(s => s.path === url.pathname);
-      if (!route) return respond(404, { error: 'sample_not_found', available: SCENARIOS.map(s => s.path) });
-      if (String(request.method).toUpperCase() !== route.method) {
-        return respond(405, { error: 'method_not_allowed', allowed: route.method });
-      }
-      if (route.id === 'login') {
-        let body;
-        try { body = JSON.parse(request.body || '{}'); }
-        catch { return respond(400, { error: 'invalid_json', message: 'Fix the JSON in the Body tab and send again.' }); }
-        if (!body || typeof body.email !== 'string' || !body.email.includes('@') || typeof body.password !== 'string' || !body.password.trim()) {
-          return respond(422, { error: 'validation_error', required: ['email', 'password'], message: 'Use fictional values, not real credentials.' });
-        }
-        profile = { ...profile, email: body.email };
-        const captured = request.extract?.authToken === '$.token';
-        if (captured) runtime.authToken = TOKEN;
-        return respond(200, { token: TOKEN, user: clone(profile) }, captured ? ['authToken'] : []);
-      }
-      const auth = request.authConfig?.type === 'inherit' ? collection.authConfig : request.authConfig;
-      if (!runtime.authToken || auth?.type !== 'bearer' || resolve(auth.token) !== TOKEN) {
-        return respond(401, { error: 'unauthorized', message: 'Send Login first. Its demo token is captured as {{authToken}} for the next request.' });
-      }
-      if (route.id === 'profile') return respond(200, staging ? { ...profile, plan: 'pro', beta: true } : clone(profile));
-      const limit = Number(url.searchParams.get('limit') ?? 2);
-      const status = url.searchParams.get('status');
-      if (!Number.isInteger(limit) || limit < 1 || limit > 100 || (status && !['paid', 'shipped', 'pending'].includes(status))) {
-        return respond(422, { error: 'invalid_query', message: 'limit: integer 1–100; status: paid, shipped, or pending.' });
-      }
-      const orders = staging ? sampleOrders.map(order => order.id === 'FR-1043' ? { ...order, total: 95, status: 'pending' } : order) : sampleOrders;
-      const matching = orders.filter(order => !status || order.status === status);
-      return respond(200, { data: clone(matching.slice(0, limit)), meta: { total: matching.length, limit, simulated: true } });
+      const result = answer(request, environment, collection, interceptors, null, started);
+      // Only presentation metadata crosses the iframe boundary, never request/response data.
+      emit({ type: 'response', scenario, status: result.status, elapsed: result.elapsed, bytes: result.bytes });
+      return result;
     } catch (error) {
       if (controller.signal.aborted) emit({ type: 'cancelled', scenario });
       throw error;
     } finally { if (pending === controller) pending = null; }
   }
 
+  // own: values of one of many concurrent requests. Nothing it changes is kept.
+  function answer(request, environment = {}, collection = {}, interceptors = {}, own = null, started = Date.now()) {
+    const values = Object.assign(Object.create(null), environment.values || {}, runtime);
+    const off = (environment.disabled || []).filter(name => Object.hasOwn(values, name));
+    for (const name of off) delete values[name];
+    for (const row of [...rows(collection.vars), ...rows(request.vars)]) {
+      if (row.enabled !== false && row.key) values[row.key] = row.value;
+    }
+    Object.assign(values, own || { $index: '1' });
+    let url = null;
+    const resolve = text => String(text || '').replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (match, name) => Object.hasOwn(values, name) ? String(values[name]) : match);
+    const respond = (status, data, variables = []) => {
+      const body = JSON.stringify(data, null, 2);
+      const result = {
+        status, body, elapsed: Date.now() - started, bytes: new TextEncoder().encode(body).length,
+        headers: { 'content-type': 'application/json', 'x-free-rider-demo': 'true', 'x-request-id': crypto.randomUUID() },
+        variables, tests: [], ...(own ? { url: String(url || request.url) } : {}),
+        logs: ['Simulated response. No external network request was made.'],
+      };
+      if (interceptors.enabled || collection.interceptors?.enabled || request.assertions?.length) {
+        result.logs.push('Interceptors and assertions are not executed in the browser demo. Use the desktop app.');
+      }
+      return result;
+    };
+    const usedOff = off.find(name => !Object.hasOwn(values, name) &&
+      [request.url, request.authConfig?.token, ...rows(request.query).map(row => row.enabled !== false && row.value)]
+        .some(text => String(text || '').includes(`{{${name}}}`)));
+    if (usedOff) return respond(400, { error: 'variable_off', message: `${usedOff} is switched off in ${environment.name}. Turn it on in Environments.` });
+    try { url = new URL(resolve(request.url)); }
+    catch { return respond(400, { error: 'invalid_url', message: 'Use {{baseUrl}} and a sample endpoint.' }); }
+    const staging = url.origin === STAGING;
+    if (url.origin !== ORIGIN && !staging || url.username || url.password) {
+      return respond(403, { error: 'demo_origin_only', message: `This sandbox only simulates ${ORIGIN}. No request was sent.` });
+    }
+    for (const row of rows(request.query)) {
+      if (row.enabled !== false && row.key) url.searchParams.set(row.key, resolve(row.value));
+    }
+    const route = SCENARIOS.find(s => s.path === url.pathname);
+    if (!route) return respond(404, { error: 'sample_not_found', available: SCENARIOS.map(s => s.path) });
+    if (String(request.method).toUpperCase() !== route.method) {
+      return respond(405, { error: 'method_not_allowed', allowed: route.method });
+    }
+    if (route.id === 'login') {
+      let body;
+      try { body = JSON.parse(request.body || '{}'); }
+      catch { return respond(400, { error: 'invalid_json', message: 'Fix the JSON in the Body tab and send again.' }); }
+      if (!body || typeof body.email !== 'string' || !body.email.includes('@') || typeof body.password !== 'string' || !body.password.trim()) {
+        return respond(422, { error: 'validation_error', required: ['email', 'password'], message: 'Use fictional values, not real credentials.' });
+      }
+      const user = { ...profile, email: body.email };
+      if (own) return respond(200, { token: TOKEN, user });
+      profile = user;
+      const captured = request.extract?.authToken === '$.token';
+      if (captured) runtime.authToken = TOKEN;
+      return respond(200, { token: TOKEN, user: clone(profile) }, captured ? ['authToken'] : []);
+    }
+    const auth = request.authConfig?.type === 'inherit' ? collection.authConfig : request.authConfig;
+    if (!runtime.authToken || auth?.type !== 'bearer' || resolve(auth.token) !== TOKEN) {
+      return respond(401, { error: 'unauthorized', message: 'Send Login first. Its demo token is captured as {{authToken}} for the next request.' });
+    }
+    if (route.id === 'profile') return respond(200, staging ? { ...profile, plan: 'pro', beta: true } : clone(profile));
+    const limit = Number(url.searchParams.get('limit') ?? 2);
+    const status = url.searchParams.get('status');
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100 || (status && !['paid', 'shipped', 'pending'].includes(status))) {
+      return respond(422, { error: 'invalid_query', message: 'limit: integer 1–100; status: paid, shipped, or pending.' });
+    }
+    const orders = staging ? sampleOrders.map(order => order.id === 'FR-1043' ? { ...order, total: 95, status: 'pending' } : order) : sampleOrders;
+    const matching = orders.filter(order => !status || order.status === status);
+    return respond(200, { data: clone(matching.slice(0, limit)), meta: { total: matching.length, limit, simulated: true } });
+  }
+
   const api = {
     send,
+    ...createDemoConcurrent({ answer }),
     cancel: async () => { pending?.abort(); return true; },
     'workspace-load': async () => clone(workspace),
     'workspace-save': async value => {

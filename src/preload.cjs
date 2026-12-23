@@ -6,6 +6,10 @@ for (const name of [
   "sync-spec-file",
   "merge-spec",
   "send",
+  "concurrent-plan",
+  "concurrent-start",
+  "concurrent-stop",
+  "concurrent-item",
   "network-replay",
   "network-history",
   "response-history",
@@ -105,6 +109,11 @@ api.onNetworkEntry = (callback) => {
   const listener = (_event, value) => callback(value);
   ipcRenderer.on("network-entry", listener);
   return () => ipcRenderer.removeListener("network-entry", listener);
+};
+api.onConcurrentEvent = (callback) => {
+  const listener = (_event, value) => callback(value);
+  ipcRenderer.on("concurrent-event", listener);
+  return () => ipcRenderer.removeListener("concurrent-event", listener);
 };
 api.onMcpChanged = (callback) => {
   const listener = (_event, value) => callback(value);

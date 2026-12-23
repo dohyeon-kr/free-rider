@@ -7,6 +7,7 @@ const { applyAuth, interpolate, pathNames, resolveRequestTarget } = require("./r
 const { mergeVariableScopes } = require("../env/index.cjs");
 const { activeValues, explainOff } = require("../env/active.mjs");
 const { createMasker, sensitiveField, workspaceSecrets } = require("../mcp/redact.cjs");
+const { valuesFor } = require("../concurrent/options.mjs");
 
 const BODY_LIMIT = 512 * 1024, LOG_LIMIT = 4000, LOG_LINES = 100;
 
@@ -75,7 +76,7 @@ function createSender({ runtime, resolveFile, cookies, fetcher, door = () => nul
     const context = effectiveRequest(collection || {}, request || {});
     return { context, scope: {
       ...(environment || {}),
-      values: mergeVariableScopes(context.vars, activeValues(environment), context.scopedVars),
+      values: { ...valuesFor(0), ...mergeVariableScopes(context.vars, activeValues(environment), context.scopedVars) },
       id: (collection?.id || "default") + ":" + (environment?.id || "default"),
     } };
   };
@@ -160,7 +161,14 @@ function createSender({ runtime, resolveFile, cookies, fetcher, door = () => nul
       throw explainOff(error, environment);
     }
   }
-  return { send, prepareRealtime };
+
+  // For many sends of one request (modules/concurrent): what send() fills in, worked out
+  // once, so that the sends share one login and none of them changes it for another.
+  async function resolved(request, environment, collection, { agent = false } = {}) {
+    const { context, scope } = scopeOf(request, environment, collection);
+    return { request: context.request, variables: runtime.resolve(scope, { agent }), environment: activeValues(environment) };
+  }
+  return { send, prepareRealtime, resolved };
 }
 
 module.exports = { createSender, secretsOf, withHidden };

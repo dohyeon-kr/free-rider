@@ -73,6 +73,7 @@ import { repeats, resolveShortcut, shortcutGroups, shortcutKeys, shortcutLabel, 
 import { addResponse, environmentPrint, onlyReads, requestPrint } from "./response-log.mjs";
 import { compareView, entryLabel } from "./response-compare.js";
 import { closeFind, findBar, findStep, isFinding, openFind } from "./response-find.js";
+import { concurrentView, isConcurrentOpen, openConcurrent, stopConcurrent } from "./concurrent.js";
 import { closeQuickFind, openQuickFind, quickFindOpen, rememberRecent, runQuickFind } from "./quick-find.js";
 const api = window.client;
 // Until the stored workspace is on the screen there is nothing to save, send or change.
@@ -1791,8 +1792,15 @@ function requestView(col, r) {
   if ((r.type || "http") !== "http") return realtimeRequestView(col, r);
   const id = col.id + r.id,
     current = subtabs.get(id) || "params";
+  if (isConcurrentOpen(id)) return concurrentView({
+    id, request: r, place: col.title + " / " + (r.group || "Requests"), environmentName: env(col).name, close: render,
+    config: () => ({ request: readyToSend(drafts.get(col.id, r)), environment: structuredClone(env(col)), collection: structuredClone(col), interceptors: structuredClone(col.interceptors || {}) }),
+  });
   const root = el("div", { class: "request-view", "data-view": "request" });
-  root.append(requestHeading(col, r, button("Mock", () => action(() => quickMockRequest(col, r)), {
+  root.append(requestHeading(col, r, button(tr("동시 요청"), () => { openConcurrent(id, r.method); render(); }, {
+    class: "request-concurrent-button quiet",
+    title: tr("이 요청을 여러 개 동시에 보내서 중복 처리와 속도를 봐요"),
+  }), button("Mock", () => action(() => quickMockRequest(col, r)), {
     class: "request-mock-button quiet",
     title: tr("이 엔드포인트의 Mock 규칙을 만들거나 편집"),
     "aria-label": tr("현재 엔드포인트 Mocking"),
@@ -3683,6 +3691,7 @@ const REQUEST_COMMANDS = {
   "send-request": ({ col, r }) => {
     // In the message box the same keys send the message, not the connection button.
     if (document.activeElement?.dataset.role === "realtime-message") void action(() => sendRealtimeMessage(col, r));
+    else if (isConcurrentOpen(col.id + r.id)) $("sendConcurrent")?.click(); // Asks first, or stops.
     else void sendRequest(col, r);
   },
   "save-request": () => void saveRequest(),
@@ -3701,7 +3710,7 @@ const COMMANDS = {
   "cancel-request": () => {
     if (sending) void cancelSending();
     else if (busy) void stopRide();
-    else status(tr("보내는 중인 요청이 없어요."));
+    else if (!stopConcurrent()) status(tr("보내는 중인 요청이 없어요."));
   },
   "save-workspace": () => void save(),
   "new-request": () => newRequest(),

@@ -27,6 +27,8 @@ const { resolveShortcut } = require("./shortcut-keys.mjs");
 const { createWindowCommands } = require("./window-commands.cjs");
 const { macMenu } = require("./mac-menu.cjs");
 const { createSender, withHidden } = require("./modules/runner/send.cjs");
+const { createConcurrent } = require("./modules/concurrent/index.cjs");
+const { isLocal } = require("./modules/concurrent/options.mjs");
 const { EnvironmentFiles } = require("./modules/env/files.cjs");
 const { createUpdateController } = require("./modules/update/index.cjs");
 const { LanguagePreference } = require("./modules/language.cjs");
@@ -189,6 +191,21 @@ const sender = createSender({
   door: () => door,
   publish: (entry, replay) => publishNetworkEntry(entry, replay),
 });
+// Many sends of one request at once. They leave through connections of their own.
+const concurrent = createConcurrent({
+  sender,
+  resolveFile: resolveRequestFile,
+  cookies: (url) => apiSession.cookies.get({ url }),
+  // What Chromium puts on the app's other requests.
+  defaults: () => ({ Accept: "*/*", "Accept-Encoding": "gzip, deflate, br", "Accept-Language": app.getPreferredSystemLanguages().join(",") || "en", "User-Agent": apiSession.getUserAgent() }),
+  through(sent) {
+    const { url } = mockServer.status();
+    return url && new URL(url).port === new URL(sent.url).port && isLocal(sent.url) ? mockServer.target(sent) : null;
+  },
+  proxyFor: (url) => apiSession.resolveProxy(url),
+  person: (sent) => door?.person(sent),
+  emit: (event) => { if (win && !win.isDestroyed()) win.webContents.send("concurrent-event", event); },
+});
 // `agent` is set for MCP: it sends next to the person's own request instead of
 // blocking it, checks the destination first and leaves a mark in Track.
 async function runRequest(request, environment, collection, interceptors, agent = null) {
@@ -242,6 +259,10 @@ handle("network-replay", async (id) => {
     structuredClone(replay.interceptors || replay.scripts || replay.collection?.interceptors || {}),
   );
 });
+handle("concurrent-plan", (config) => concurrent.plan(config));
+handle("concurrent-start", (config, targets) => concurrent.start(config, { targets }));
+handle("concurrent-stop", (id) => concurrent.stop(id));
+handle("concurrent-item", (id, index) => concurrent.item(id, index));
 handle("network-history", () => networkEntries.map(forPage));
 // What one request answered before, without the bodies: up to 200 of them can be 512 KB each.
 handle("response-history", (collectionId, requestId) =>
@@ -642,6 +663,7 @@ app.on("before-quit", () => {
 });
 app.on("window-all-closed", () => {
   quitting = false;
+  concurrent.close();
   mockServer.stop().catch(error => console.error("Mock server stop failed", error));
   runtime.clear();
   requestFiles.clear();
@@ -665,5 +687,9 @@ module.exports = {
   gitFor: (id) => git.get(id) || null,
   sendForAgent: (request, environment, collection, interceptors, beforeSend) =>
     runRequest(request, environment, collection, interceptors, { beforeSend }),
-  stopAgentRequests: () => agentControllers.forEach((item) => item.abort()),
+  concurrent,
+  stopAgentRequests() {
+    agentControllers.forEach((item) => item.abort());
+    concurrent.stopAgent();
+  },
 };

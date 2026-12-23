@@ -2,7 +2,7 @@
 
 While Free Rider is open, AI tools such as Claude Code, Codex and Cursor can read your collections, create and send requests, and run Rides and the Mock Server. The app does not run any AI itself. You connect the tool you already use.
 
-MCP opens on this computer only and refuses web pages. Secrets such as Auth, environment values and cookies are hidden. Deleting, committing and sending to a server for the first time are asked in the app first.
+MCP opens on this computer only and refuses web pages. Secrets such as Auth, environment values and cookies are hidden. Deleting, committing, sending many requests at once and sending to a server for the first time are asked in the app first.
 
 ## Turn it on and off {#on-off}
 
@@ -62,7 +62,7 @@ Three common jobs come as MCP prompts. In Claude Code, type `/` and pick one. As
 
 Reading, creating and sending to a server you already use are not asked. Neither is an AI tool changing something an AI tool made. For the following, a window opens in the app and nothing happens until you allow it.
 
-- **Asked every time**: deleting, Git commits, changing scripts, and changing where an existing request goes. This includes changing a variable or choosing another environment when that changes the address. The window shows the address before and after.
+- **Asked every time**: deleting, Git commits, [sending a request many times at once](#concurrent), changing scripts, and changing where an existing request goes. This includes changing a variable or choosing another environment when that changes the address. The window shows the address before and after.
 - **Asked once per server**: sending to a server that you have not sent to or allowed in this collection. It is asked even when no secret is sent. Requests, Rides, SSE, WebSocket, the Mock Server's upstream and spec URLs all follow this rule.
 - **Changing something you made**: requests, the order of a course, names and values of environments, settings of collections and folders, Mock rules and the OpenAPI link. This includes moving a request or filling in a folder's settings when that changes the headers or auth a request inherits. You can choose not to be asked about that kind until the app closes. A change of address is still asked.
 
@@ -128,6 +128,8 @@ Existing names and inputs have not changed, so tools you connected before keep w
 | `set_request` | Create (omit `requestId`), change or move a request |
 | `import_curl` | Create a request from a cURL command |
 | `send_request` | Send a request. `overrides` changes it for one send without saving. SSE and WebSocket listen for a set time |
+| `send_concurrent` | Send one request [many times at once](#concurrent). Asks every time |
+| `get_concurrent_result` / `stop_concurrent` | Read the result, or one whole response of it / stop it |
 | `get_last_response` | Read the last response, script logs and spec check without sending again |
 | `check_responses` | Compare recorded responses with the OpenAPI spec. Lists the requests it could not check within 20 seconds |
 | `list_network_history` | List recent requests in Track. `failed` shows failures only |
@@ -204,6 +206,26 @@ To try something without saving, use `overrides` in `send_request`.
   "overrides": { "body": "{\"quantity\":2}" }
 }
 ```
+
+## Send at the same time {#concurrent}
+
+`send_concurrent` sends [concurrent requests](./concurrent-requests.md). You can ask for something like "check whether this coupon can be used twice at the same moment".
+
+```json
+{
+  "collectionId": "collection-1",
+  "requestId": "use-coupon",
+  "concurrency": 10,
+  "expect": { "target": "2xx", "op": "exactly", "count": 1 },
+  "data": [{ "token": "user-1-token" }, { "token": "user-2-token" }]
+}
+```
+
+- Every time, the app shows the method, address and count and asks you. This question cannot be turned off. If the server is new to the collection, the same window says so.
+- `mode` is `race` (the default), which sends all at once, or `steady`, which keeps sending. With `steady`, `total` sets how many in all.
+- It returns counts per status code, groups of equal bodies, times, and whether it passed. If it takes long, it answers early and `get_concurrent_result` reads the rest. Pass `number` to see one whole request and response.
+- Secrets are hidden as in every other tool. AI tools cannot read the results of concurrent requests you sent in the app yourself.
+- Turning MCP off also stops concurrent requests an AI tool is sending.
 
 ## Build a Ride {#build-ride}
 

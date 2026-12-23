@@ -5,6 +5,7 @@ const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { createSender, withHidden } = require("../src/modules/runner/send.cjs");
+const { createConcurrent } = require("../src/modules/concurrent/index.cjs");
 const { EnvironmentStore } = require("../src/modules/env/index.cjs");
 const { applyChanges } = require("../src/modules/workspace/changes.cjs");
 const { createMockServer } = require("../src/modules/mock/server.cjs");
@@ -96,7 +97,13 @@ async function openApp(t, { baseUrl, state = workspace(baseUrl), answer = () => 
   const sender = createSender({
     runtime, door: () => door, cookies: async () => [{ name: "sid", value: SECRETS.cookie }], fetcher: fetch, publish: (entry) => history.unshift(entry),
   });
+  const concurrent = createConcurrent({
+    sender, resolveFile: () => { throw Error("no files here"); }, cookies: async () => [{ name: "sid", value: SECRETS.cookie }],
+    through: (sent) => { const { url } = mock.status(); return url && new URL(url).port === new URL(sent.url).port ? mock.target(sent) : null; },
+    person: (sent) => door.person(sent),
+  });
   const main = {
+    concurrent,
     window: () => ({ isDestroyed: () => false }),
     isDirty: () => dirty,
     capturedValues: () => runtime.captured(),
@@ -106,7 +113,7 @@ async function openApp(t, { baseUrl, state = workspace(baseUrl), answer = () => 
     useDoor(value) { door = value; },
     gitFor: () => app.repository || null,
     apiSession: () => ({ cookies: { get: async () => [{ name: "sid", value: SECRETS.cookie }] } }),
-    stopAgentRequests() {},
+    stopAgentRequests: () => concurrent.stopAgent(),
     async sendForAgent(sent, environment, collection, interceptors, beforeSend) {
       const result = await sender.send({ request: sent, environment, collection, interceptors, agent: { beforeSend } });
       sends.push(result.request);
@@ -165,7 +172,7 @@ async function openApp(t, { baseUrl, state = workspace(baseUrl), answer = () => 
     attention() {}, fetcher: fetch,
   });
   const { url } = await mcp.launch();
-  t.after(async () => { await mcp.stop(); await mock.stop(); fs.rmSync(folder, { recursive: true, force: true }); });
+  t.after(async () => { await mcp.stop(); concurrent.close(); await mock.stop(); fs.rmSync(folder, { recursive: true, force: true }); });
 
   async function rpc(method, params = {}) {
     const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "User-Agent": "test-agent/1" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
@@ -181,7 +188,7 @@ async function openApp(t, { baseUrl, state = workspace(baseUrl), answer = () => 
     return JSON.parse(text);
   }
   return Object.defineProperties(app, Object.getOwnPropertyDescriptors({
-    mcp, call, raw, rpc, asked, sends, states, folder, person, mock, runtime,
+    mcp, call, raw, rpc, asked, concurrent, sends, states, folder, person, mock, runtime,
     get saved() { return JSON.parse(stored); },
     set saved(value) { stored = JSON.stringify(value); },
     get reloads() { return revision; },

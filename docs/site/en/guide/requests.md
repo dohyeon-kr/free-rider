@@ -135,6 +135,10 @@ You can leave out values that change on every send. **Ignore times and ids** lea
 
 After a restart you can still compare with responses kept in Track. Track keeps up to 512KB of each body, so for larger ones you only see whether they are the same or different. If that cannot be known, it says the bodies could not be compared.
 
+## Concurrent requests {#concurrent}
+
+Send the same request many times at once to see whether it is processed twice or slows down. Choose **Concurrent requests** above the request. See [Concurrent requests](./concurrent-requests.md) for details.
+
 ## Quick find {#quick-find}
 
 Press <kbd>Cmd</kbd> + <kbd>K</kbd> and type part of a name, address, or method to find requests, collections, folders, environments, Ride courses, menus, and actions. Choose with the arrow keys and open with <kbd>Enter</kbd>. On a request or course you searched for or moved to, <kbd>Cmd</kbd> + <kbd>Enter</kbd> opens it and sends or runs it right away. The bottom of the box shows which environment it goes to.

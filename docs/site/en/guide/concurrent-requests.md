@@ -1,0 +1,80 @@
+# Concurrent requests
+
+Send one saved request many times at once. Use it for two things.
+
+- **All at once**: see whether something that should happen once, such as a coupon, a payment, stock or a signup, happens twice when requests arrive together.
+- **Keep sending**: keep a set number of requests open and see whether the server slows down.
+
+This is not a tool for large load tests. It sends up to **100** at once and **1,000** in total. Only send to your own server or a test server.
+
+## Sending {#send}
+
+1. Open an HTTP request and choose **Concurrent requests** at the top. It uses the request on your screen and the selected environment.
+2. Enter how many under **At once**. It starts at 10. With **Keep sending**, enter a **Total** too.
+3. Choose **Send 10**. Free Rider shows the method, address, and count, and asks every time. It points out a server that is not this computer, and requests that can change data, such as POST, PUT, PATCH, and DELETE.
+4. Choose **Stop** while it runs, and requests that have not gone out are not sent. For requests already sent, it stops waiting and shows **No response**. The server may still have processed them.
+
+The counts and the pass condition are remembered per request on this Mac only, and never go into the collection or a Git repository.
+
+## Pass condition {#expect}
+
+Set a condition such as "exactly 1 successful (2xx) response", and the result starts with **Passed** or **Failed**. Requests that change data start with this condition.
+
+- What to count: successful (2xx) responses, different successful responses, 4xx, 5xx, or a status code you type
+- Comparison: exactly, at most, at least
+
+If some requests got no response and that could change the result, it shows **Not known yet** instead of passing or failing.
+
+## Values per request {#data}
+
+Use this to act as several users at once. Open **Values per request** and paste a CSV or JSON list, or open a file. Each request uses one row, and it starts over when rows run out.
+
+```csv
+email,token
+kim@example.com,token-1
+lee@example.com,token-2
+```
+
+In the request, write <code v-pre>{{email}}</code> and <code v-pre>{{token}}</code>. A value from the list wins over another variable with the same name. Without a list, <code v-pre>{{$index}}</code> still gives the number of the request, starting at 1. When you send a single request, <code v-pre>{{$index}}</code> is 1.
+
+The list may hold tokens, so it is not saved. It is gone when you close the app.
+
+## Reading the result {#result}
+
+- **Send spread**: the time between the first and the last request leaving this computer. When they reached the server is not known here.
+- **Median, 95%, Slowest**: the time from sending to the whole response. Time to connect is not included.
+- **Status codes**: how many responses had each status code.
+- **Responses by body**: how many responses had the same body. If something should happen once and there are two or more kinds of successful responses, it may have been processed twice. Turn off **Ignore times and ids** to compare the bodies as they are.
+- **In the order sent**: a bar for each request shows when it was sent and when it finished. Click one to see the whole request and response.
+
+Click a status code or a body to keep only those requests. When you send again with the same settings, the times of the last run appear next to the new ones.
+
+Results are not written to a file or to Track. The last 6 runs are kept until you close the app.
+
+## How they leave at the same moment {#timing}
+
+All connections are opened first, so a slow connection does not hold one request back. The method depends on the HTTP version the server uses, and the result shows which one it was.
+
+| | HTTP/2 | HTTP/1.1 |
+| --- | --- | --- |
+| Connections | All requests share one | One per request |
+| How they are sent | All requests leave in one write | Everything but the last part is sent ahead, then the last parts follow one after another |
+| Send spread | Almost none | Grows with the count. On the same computer, about 1 ms for 10 and a few ms for 100 |
+
+If an HTTPS server supports HTTP/2, HTTP/2 is used, otherwise HTTP/1.1. Requests with large bodies are split over several writes in HTTP/2 as well, but their last parts leave together.
+
+## Scripts and cookies {#isolation}
+
+Each request is handled on its own. All of them start with the same variables and cookies. Values set by scripts or taken from a response, and cookies the server sends, are dropped when that request ends. Requests do not mix with each other and do not affect what you send next.
+
+Before Request scripts all run first, and sending starts when they are done. A time or signature made by a script can be slightly older than the moment it is sent. If a script fails, **All at once** sends nothing, and **Keep sending** marks only that request as **Failed**.
+
+Even if a script changes the address, requests only go to the servers shown in the confirmation. If one is about to go elsewhere, the run stops.
+
+## When it is not available {#limits}
+
+- SSE and WebSocket requests
+- Addresses that go through a proxy
+- Servers that need a client certificate
+
+AI tools do the same with [`send_concurrent`](./mcp.md#concurrent). The app asks every time.

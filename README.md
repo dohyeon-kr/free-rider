@@ -2,7 +2,7 @@
 
 # Free Rider
 
-서버·계정 없이 사용하는 macOS용 Electron API 클라이언트입니다. HTTP, SSE, WebSocket 요청, 환경별 변수, 컬렉션 Interceptors, OpenAPI 변경 검토와 선택 반영, Ride, Mock Server, 로컬 Git 작업, MCP 서버를 제공합니다. 화면은 한국어와 영어를 지원합니다.
+서버·계정 없이 사용하는 macOS용 Electron API 클라이언트입니다. HTTP, SSE, WebSocket 요청, 환경별 변수, 컬렉션 Interceptors, OpenAPI 변경 검토와 선택 반영, Ride, 동시 요청, Mock Server, 로컬 Git 작업, MCP 서버를 제공합니다. 화면은 한국어와 영어를 지원합니다.
 
 - 문서: https://dohyeon-kr.github.io/free-rider/ (영어: https://dohyeon-kr.github.io/free-rider/en/)
 - 릴리즈: https://github.com/dohyeon-kr/free-rider/releases
@@ -81,6 +81,7 @@ npm start
 - 응답을 받지 못하면 응답 자리에 실패한 이유를 표시합니다. 자세한 기록과 스크립트 로그는 **Console** 탭에 남습니다.
 - GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS, QUERY와 사용자 메서드를 입력할 수 있습니다. CONNECT 터널과 TRACE/TRACK은 현재 전송 엔진에서 지원하지 않습니다.
 - **Compare** 탭에서 지난 응답이나 다른 환경의 응답과 비교해 바뀐 곳만 봅니다. 매번 바뀌는 시각과 id는 뺄 수 있습니다.
+- **동시 요청**으로 같은 요청을 최대 100개까지 한꺼번에 보내서 두 번 처리되는지 봅니다. 요청마다 다른 값도 넣을 수 있습니다. 자세한 내용은 [동시 요청 문서](https://dohyeon-kr.github.io/free-rider/guide/concurrent-requests)에 있습니다.
 - Cmd+K로 요청, 컬렉션, 폴더, 환경, 코스, 메뉴를 찾아 바로 엽니다. 한글은 초성으로도 찾습니다.
 - 단축키는 Cmd+/로 봅니다. 전체 목록은 [단축키 문서](https://dohyeon-kr.github.io/free-rider/guide/requests#shortcuts)에 있습니다.
 - 화면 언어는 설정(Cmd+,)에서 시스템 언어 따르기, 한국어, English 중에 고릅니다.

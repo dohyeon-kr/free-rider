@@ -1,0 +1,103 @@
+/* Concurrent requests: what to send on top, what came back below. */
+.concurrent { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.concurrent-target { display: flex; align-items: center; gap: 10px; flex: none; min-width: 0; padding: 6px var(--inset) 12px; }
+.concurrent-target code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.concurrent-target .method { font-size: var(--text); }
+.concurrent-setup { flex: none; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.concurrent-modes { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; padding: 0 var(--inset) 12px calc(var(--inset) - 8px); }
+.concurrent-fields { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px 16px; padding: 0 var(--inset); }
+.concurrent-fields > .field > input { width: 84px; }
+.concurrent-expect > div { display: flex; align-items: center; gap: 6px; }
+.concurrent-expect input { width: 64px; }
+.concurrent-expect .concurrent-code { width: 72px; }
+.concurrent-list-button { min-width: 116px; justify-content: space-between; }
+#sendConcurrent { min-width: 116px; margin-left: auto; }
+.concurrent-list { display: grid; gap: 8px; max-width: 860px; padding: 14px var(--inset) 0; }
+.concurrent-list textarea { height: 112px; min-height: 80px; max-height: 260px; }
+.concurrent-list .actions .hint { margin-left: 8px; }
+
+.concurrent-results { display: flex; flex: 1; min-height: 0; background: var(--bg); }
+.concurrent-shown { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.concurrent-results h2 { display: flex; align-items: baseline; gap: 8px; font-size: var(--small); color: var(--soft); }
+.concurrent-results h2 > span { color: var(--mute); font-weight: 400; }
+.concurrent-top { flex: none; padding: 14px var(--inset); border-bottom: 1px solid var(--line); }
+/* The answer to the question comes first and large. */
+.concurrent-verdict { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; color: var(--soft); }
+.concurrent-verdict strong { font-size: 18px; font-weight: 600; color: var(--ink); }
+.concurrent-verdict.pass strong { color: var(--ok); }
+.concurrent-verdict.fail strong { color: var(--bad); }
+.concurrent-verdict.open strong { color: var(--warn); }
+.concurrent-stats { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 12px 0 0; }
+.concurrent-stats dt { color: var(--mute); font-size: var(--small); }
+.concurrent-stats dd { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 0; font-size: 15px; font-weight: 500; }
+.concurrent-stats dd .hint { font-weight: 400; }
+.concurrent-note { margin-top: 8px; }
+
+.concurrent-columns { display: grid; grid-template-columns: minmax(270px, 34%) minmax(0, 1fr); flex: 1; min-height: 0; }
+.concurrent-groups { display: grid; align-content: start; gap: 6px; padding: 14px 0 16px; overflow: auto; border-right: 1px solid var(--line); }
+.concurrent-groups > :not(.concurrent-group-list) { margin-inline: var(--inset); }
+.concurrent-group-list + h2 { margin-top: 12px; }
+.concurrent-group { display: grid; grid-template-columns: minmax(28px, auto) minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; padding: 0 var(--inset); border: 0; border-radius: 0; text-align: left; }
+.concurrent-group b { font-weight: 600; text-align: right; }
+.concurrent-group[aria-pressed="true"] { background: var(--sel); }
+.concurrent-group:focus-visible, .concurrent-row:focus-visible { outline-offset: -2px; }
+.concurrent-group code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); font-size: var(--small); }
+.concurrent-group > span:first-of-type { font-family: var(--mono); font-weight: 600; }
+.concurrent-bar { height: 6px; }
+.concurrent-bar i { display: block; width: calc(var(--part) * 100%); min-width: 3px; height: 100%; border-radius: 0 3px 3px 0; background: var(--tone); }
+
+/* The number beside a color says the same, so the color only helps. */
+[data-tone="ok"] { --tone: var(--ok); }
+[data-tone="info"] { --tone: var(--info); }
+[data-tone="warn"] { --tone: var(--warn); }
+[data-tone="bad"] { --tone: var(--bad); }
+[data-tone="lost"] { --tone: var(--mute); }
+.concurrent-group > span:first-of-type, .concurrent-row > :nth-child(3) { color: var(--tone); }
+
+.concurrent-list-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.concurrent-list-head { display: flex; align-items: center; gap: 12px; flex: none; min-height: 38px; padding: 8px var(--inset) 0; }
+.concurrent-rows { flex: 1; min-height: 90px; padding-bottom: 8px; overflow: auto; scrollbar-gutter: stable; }
+.concurrent-row { display: grid; grid-template-columns: 38px 84px 72px 76px minmax(60px, 1fr); align-items: center; gap: 10px; height: 26px; padding: 0 var(--inset); font: var(--small)/1 var(--mono); color: var(--soft); cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 26px; }
+.concurrent-row > :nth-child(-n + 2), .concurrent-row > :nth-child(4) { text-align: right; }
+.concurrent-row > :first-child { color: var(--mute); }
+.concurrent-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.concurrent-row > .script-error { text-decoration: underline dotted; text-underline-offset: 3px; }
+.concurrent-row:hover { background: var(--hover); }
+.concurrent-row[aria-selected="true"] { background: var(--sel); color: var(--ink); }
+.concurrent-row-names { flex: none; margin-right: 10px; border-bottom: 1px solid var(--line); color: var(--mute); font-family: var(--sans); cursor: default; }
+.concurrent-row-names:hover { background: none; }
+.concurrent-row-names > :nth-child(3) { color: inherit; }
+.concurrent-axis { display: flex; justify-content: space-between; }
+.concurrent-track { position: relative; height: 8px; }
+.concurrent-track i {
+  position: absolute; top: 0; left: min(calc(var(--from) / var(--span) * 100%), calc(100% - 3px)); width: calc(var(--long) / var(--span) * 100%); min-width: 3px; height: 100%;
+  border-radius: 0 4px 4px 0; background: var(--tone);
+}
+
+.concurrent-detail { display: flex; flex-direction: column; flex: 0 0 56%; min-height: 120px; border-top: 1px solid var(--line-strong); }
+.concurrent-detail-head { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; flex: none; min-height: 48px; padding: 7px 52px 7px var(--inset); }
+.concurrent-detail-head > .metrics { flex: none; }
+.concurrent-detail-head > .metrics b { color: var(--tone); }
+.concurrent-detail-head > .subtabs { flex: none; margin-left: -8px; }
+.concurrent-detail-head > .icon-button { position: absolute; top: 7px; right: 12px; }
+.concurrent-cut { padding: 0 var(--inset) 6px; }
+.concurrent-sent { flex: 1; min-height: 0; overflow: auto; }
+.concurrent-sent > p { max-width: none; padding: 4px var(--inset) 8px; }
+.concurrent-sent > :is(.header-list, .response-body) { flex: none; min-height: 0; overflow: visible; }
+
+.concurrent-targets { display: grid; gap: 8px; max-height: 240px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.concurrent-targets li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 4px 10px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--field); }
+.concurrent-address { overflow-wrap: anywhere; font-family: var(--mono); }
+.concurrent-address .muted { font-family: var(--sans); }
+.concurrent-address strong { font-weight: 600; }
+.concurrent-count { font-weight: 600; }
+.concurrent-passed { grid-column: 2 / -1; }
+.concurrent-warning { display: flex; gap: 10px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); border-radius: var(--radius); background: color-mix(in srgb, var(--warn) 8%, transparent); }
+#dialogContent .concurrent-warning p { color: var(--ink); }
+.concurrent-warning .icon { color: var(--warn); margin-top: 2px; align-self: start; }
+
+@media (max-width: 1100px) {
+  .concurrent-row { grid-template-columns: 32px 72px 62px 66px minmax(40px, 1fr); gap: 8px; }
+  .concurrent-stats { column-gap: 20px; }
+  .concurrent-columns { grid-template-columns: minmax(210px, 34%) minmax(0, 1fr); }
+}

@@ -57,6 +57,21 @@ async function run({ js, poll, screenshot }) {
   await poll(() => js(`!!document.querySelector('.response-toolbar [data-tab]')`));
   await each(".response-toolbar [data-tab]");
   await screenshot("request-en");
+  await js(`[...document.querySelectorAll('#tree .tree-label')].find(e=>e.textContent.includes('Login')).click()`); // Needs no value from another request.
+  await press(".request-concurrent-button");
+  await press("[data-mode=steady]");
+  await press(".concurrent-list-button");
+  await press("[data-mode=race]");
+  await js(`{ const count=document.querySelector('[data-name=concurrency]'); count.value=2; count.dispatchEvent(new Event('input',{bubbles:true})); }`);
+  await js(`document.querySelector('#sendConcurrent').click()`);
+  await poll(() => js(`document.querySelector('#dialog').open`));
+  await check("the question before concurrent requests");
+  await js(`document.querySelector('#dialogConfirm').click()`);
+  await poll(() => js(`/^(Done|Passed|Failed)/.test(document.querySelector('.concurrent-verdict').textContent)`));
+  await check("the result of concurrent requests");
+  await press(".concurrent-rows .concurrent-row");
+  await screenshot("concurrent-en");
+  await press(".concurrent-back");
   await js(`document.querySelector('#networkButton').click()`);
   await each("#networkDrawer .network-detail-tabs button");
   await js(`document.querySelector('#networkDrawer .network-close').click()`);
