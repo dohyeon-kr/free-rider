@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const { MOST, watchWindow } = require("./pause-smoke.cjs");
 
 // Runs only from smoke.cjs: comparing responses, quick find and the shortcuts,
 // pressed as keys the way a person does.
@@ -241,15 +242,15 @@ async function run({ js, poll, win, baseUrl, screenshot }) {
     await newRequest("Daily big", baseUrl + "/daily/big");
     await send();
     await send();
-    await js(`{ window.longest=0; let from=performance.now(); window.ticking=setInterval(()=>{ const now=performance.now(); window.longest=Math.max(window.longest,now-from); from=now; },10); }`);
+    const watched = await watchWindow(win);
     const from = Date.now();
     await shortcut("D", "shift");
     await until(`$('.compare-summary strong')?.textContent==='바뀐 곳 2개'`); // The value and the request id.
     const took = Date.now() - from;
-    const longest = await js(`(clearInterval(window.ticking), window.longest)`);
-    console.log(`[smoke] compared 10 MB in ${took} ms, longest pause ${Math.round(longest)} ms`);
+    const { own, whole } = await watched();
+    console.log(`[smoke] compared 10 MB in ${took} ms, longest pause ${own} ms of its own, ${whole} ms in all`);
     assert.ok(await read(`all('.compare-result *').length`) < 4000);
-    assert.ok(longest < 1500, `the window stood still for ${Math.round(longest)} ms`);
+    assert.ok(own < MOST, `the window stood still for ${own} ms`);
     await shortcut("1", "alt", "shift");
     await shortcut("F");
     await write("999999");

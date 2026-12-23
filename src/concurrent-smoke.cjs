@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const { createLoginServer } = require("./oauth-smoke.cjs");
+const { MOST, watchWindow } = require("./pause-smoke.cjs");
 
 // Runs only from smoke.cjs: sending one request many times at once, from the button to the results.
 let coupons = 0, big = 0;
@@ -238,7 +239,7 @@ async function run({ js, poll, win, baseUrl, screenshot }) {
   await click("[data-mode=steady]");
   await type("[data-name=concurrency]", 50);
   await type("[data-name=total]", 1000);
-  await js(`{ window.longest=0; let last=performance.now(); window.watching=setInterval(()=>{ const now=performance.now(); window.longest=Math.max(window.longest,now-last-10); last=now; },10); }`);
+  const watched = await watchWindow(win);
   const started = Date.now();
   await confirm();
   await until(over).catch(() => until(over)); // A slow computer may need longer than one wait.
@@ -246,9 +247,9 @@ async function run({ js, poll, win, baseUrl, screenshot }) {
   assert.match(await read(`$('.concurrent-verdict').textContent`), /1000\/1000개가 응답을 받았어요/);
   await js(`document.querySelectorAll('.concurrent-rows .concurrent-row')[999].click()`);
   await until(`/#1000/.test($('.concurrent-detail').textContent)`);
-  const longest = await js(`clearInterval(window.watching), window.longest`);
-  console.log(`[smoke] concurrent: 1,000 answers of 200 KB in ${took} ms, the window waited ${Math.round(longest)} ms at most`);
-  assert.ok(longest < 1500, `the window stood still for ${longest} ms`);
+  const { own, whole } = await watched();
+  console.log(`[smoke] concurrent: 1,000 answers of 200 KB in ${took} ms, longest pause ${own} ms of its own, ${whole} ms in all`);
+  assert.ok(own < MOST, `the window stood still for ${own} ms`);
   await pause(700);
   await screenshot("concurrent-large");
   await click(".concurrent-back");
