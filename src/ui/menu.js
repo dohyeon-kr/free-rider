@@ -38,6 +38,10 @@ function showMenu(title, items, at) {
   menu.querySelector("button:enabled")?.focus();
 }
 
+export function closeMenus() {
+  for (const menu of document.querySelectorAll(".menu:popover-open")) menu.hidePopover();
+}
+
 // The menus written in index.html open the same way.
 export function placeUnder(menu, anchor) {
   menu.addEventListener("toggle", (event) => {

@@ -8,7 +8,7 @@ import { preview, applyReview, syncSummary, showSyncSummary } from "../modules/s
 import { reviewView } from "./sync-review.js";
 import { locale, tr } from "../i18n.mjs";
 import { emptyStart } from "./empty-start.js";
-import { openMenu, placeUnder } from "./menu.js";
+import { closeMenus, openMenu, placeUnder } from "./menu.js";
 import { headerList, numberedLines, statusLine } from "./response-parts.js";
 const syncReviews = new Map();
 import { specAuthEditor } from "./spec-auth.js";
@@ -301,7 +301,10 @@ function newRequest(group = "") {
 function collectionMenu(col, anchor) {
   state.activeCollection = col.id;
   openMenu(col.title, [
-    button(tr("새 요청"), () => newRequest()),
+    button(tr("새 요청"), () => {
+      state.activeCollection = col.id;
+      newRequest();
+    }),
     button(tr("새 폴더"), () => newFolder(col)),
     button(tr("이름 변경"), () =>
       askName(tr("컬렉션 이름 변경"), col.title, (name) => {
@@ -316,7 +319,7 @@ function collectionMenu(col, anchor) {
     button("Mock Server", () => open("mock", null, col)),
     button(tr("컬렉션 내보내기"), () => exportCollection(col)),
     button(tr("컬렉션 삭제"), () =>
-      window.dispatchEvent(new CustomEvent("free-rider:delete-collection", { detail: { title: col.title } })),
+      window.dispatchEvent(new CustomEvent("free-rider:delete-collection", { detail: { id: col.id, title: col.title } })),
     { class: "danger" }),
   ], anchor);
 }
@@ -1976,17 +1979,23 @@ function requestView(col, r) {
   root.append(split);
   return root;
 }
-function requestMenu(col, r, anchor) {
-  openMenu(r.name, [
+// Saving, syncing or discarding replaces the draft, so a menu or dialog left open asks for it again.
+function requestNow(col, id) {
+  const saved = col.requests.find((r) => r.id === id);
+  if (!saved) throw Error(tr("삭제된 요청입니다."));
+  return drafts.get(col.id, saved);
+}
+function requestMenu(col, { id, name: title }, anchor) {
+  openMenu(title, [
     button(tr("이름 변경"), () =>
-      askName(tr("요청 이름 변경"), r.name, (name) => {
-        r.name = name;
+      askName(tr("요청 이름 변경"), requestNow(col, id).name, (name) => {
+        requestNow(col, id).name = name;
         mark(col);
         render();
       }),
     ),
     button(tr("복제"), () => {
-      const copy = structuredClone(r);
+      const copy = structuredClone(requestNow(col, id));
       copy.id = crypto.randomUUID();
       copy.name = copyName(copy.name, col.requests);
       copy.manual = true;
@@ -1996,7 +2005,7 @@ function requestMenu(col, r, anchor) {
       open("request", copy.id, col);
     }),
     button(tr("폴더로 이동"), () => {
-      let value = r.group || "";
+      let value = requestNow(col, id).group || "";
       modal(
         tr("요청 이동"),
         field(
@@ -2004,7 +2013,7 @@ function requestMenu(col, r, anchor) {
           input(value, (v) => (value = v), { placeholder: tr("예: 회원/로그인") }),
         ),
         () => {
-          r.group = value.trim();
+          requestNow(col, id).group = value.trim();
           mark(col);
           render();
         },
@@ -2014,6 +2023,7 @@ function requestMenu(col, r, anchor) {
     button(
       tr("삭제"),
       () => {
+        const r = requestNow(col, id);
         modal(
           tr("요청 삭제"),
           el("p", { text: tr`${r.name} 요청을 컬렉션에서 삭제할까요?` }),
@@ -3529,6 +3539,7 @@ window.addEventListener("free-rider:language", () => {
 });
 function handleAppShortcut(shortcut) {
   if ($("dialog").open) return;
+  closeMenus(); // What a menu was opened for may be gone after the shortcut.
   if (shortcut === "save-request") void saveRequest();
   else if (shortcut === "save-workspace") void save();
   else if (shortcut === "new-request" || shortcut === "new-tab") newRequest();

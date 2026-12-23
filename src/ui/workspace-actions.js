@@ -113,35 +113,34 @@ function openTabMenu(event, tab) {
   const tabs = allTabs();
   const selectedIndex = tabs.indexOf(tab);
   const targets = getTabTargetIndexes(tabs.length, selectedIndex);
-  const others = tabsAt(targets.others);
-  const left = tabsAt(targets.left);
-  const right = tabsAt(targets.right);
+  // Drawing the tabs again replaces their elements, so each item looks its tabs up when pressed.
+  const tabKeys = (indexes) => indexes.map((index) => tabs[index].dataset.tabKey);
+  const tabsNow = (keys) => allTabs().filter((item) => keys.includes(item.dataset.tabKey));
+  const own = tabKeys([selectedIndex]);
+  const others = tabKeys(targets.others);
+  const left = tabKeys(targets.left);
+  const right = tabKeys(targets.right);
+  const move = (direction) => tabsNow(own)[0]?.dispatchEvent(new CustomEvent("tabmove", { detail: { direction } }));
 
   openMenu(tab.querySelector(".label").textContent, [
     menuButton(
       tr("왼쪽으로 이동"),
-      () =>
-        tab.dispatchEvent(
-          new CustomEvent("tabmove", { detail: { direction: -1 } }),
-        ),
+      () => move(-1),
       { disabled: selectedIndex <= 0 },
     ),
     menuButton(
       tr("오른쪽으로 이동"),
-      () =>
-        tab.dispatchEvent(
-          new CustomEvent("tabmove", { detail: { direction: 1 } }),
-        ),
+      () => move(1),
       { disabled: selectedIndex < 0 || selectedIndex >= tabs.length - 1 },
     ),
-    menuButton(tr("닫기"), () => tab.querySelector(".close")?.click()),
-    menuButton(tr("다른 탭 닫기"), () => showBatchCloseDialog(others, tr("다른 탭 닫기")), {
+    menuButton(tr("닫기"), () => tabsNow(own)[0]?.querySelector(".close")?.click()),
+    menuButton(tr("다른 탭 닫기"), () => showBatchCloseDialog(tabsNow(others), tr("다른 탭 닫기")), {
       disabled: !others.length,
     }),
-    menuButton(tr("왼쪽 탭 닫기"), () => showBatchCloseDialog(left, tr("왼쪽 탭 닫기")), {
+    menuButton(tr("왼쪽 탭 닫기"), () => showBatchCloseDialog(tabsNow(left), tr("왼쪽 탭 닫기")), {
       disabled: !left.length,
     }),
-    menuButton(tr("오른쪽 탭 닫기"), () => showBatchCloseDialog(right, tr("오른쪽 탭 닫기")), {
+    menuButton(tr("오른쪽 탭 닫기"), () => showBatchCloseDialog(tabsNow(right), tr("오른쪽 탭 닫기")), {
       disabled: !right.length,
     }),
     menuButton(tr("저장된 탭 닫기"), () => {
@@ -159,7 +158,7 @@ function installTabMenu() {
   });
 }
 
-async function deleteCurrentCollection(title) {
+async function deleteCollection({ id: cid, title }) {
   try {
     // Flush drafts first. RequestDrafts.snapshot also captures the app's live state
     // so the mutation below updates the same object the renderer is using.
@@ -167,7 +166,6 @@ async function deleteCurrentCollection(title) {
     await commitWorkspaceMutation((snapshot) => {
       if (!snapshot || !Array.isArray(snapshot.collections)) throw new Error(tr("워크스페이스를 불러오지 못했습니다."));
 
-      const cid = snapshot.activeCollection;
       const target = snapshot.collections.find((collection) => collection.id === cid);
       if (!target) throw new Error(tr("삭제할 컬렉션을 찾을 수 없습니다."));
 
@@ -184,7 +182,7 @@ async function deleteCurrentCollection(title) {
   }
 }
 
-function confirmCollectionDelete(title) {
+function confirmCollectionDelete({ id, title }) {
   const content = document.createElement("div");
   const warning = document.createElement("p");
   warning.textContent = tr`${title} 컬렉션과 컬렉션에 포함된 요청을 삭제할까요?`;
@@ -194,7 +192,7 @@ function confirmCollectionDelete(title) {
   content.append(warning, hint);
   modal(tr("컬렉션 삭제"), content, async () => {
     $("dialog").close();
-    await deleteCurrentCollection(title);
+    await deleteCollection({ id, title });
     return false;
   }, tr("삭제"));
 }
@@ -202,4 +200,4 @@ function confirmCollectionDelete(title) {
 while (!window.appReady) await sleep(0);
 await window.appReady;
 installTabMenu();
-window.addEventListener("free-rider:delete-collection", (event) => confirmCollectionDelete(event.detail.title));
+window.addEventListener("free-rider:delete-collection", (event) => confirmCollectionDelete(event.detail));
