@@ -22,6 +22,7 @@ function resolveShortcut(input) {
   if (key === "n") return "new-request";
   if (key === "w") return "close-tab";
   if (key === "k") return "search";
+  if (key === ",") return "settings";
   if (key === "enter") return "send-request";
   if (/^[1-9]$/.test(key)) return `select-tab-${key}`;
   return null;

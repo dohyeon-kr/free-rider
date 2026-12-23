@@ -1,9 +1,16 @@
+import { tr } from "../i18n.mjs";
+
 const api = window.client;
 const root = document.getElementById("view");
 const CACHE_MS = 5 * 60 * 1000;
 let cached = null;
 let cachedAt = 0;
 let pending = null;
+
+window.addEventListener("free-rider:language", () => {
+  cached = null; // The page to load is the one in the new language.
+  pending = null;
+});
 
 function fresh() {
   return cached && Date.now() - cachedAt < CACHE_MS;
@@ -12,16 +19,17 @@ function fresh() {
 async function getReference() {
   if (fresh()) return cached;
   if (pending) return pending;
-  pending = api["docs-reference-get"]()
+  const loading = api["docs-reference-get"]()
     .then((value) => {
+      if (pending !== loading) return value; // The language changed meanwhile.
       cached = value;
       cachedAt = Date.now();
       return value;
     })
     .finally(() => {
-      pending = null;
+      if (pending === loading) pending = null;
     });
-  return pending;
+  return (pending = loading);
 }
 
 function enhance(view) {
@@ -35,22 +43,22 @@ function enhance(view) {
   toolbar.className = "script-reference-toolbar";
 
   const label = document.createElement("strong");
-  label.textContent = "Script API 레퍼런스";
+  label.textContent = tr("Script API 레퍼런스");
 
   const status = document.createElement("span");
   status.className = "script-reference-status";
-  status.textContent = fresh() ? "docs 최신 내용" : "docs 불러오는 중…";
+  status.textContent = fresh() ? tr("docs 최신 내용") : tr("docs 불러오는 중…");
 
   const openButton = document.createElement("button");
   openButton.type = "button";
   openButton.className = "text-button";
-  openButton.textContent = "레퍼런스 바로가기 ↗";
-  openButton.title = "브라우저에서 Script API Reference 열기";
+  openButton.textContent = tr("레퍼런스 바로가기 ↗");
+  openButton.title = tr("브라우저에서 Script API Reference 열기");
   openButton.addEventListener("click", async () => {
     try {
       await api["docs-reference-open"]();
     } catch (error) {
-      status.textContent = `레퍼런스를 열지 못했습니다 · ${error.message}`;
+      status.textContent = tr`레퍼런스를 열지 못했습니다 · ${error.message}`;
     }
   });
 
@@ -60,7 +68,7 @@ function enhance(view) {
   const apply = (value) => {
     if (!view.isConnected) return;
     code.textContent = value.text;
-    status.textContent = "docs에서 GET으로 불러온 최신 내용";
+    status.textContent = tr("docs에서 GET으로 불러온 최신 내용");
     status.title = value.sourceUrl || "";
   };
 
@@ -74,7 +82,7 @@ function enhance(view) {
     .catch((error) => {
       if (!view.isConnected) return;
       code.textContent = fallback;
-      status.textContent = "docs를 불러오지 못해 내장 요약을 표시 중";
+      status.textContent = tr("docs를 불러오지 못해 내장 요약을 표시 중");
       status.title = error.message;
     });
 }

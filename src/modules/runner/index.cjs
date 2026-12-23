@@ -1,6 +1,7 @@
 const {runScript}=require("../scripts/index.cjs");
 const { prepare, extract, MULTIPART_MARKER } = require("./request.cjs");
-const { requestError, CANCELLED, TIMEOUT_MS } = require("./errors.cjs");
+const { requestError, cancelled, TIMEOUT_MS } = require("./errors.cjs");
+const { tr } = require("../../i18n.mjs");
 async function fetchText(url, options = {}, fetcher = fetch) {
   try {
     return await readResponse(url, options, fetcher);
@@ -11,7 +12,7 @@ async function fetchText(url, options = {}, fetcher = fetch) {
 async function readResponse(url, options, fetcher) {
   const parsed = new URL(url);
   if (!["http:", "https:"].includes(parsed.protocol))
-    throw Error("HTTP/HTTPS만 지원합니다.");
+    throw Error(tr("HTTP/HTTPS만 지원합니다."));
   const started = performance.now();
   const response = await fetcher(url, {
     ...options,
@@ -25,7 +26,7 @@ async function readResponse(url, options, fetcher) {
   let bytes = 0;
   for await (const chunk of response.body || []) {
     bytes += chunk.length;
-    if (bytes > 10 * 1024 * 1024) throw Error("응답이 10MB 제한을 넘었습니다.");
+    if (bytes > 10 * 1024 * 1024) throw Error(tr("응답이 10MB 제한을 넘었습니다."));
     chunks.push(chunk);
   }
   const finishedAt = performance.now();
@@ -59,15 +60,15 @@ async function multipartForm(body, resolveFile) {
       continue;
     }
     if (typeof resolveFile !== "function")
-      throw Error(`${part.name || part.key} 파일을 다시 선택하세요.`);
+      throw Error(tr`${part.name || part.key} 파일을 다시 선택하세요.`);
     const file = await resolveFile(part.id, part);
     if (!file?.data)
-      throw Error(`${part.name || part.key} 파일을 다시 선택하세요.`);
+      throw Error(tr`${part.name || part.key} 파일을 다시 선택하세요.`);
     const data =
       file.data instanceof Uint8Array ? file.data : new Uint8Array(file.data);
     totalBytes += data.byteLength;
     if (totalBytes > 50 * 1024 * 1024)
-      throw Error("한 요청에 첨부할 수 있는 파일은 합계 50MB 이하여야 합니다.");
+      throw Error(tr("한 요청에 첨부할 수 있는 파일은 합계 50MB 이하여야 합니다."));
     form.append(
       part.key,
       new Blob([data], {
@@ -100,13 +101,13 @@ async function execute(request, variables, signal, interceptors = {}, environmen
       const before=await runScript(interceptors.before,{req:p,vars:variables,env:environment},signal);
       p=before.req;
       const target=new URL(p.url);
-      if(!["http:","https:"].includes(target.protocol) || target.username || target.password) throw Error("Before Request interceptor URL은 인증정보 없는 HTTP/HTTPS 주소여야 합니다.");
+      if(!["http:","https:"].includes(target.protocol) || target.username || target.password) throw Error(tr("Before Request interceptor URL은 인증정보 없는 HTTP/HTTPS 주소여야 합니다."));
       p.method=String(p.method).toUpperCase();
-      if(!/^[!#$%&'*+.^_`|~0-9A-Z-]+$/.test(p.method) || ["CONNECT","TRACE","TRACK"].includes(p.method)) throw Error("지원하지 않는 HTTP 메서드입니다.");
+      if(!/^[!#$%&'*+.^_`|~0-9A-Z-]+$/.test(p.method) || ["CONNECT","TRACE","TRACK"].includes(p.method)) throw Error(tr("지원하지 않는 HTTP 메서드입니다."));
       if(["GET","HEAD"].includes(p.method)) p.body=undefined;
       capture(before);
     } catch(error) {
-      if(signal?.aborted)throw Error(CANCELLED);
+      if(signal?.aborted)throw Error(cancelled());
       throw Error("Before Request interceptor: "+error.message);
     }
   }
@@ -125,7 +126,7 @@ async function execute(request, variables, signal, interceptors = {}, environmen
     Object.keys(request.extract || {}).length
       ? extract(response.body, request.extract)
       : {};
-  } catch(error) {scriptError="응답 추출: "+error.message;}
+  } catch(error) {scriptError=tr`응답 추출: ${error.message}`;}
   if(interceptors.enabled) {
     try {
       const afterVars={...variables,...changes,...values};

@@ -1,4 +1,5 @@
 const fs = require("node:fs/promises");
+const { tr } = require("../../i18n.mjs");
 class WorkspaceStore {
   constructor(filename, codec) {
     this.filename = filename;
@@ -23,7 +24,7 @@ class WorkspaceStore {
       const missing = e.code === "ENOENT";
       if (!missing || !peek) this.unreadable = !missing;
       if (missing) return null;
-      throw Error("저장된 워크스페이스를 읽지 못했습니다: " + e.message);
+      throw Error(tr`저장된 워크스페이스를 읽지 못했습니다: ${e.message}`);
     }
   }
   save(value) {
@@ -50,7 +51,7 @@ class WorkspaceStore {
   async #write(value) {
     value.formatVersion=2;
     if (!this.codec.isEncryptionAvailable())
-      throw Error("운영체제의 암호화 저장소를 사용할 수 없습니다.");
+      throw Error(tr("운영체제의 암호화 저장소를 사용할 수 없습니다."));
     const bytes = this.codec.encryptString(JSON.stringify(value));
     if (this.unreadable) {
       // The file could not be read, so it may still hold the user's only copy.

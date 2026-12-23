@@ -2,6 +2,22 @@
 
 Global pre-processing and post-processing scripts run in a QuickJS runtime inside a separate Worker. Write code as a function body; Free Rider provides `req`, `res`, and `ctx`.
 
+## Quick reference
+
+<!-- free-rider-app-reference:start -->
+```text
+req.method / req.url / req.body
+req.headers.get / set / delete
+res.status / res.statusText / res.headers.get
+res.text() / res.json()
+ctx.env.get("KEY")
+ctx.vars.get / set / delete
+ctx.log("message")
+```
+<!-- free-rider-app-reference:end -->
+
+The app's Interceptors screen loads this block over HTTP GET. Without a network connection, it keeps showing the summary built into the app.
+
 ## `req`
 
 Represents the current request in both pre-processing and post-processing. Changes made during pre-processing are applied to the actual network request.

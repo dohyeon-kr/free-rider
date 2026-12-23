@@ -1171,4 +1171,4 @@ button:disabled { cursor:not-allowed; }
 .git-create-form .actions { margin: 0; }
 .git-create-form .field { min-width: 0; }
 .git-create-path { display: grid; gap: 6px; min-width: 0; }
-.git-create-path code { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all; }
+.git-create-path code { white-space: pre-wrap; overflow-wrap: anywhere; }

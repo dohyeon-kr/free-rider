@@ -1,3 +1,5 @@
+import { tr } from "../i18n.mjs";
+
 const inside = (path, folder) => path === folder || path.startsWith(folder + "/");
 
 export const parentPath = (path) => path.split("/").slice(0, -1).join("/");
@@ -25,7 +27,7 @@ export function removeFolder(collection, path, drafts = []) {
   );
   const clash = folders.find((f) => taken.has(move(f.path)));
   if (clash)
-    throw Error(`상위 폴더에 같은 이름의 폴더가 있습니다: ${move(clash.path)}. 이름을 바꾼 뒤 삭제하세요.`);
+    throw Error(tr`상위 폴더에 같은 이름의 폴더가 있습니다: ${move(clash.path)}. 이름을 바꾼 뒤 삭제하세요.`);
   collection.folders = collection.folders.filter((f) => f.path !== path);
   for (const folder of folders) folder.path = move(folder.path);
   for (const request of [...collection.requests, ...drafts])

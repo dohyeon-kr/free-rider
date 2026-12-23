@@ -1,4 +1,5 @@
 import { el, input } from "./dom.js";
+import { tr } from "../i18n.mjs";
 
 const methods = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "QUERY", "TRACE"];
 
@@ -7,16 +8,16 @@ export function methodPicker(value, onChange) {
   let ordered = [];
   const list = el("div", {
     id: "httpMethods", class: "method-options", role: "listbox",
-    "aria-label": "HTTP 메서드", hidden: true,
+    "aria-label": tr("HTTP 메서드"), hidden: true,
   });
   const control = input(value, (next) => {
     onChange(next);
     open();
   }, {
-    id: "httpMethod", role: "combobox", "aria-label": "HTTP 메서드",
+    id: "httpMethod", role: "combobox", "aria-label": tr("HTTP 메서드"),
     "aria-controls": "httpMethods", "aria-expanded": "false",
     "aria-autocomplete": "list", spellcheck: false, autocomplete: "off",
-    placeholder: "메서드", onFocus: () => open(),
+    placeholder: tr("메서드"), onFocus: () => open(),
     onClick: () => { if (list.hidden) open(); },
     onBlur: () => close(),
     onKeydown: (event) => {

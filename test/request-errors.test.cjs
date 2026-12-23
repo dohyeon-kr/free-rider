@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
 const { fetchText, execute } = require("../src/modules/runner/index.cjs");
-const { requestError, CANCELLED } = require("../src/modules/runner/errors.cjs");
+const { requestError, cancelled } = require("../src/modules/runner/errors.cjs");
 
 async function serve(t, handler) {
   const server = http.createServer(handler);
@@ -47,7 +47,7 @@ test("cancelling is reported as cancelling, a redirect as a redirect", async (t)
   const controller = new AbortController();
   const pending = fetchText(base + "/slow", { signal: controller.signal });
   controller.abort();
-  await assert.rejects(pending, { message: CANCELLED });
+  await assert.rejects(pending, { message: cancelled() });
   await assert.rejects(fetchText(base + "/redirect"), /리다이렉트/);
 });
 
@@ -55,7 +55,7 @@ test("cancelling while the body is still arriving is also a cancel", async (t) =
   const base = await serve(t, (_req, res) => { res.writeHead(200); res.write("partial"); });
   const controller = new AbortController();
   setTimeout(() => controller.abort(), 60);
-  await assert.rejects(fetchText(base, { signal: controller.signal }), { message: CANCELLED });
+  await assert.rejects(fetchText(base, { signal: controller.signal }), { message: cancelled() });
 });
 
 test("an endless interceptor names the time limit and a cancelled one is a cancel", async () => {
@@ -68,6 +68,6 @@ test("an endless interceptor names the time limit and a cancelled one is a cance
   controller.abort();
   await assert.rejects(
     execute(request, {}, controller.signal, { enabled: true, before: "while(true){}" }),
-    { message: CANCELLED },
+    { message: cancelled() },
   );
 });

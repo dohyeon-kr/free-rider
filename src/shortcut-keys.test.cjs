@@ -18,6 +18,7 @@ test("supports browser-style tab shortcuts", () => {
   assert.equal(shortcut("T", { shift: true }), "restore-tab");
   assert.equal(shortcut("w"), "close-tab");
   assert.equal(shortcut("n"), "new-request");
+  assert.equal(shortcut(","), "settings");
   assert.equal(shortcut("1"), "select-tab-1");
   assert.equal(shortcut("9"), "select-tab-9");
   assert.equal(shortcut("tab", { meta: false, control: true }), "tab-next");

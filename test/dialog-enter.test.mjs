@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { setLanguage } from "../src/i18n.mjs";
 import { shouldConfirmDialogOnEnter } from "../src/ui/dialog-enter.mjs";
 
-test("Enter confirms reversible text input dialogs", () => {
+test("Enter confirms reversible text input dialogs", (t) => {
+  setLanguage("en");
+  t.after(() => setLanguage("ko"));
   assert.equal(
     shouldConfirmDialogOnEnter({
       key: "Enter",
@@ -40,7 +43,9 @@ test("Enter confirms the labels the app uses for typing a name", () => {
     );
 });
 
-test("Enter does not confirm destructive dialogs", () => {
+test("Enter does not confirm destructive dialogs", (t) => {
+  setLanguage("en");
+  t.after(() => setLanguage("ko"));
   assert.equal(
     shouldConfirmDialogOnEnter({
       key: "Enter",

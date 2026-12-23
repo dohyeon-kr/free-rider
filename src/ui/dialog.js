@@ -1,9 +1,8 @@
 import { $, el } from "./dom.js";
-import { t } from "./english.mjs";
+import { tr } from "../i18n.mjs";
 
 export function status(text) {
   const node = $("status");
-  text = t(text);
   node.textContent = text;
   node.title = text;
   node.classList?.remove("error");
@@ -14,7 +13,7 @@ export function showError(message) {
   $("status").classList?.add("error");
   const slot = $("dialog").open && $("dialogError");
   if (!slot) return;
-  slot.textContent = t(message);
+  slot.textContent = message;
   slot.hidden = false;
   slot.scrollIntoView?.({ block: "nearest" });
 }
@@ -26,19 +25,18 @@ export async function action(fn) {
     return null;
   }
 }
-// Only a button that closes the dialog: "Cancel" next to it would do the same.
-const CLOSE_LABEL = "닫기";
-export function modal(title, content, confirm, label = "저장") {
+export function modal(title, content, confirm, label = tr("저장")) {
   const d = $("dialog"),
     confirmButton = $("dialogConfirm");
   if (d.open) d.close();
-  $("dialogTitle").textContent = t(title);
+  $("dialogTitle").textContent = title;
   $("dialogContent").replaceChildren(
     content,
     el("p", { id: "dialogError", class: "dialog-error", role: "alert", hidden: true }),
   );
-  $("dialogCancel").hidden = label === CLOSE_LABEL;
-  confirmButton.textContent = t(label);
+  // "Cancel" next to a button that only closes the dialog would do the same.
+  $("dialogCancel").hidden = label === tr("닫기");
+  confirmButton.textContent = label;
   confirmButton.disabled = false;
   confirmButton.onclick = () =>
     action(async () => {

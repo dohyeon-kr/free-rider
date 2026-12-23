@@ -1,3 +1,5 @@
+import { tr } from "../i18n.mjs";
+
 const COLLAPSED_WIDTH = 52;
 const MIN_WIDTH = 200;
 const MAX_WIDTH = 520;
@@ -26,7 +28,7 @@ function setup() {
     resizer.setAttribute("aria-valuenow", String(Math.round(width)));
     resizer.setAttribute(
       "aria-valuetext",
-      collapsed ? "컬렉션 사이드바 최소화" : `컬렉션 사이드바 ${Math.round(width)}px`,
+      collapsed ? tr("컬렉션 사이드바 최소화") : tr`컬렉션 사이드바 ${Math.round(width)}px`,
     );
   }
 
@@ -45,12 +47,16 @@ function setup() {
     requestAnimationFrame(() => document.getElementById("search")?.focus());
   }
 
+  // `label` is a function so that a language change can ask for it again.
+  const railLabels = [];
   function proxyButton(icon, label, targetId, action) {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = icon;
-    button.title = label;
-    button.setAttribute("aria-label", label);
+    railLabels.push(() => {
+      button.title = label();
+      button.setAttribute("aria-label", label());
+    });
     button.addEventListener("click", () => {
       if (action) action();
       else document.getElementById(targetId)?.click();
@@ -61,12 +67,12 @@ function setup() {
   if (!aside.querySelector(".sidebar-compact")) {
     const rail = document.createElement("div");
     rail.className = "sidebar-compact";
-    rail.setAttribute("aria-label", "최소화된 컬렉션 사이드바");
+    railLabels.push(() => rail.setAttribute("aria-label", tr("최소화된 컬렉션 사이드바")));
     rail.append(
-      proxyButton("⬡", "컬렉션 개요", "collectionHome"),
-      proxyButton("⌕", "요청 검색", null, expandAndFocusSearch),
-      proxyButton("＋", "새 컬렉션", "newCollection"),
-      proxyButton("⋯", "컬렉션 작업", null, () => {
+      proxyButton("⬡", () => tr("컬렉션 개요"), "collectionHome"),
+      proxyButton("⌕", () => tr("요청 검색"), null, expandAndFocusSearch),
+      proxyButton("＋", () => tr("새 컬렉션"), "newCollection"),
+      proxyButton("⋯", () => tr("컬렉션 작업"), null, () => {
         applyWidth(Math.max(expandedWidth, 260), true);
         requestAnimationFrame(() => document.getElementById("openCollection")?.click());
       }),
@@ -75,10 +81,15 @@ function setup() {
     spacer.className = "sidebar-compact-spacer";
     rail.append(
       spacer,
-      proxyButton("⌘", "전역 전후처리", "scriptsButton"),
-      proxyButton("♧", "명세 연결", "specButton"),
+      proxyButton("⌘", () => tr("전역 전후처리"), "scriptsButton"),
+      proxyButton("♧", () => tr("명세 연결"), "specButton"),
     );
     aside.append(rail);
+    railLabels.forEach((write) => write());
+    window.addEventListener("free-rider:language", () => {
+      railLabels.forEach((write) => write());
+      updateAria(currentWidth(), document.body.classList.contains("sidebar-collapsed"));
+    });
   }
 
   resizer.onpointerdown = (event) => {

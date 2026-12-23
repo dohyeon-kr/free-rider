@@ -1,4 +1,5 @@
 import {endpointPath} from "./mock-capture.mjs";
+import { tr } from "../i18n.mjs";
 
 export function filterMockEndpoints(endpoints, query) {
   const terms=String(query||"").trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
@@ -15,11 +16,11 @@ function unconditional(rule){
 
 export function ensureEndpointMockRule(col, request) {
   if(!request || (request.type && request.type!=="http"))
-    throw Error("HTTP 요청에서만 Mock 규칙을 만들 수 있습니다.");
+    throw Error(tr("HTTP 요청에서만 Mock 규칙을 만들 수 있습니다."));
   const method=String(request.method||"GET").toUpperCase();
   const path=endpointPath(request);
   if(!path.startsWith("/") || path.startsWith("//") || /\s/.test(path) || path.includes("{{"))
-    throw Error("먼저 요청 URL을 유효한 API 경로로 설정하세요.");
+    throw Error(tr("먼저 요청 URL을 유효한 API 경로로 설정하세요."));
 
   col.mock||={rules:[]};
   col.mock.rules||=[];

@@ -329,7 +329,7 @@ function createOpenApiReviewTools(options = {}) {
     const state = await requireBridge("loadWorkspace", loadWorkspace)();
     ensureSavedWorkspace();
     const collection = collectionById(state, stored.collectionId);
-    const { applyReview } = await import("../sync/review.mjs");
+    const { applyReview, syncSummary } = await import("../sync/review.mjs");
     const requests = applyReview(collection.requests || [], stored.review, selectedIds, choices);
     const selected = new Set(selectedIds);
     const counts = { added: 0, updated: 0, removed: 0 };
@@ -351,9 +351,7 @@ function createOpenApiReviewTools(options = {}) {
       next.runPlan = next.runPlan.filter((item) =>
         next.requests.some((request) => request.id === item.id),
       );
-    next.lastSync =
-      new Date(now()).toLocaleString() +
-      ` · ${counts.added} 추가 · ${counts.updated} 수정 · ${counts.removed} 삭제`;
+    next.lastSync = syncSummary(new Date(now()), counts);
 
     const nextState = structuredClone(state);
     nextState.collections = nextState.collections.map((item) =>
