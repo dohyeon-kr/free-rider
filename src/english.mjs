@@ -841,6 +841,10 @@ export const ENGLISH = {
   "응답 추출: {0}": "Response capture: {0}",
   // modules/runner/request.cjs
   "환경변수 {0}를 설정하세요.": "Set the environment variable {0}.",
+  "{0} 환경에서 {1} 변수를 꺼 두어 값이 없습니다. 환경변수 화면에서 다시 켜세요.": "Variable {1} is off in environment {0}, so it has no value. Turn it on in Environment variables.",
+  "꺼 둔 환경변수라 쓰지 않음: {0}": "Switched-off environment variables, not used: {0}",
+  "이름이 같으면 마지막 줄만 저장합니다: {0}": "Duplicate names, only the last row is saved: {0}",
+  "체크를 끄면 값은 남고 요청에만 쓰지 않습니다.": "Unchecked variables keep their value but aren't used in requests.",
   "파라미터 {0}에 순환 참조가 있습니다.": "Parameter {0} has a circular reference.",
   "multipart 본문 설정을 읽을 수 없습니다.": "Could not read the multipart body settings.",
   "multipart 본문 설정이 올바르지 않습니다.": "Invalid multipart body settings.",

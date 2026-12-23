@@ -75,6 +75,8 @@ export function createDemoClient({ delay = 420, onEvent = () => {}, copy } = {})
     try {
       await pause(Math.max(0, Number(delay) || 0), controller.signal);
       const values = Object.assign(Object.create(null), environment.values || {}, runtime);
+      const off = (environment.disabled || []).filter(name => Object.hasOwn(values, name));
+      for (const name of off) delete values[name];
       for (const row of [...rows(collection.vars), ...rows(request.vars)]) {
         if (row.enabled !== false && row.key) values[row.key] = row.value;
       }
@@ -94,6 +96,10 @@ export function createDemoClient({ delay = 420, onEvent = () => {}, copy } = {})
         emit({ type: 'response', scenario, status, elapsed: result.elapsed, bytes: result.bytes });
         return result;
       };
+      const usedOff = off.find(name => !Object.hasOwn(values, name) &&
+        [request.url, request.authConfig?.token, ...rows(request.query).map(row => row.enabled !== false && row.value)]
+          .some(text => String(text || '').includes(`{{${name}}}`)));
+      if (usedOff) return respond(400, { error: 'variable_off', message: `${usedOff} is switched off in ${environment.name}. Turn it on in Environment variables.` });
       let url;
       try { url = new URL(resolve(request.url)); }
       catch { return respond(400, { error: 'invalid_url', message: 'Use {{baseUrl}} and a sample endpoint.' }); }

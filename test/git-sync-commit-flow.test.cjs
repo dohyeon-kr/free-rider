@@ -14,6 +14,7 @@ async function fixture({ connected = true, baseUrl = "https://old.example", fail
   const { hasSyncChanges } = await import("../src/ui/git-sync-commit.mjs");
   const { syncSummary, showSyncSummary } = await import("../src/modules/sync/review.mjs");
   const { tr } = await import("../src/i18n.mjs");
+  const { setOff } = await import("../src/modules/env/active.mjs");
   const collection = { id: "c1", title: "API", requests: [{ id: "r1", name: "old", url: "/api" }],
     environments: [{ id: "dev", name: "Development", values: { baseUrl } }] };
   const result = { title: "API", requests: [{ id: "r1", name: "new", url: "/api" }],
@@ -24,7 +25,7 @@ async function fixture({ connected = true, baseUrl = "https://old.example", fail
   const gitInfo = new Map(connected ? [["c1", { root: "/repo", branch: "main" }]] : []);
   let confirmBase;
   const context = {
-    structuredClone, URL, DEFAULT_BASE_URL: "http://localhost:3000", hasSyncChanges, syncSummary, showSyncSummary, tr, state, gitInfo, api: {},
+    structuredClone, URL, DEFAULT_BASE_URL: "http://localhost:3000", hasSyncChanges, syncSummary, showSyncSummary, tr, setOff, state, gitInfo, api: {},
     drafts: { discard() {} }, syncReviews: new Map(), render() {}, mark() {}, status() {},
     env: col => col.environments[0], $: () => dialog,
     action: async fn => fn(),

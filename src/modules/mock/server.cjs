@@ -6,6 +6,7 @@ const { randomUUID } = require("node:crypto");
 const { responseFor } = require("./schema.cjs");
 const { pickRule, validateBehavior } = require("./conditions.cjs");
 const { interpolate } = require("../runner/request.cjs");
+const { activeValues, explainOff } = require("../env/active.mjs");
 const { setTimeout: wait } = require("node:timers/promises");
 const HOST = "127.0.0.1", DEFAULT_PORT = 4010, MAX_BODY = 8 * 1024 * 1024, MAX_CAPTURE = 512 * 1024;
 const HOP = new Set(["host","connection","keep-alive","transfer-encoding","te","trailer","upgrade","proxy-authorization","proxy-authenticate","content-length"]);
@@ -71,12 +72,13 @@ function requireConfig(value) {
     ? environments.find(item=>item.id===value.environmentId):undefined;
   if(value.environmentId && !selected)throw Error("Selected Mock environment no longer exists");
   const environment=selected||environments.find(item=>item.id===collection.defaultEnvironment)||environments[0];
-  const variables={...environment?.values};
+  const variables=activeValues(environment);
   if(!Object.hasOwn(variables,"baseUrl") && Object.hasOwn(variables,"baseURL"))variables.baseUrl=variables.baseURL;
   if(!Object.hasOwn(variables,"baseURL") && Object.hasOwn(variables,"baseUrl"))variables.baseURL=variables.baseUrl;
   let upstream="";
   if(template.trim()){
-    const resolved=interpolate(template,variables).trim();
+    let resolved;
+    try{resolved=interpolate(template,variables).trim();}catch(error){throw explainOff(error,environment);}
     if(/\{\{[^{}]+\}\}/.test(resolved))throw Error("Unresolved Upstream environment variable");
     let url;
     try{url=new URL(resolved);}catch{throw Error(tr("Upstream 환경변수는 절대 HTTP(S) URL이어야 합니다."));}
