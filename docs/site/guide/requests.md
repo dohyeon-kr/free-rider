@@ -1,3 +1,8 @@
+---
+title: HTTP, SSE, WebSocket 요청 보내기
+description: 맥에서 HTTP, SSE, WebSocket 요청을 만들어 보내고 응답을 비교하는 방법이에요. curl 명령을 붙여 넣고, 파일을 첨부하고, 인증을 설정할 수 있어요.
+---
+
 # 요청과 저장
 
 ## 컬렉션, 폴더, 요청

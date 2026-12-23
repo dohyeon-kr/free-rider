@@ -1,3 +1,8 @@
+---
+title: 로컬 Mock Server로 일부 API만 가짜 응답 주기
+description: 고른 엔드포인트는 OpenAPI로 만든 가짜 응답을 주고, 나머지는 실제 서버로 보내는 로컬 Mock Server 사용법이에요. 지연과 오류도 흉내 내요.
+---
+
 # Mock Server (선택적 프록시)
 
 Free Rider는 로컬 HTTP 서버에서 선택한 엔드포인트만 OpenAPI 기반 목 응답으로 대체하고, 나머지 요청은 실제 Upstream 서버로 전달합니다.

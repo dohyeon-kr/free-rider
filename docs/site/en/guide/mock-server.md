@@ -1,3 +1,8 @@
+---
+title: Local Mock Server That Mocks Only Some Endpoints
+description: Return OpenAPI-based mock responses for the endpoints you pick and forward the rest to the real API. Simulate delays and errors too.
+---
+
 # Mock Server (Selective Proxy)
 
 Free Rider runs a local HTTP server that returns OpenAPI-based mock JSON for selected endpoints while forwarding other requests to an upstream API.

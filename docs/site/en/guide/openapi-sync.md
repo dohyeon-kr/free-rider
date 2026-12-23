@@ -1,3 +1,8 @@
+---
+title: Review OpenAPI Changes Before You Apply Them
+description: Connect an OpenAPI 3.x file or URL, see changed endpoints and breaking changes, and apply only the ones you select to your API requests.
+---
+
 # OpenAPI Sync
 
 Free Rider does not immediately overwrite requests from an OpenAPI document. It **reviews changes first and applies selected changes afterward**.

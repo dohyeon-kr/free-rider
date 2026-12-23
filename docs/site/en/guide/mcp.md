@@ -1,3 +1,8 @@
+---
+title: "MCP Server: Send API Requests from Claude Code and Codex"
+description: Connect Claude Code, Codex or Cursor to Free Rider over MCP to create and send API requests. Secrets are hidden, and deletes and commits ask first.
+---
+
 # MCP Server
 
 While Free Rider is open, AI tools such as Claude Code, Codex and Cursor can read your collections, create and send requests, and run Rides and the Mock Server. The app does not run any AI itself. You connect the tool you already use.

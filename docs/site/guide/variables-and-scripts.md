@@ -1,3 +1,8 @@
+---
+title: API 요청에 환경변수와 스크립트 쓰기
+description: dev, staging, prod마다 다른 값을 환경변수로 나누고, .env 파일을 연결하고, 요청 전과 응답 후에 스크립트를 실행하는 방법이에요.
+---
+
 # Environment와 Vars
 
 Free Rider는 바뀌는 실행 환경과 실행 중 상태를 분리합니다.

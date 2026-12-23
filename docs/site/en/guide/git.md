@@ -1,3 +1,8 @@
+---
+title: Keep API Collections in Git
+description: Save an API collection as one file, review the diff and commit it. Environment values and secrets stay out of the shared file.
+---
+
 # Git Integration
 
 Free Rider provides a workflow for managing collection files together with a local Git repository.

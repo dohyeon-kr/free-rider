@@ -1,3 +1,8 @@
+---
+title: MCP로 Claude Code, Codex에서 API 요청 보내기
+description: Claude Code, Codex, Cursor를 Free Rider의 MCP 서버에 연결해 API 요청을 만들고 보내는 방법이에요. 비밀값은 가리고, 지우기와 커밋은 앱에서 먼저 물어요.
+---
+
 # MCP 서버
 
 Free Rider를 켜 두면 Claude Code, Codex, Cursor 같은 AI 도구가 앱의 컬렉션을 읽고, 요청을 만들어 보내고, Ride와 Mock Server를 실행할 수 있습니다. 앱 안에서 AI를 실행하지는 않습니다. 쓰던 도구를 그대로 연결합니다.

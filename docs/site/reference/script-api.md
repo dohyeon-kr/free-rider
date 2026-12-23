@@ -1,3 +1,8 @@
+---
+title: "스크립트 API: req, res, ctx"
+description: 요청 전과 응답 후에 실행하는 스크립트에서 쓰는 req, res, ctx 객체를 예시와 함께 정리했어요.
+---
+
 # Script API Reference
 
 컬렉션의 Before Request / After Response Interceptor는 별도 Worker의 QuickJS 런타임에서 실행됩니다. 코드는 함수 본문처럼 작성하며 Free Rider가 `req`, `res`, `ctx`를 제공합니다.

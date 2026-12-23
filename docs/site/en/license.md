@@ -1,3 +1,8 @@
+---
+title: AGPL-3.0 License and Free Policy
+description: Free Rider is open source under AGPL-3.0-only. Read the license terms and the policy that keeps every official feature free.
+---
+
 # Open Source and License
 
 Free Rider is an **open-source API client with every official feature available for free**. The official project does not place product functionality behind Pro, Premium, Team, or Enterprise tiers.

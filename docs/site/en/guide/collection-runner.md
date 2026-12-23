@@ -1,3 +1,8 @@
+---
+title: Run API Requests in Order with Ride
+description: Save a flow such as login, then fetch, as a Course. Run its API requests in order, pass values between them and see each result.
+---
+
 # Ride
 
 A **Course** is a saved ordered sequence of HTTP requests. A **Ride** is the action of executing that Course.

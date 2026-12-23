@@ -1,3 +1,8 @@
+---
+title: "Script API: req, res and ctx"
+description: The req, res and ctx objects you can use in scripts that run before a request or after a response, with examples.
+---
+
 # Script API Reference
 
 A collection's Before Request and After Response Interceptors run in a QuickJS runtime inside a separate Worker. Write code as a function body; Free Rider provides `req`, `res`, and `ctx`.
