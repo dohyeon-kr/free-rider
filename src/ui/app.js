@@ -2150,7 +2150,7 @@ function responseView(col, r) {
   );
   if (tab === "console") {
     const entries = executionLogs.get(id) || [];
-    root.append(button(tr("콘솔 지우기"), () => {executionLogs.delete(id); renderResponse(col, r);}, {class:"clear-console quiet", disabled: !entries.length}));
+    root.append(button(tr("Console 지우기"), () => {executionLogs.delete(id); renderResponse(col, r);}, {class:"clear-console quiet", disabled: !entries.length}));
     if (!entries.length) root.append(el("p",{class:"hint",text:tr("요청을 보내면 로그가 쌓여요.")}));
     const log = el("div", { class: "execution-logs" }, entries.map(entry => el("div", {
       class:"execution-log " + entry.level,
@@ -2311,7 +2311,7 @@ ctx.env.get("KEY")
 ctx.vars.get / set / delete
 ctx.log("${tr("실행 로그")}")`}),
     button(tr("저장"),()=>save(),{class:"primary"}),
-    el("p",{class:"hint",text:tr("Interceptor 로그는 요청의 콘솔에서 확인합니다. 파일·셸·직접 네트워크 API는 제공하지 않습니다.")}));
+    el("p",{class:"hint",text:tr("Interceptor 로그는 요청의 Console 탭에서 확인합니다. 파일·셸·직접 네트워크 API는 제공하지 않습니다.")}));
   return root;
 }
 // Keep an active Mock Proxy aligned with the selected collection environment.
@@ -3549,7 +3549,10 @@ function handleAppShortcut(shortcut) {
   else if (shortcut === "tab-previous") cycleTab(-1);
   else if (shortcut.startsWith("select-tab-"))
     selectTab(numberedTabIndex(state.tabs.length, Number(shortcut.slice(-1))));
-  else if (shortcut === "search") $("search").focus();
+  else if (shortcut === "search") {
+    window.dispatchEvent(new Event("free-rider:show-sidebar"));
+    $("search").focus();
+  }
   else if (shortcut === "settings" && api.language) showSettings();
   else if (shortcut === "send-request" && active()?.kind === "request") {
     const col = c(), request = col.requests.find((r) => r.id === active().id);
