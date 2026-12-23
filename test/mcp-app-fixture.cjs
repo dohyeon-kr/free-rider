@@ -87,7 +87,7 @@ function workspace(baseUrl) {
 
 async function openApp(t, { baseUrl, state = workspace(baseUrl), answer = () => true, usual = [baseUrl], waitMs, folder = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-app-")), history = [], beforeSave = null, openBrowser = async () => {} } = {}) {
   let stored = JSON.stringify(state), dirty = false, revision = 0, door = null;
-  const runtime = new EnvironmentStore(), asked = [], states = [], sends = [];
+  const runtime = new EnvironmentStore(), asked = [], states = [], sends = [], events = [];
   const oauth = createOAuth({ store: new TokenStore(), openBrowser });
   const mock = createMockServer({
     onEntry: (entry, collection) => history.unshift(withHidden(entry, { collection, runtime, tokens: oauth.secrets(collection?.id) })),
@@ -103,7 +103,7 @@ async function openApp(t, { baseUrl, state = workspace(baseUrl), answer = () => 
   const concurrent = createConcurrent({
     sender, resolveFile: () => { throw Error("no files here"); }, cookies: async () => [{ name: "sid", value: SECRETS.cookie }],
     through: (sent) => { const { url } = mock.status(); return url && new URL(url).port === new URL(sent.url).port ? mock.target(sent) : null; },
-    person: (sent) => door.person(sent),
+    person: (sent) => door.person(sent), emit: (event) => events.push(structuredClone(event)),
   });
   const main = {
     concurrent,
@@ -201,7 +201,7 @@ async function openApp(t, { baseUrl, state = workspace(baseUrl), answer = () => 
     return JSON.parse(text);
   }
   return Object.defineProperties(app, Object.getOwnPropertyDescriptors({
-    mcp, call, raw, rpc, asked, concurrent, sends, states, folder, person, mock, runtime, oauth,
+    mcp, call, raw, rpc, asked, concurrent, events, sends, states, folder, person, mock, runtime, oauth,
     get saved() { return JSON.parse(stored); },
     set saved(value) { stored = JSON.stringify(value); },
     get reloads() { return revision; },

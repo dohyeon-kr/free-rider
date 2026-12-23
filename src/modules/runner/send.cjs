@@ -7,7 +7,7 @@ const { applyAuth, interpolate, pathNames, resolveRequestTarget } = require("./r
 const { mergeVariableScopes } = require("../env/index.cjs");
 const { activeValues, explainOff } = require("../env/active.mjs");
 const { tr } = require("../../i18n.mjs");
-const { REDACTED, createMasker, sensitiveField, workspaceSecrets } = require("../mcp/redact.cjs");
+const { createMasker, sensitiveField, tokenMask, workspaceSecrets } = require("../mcp/redact.cjs");
 const { valuesFor } = require("../concurrent/options.mjs");
 
 const BODY_LIMIT = 512 * 1024, LOG_LIMIT = 4000, LOG_LINES = 100;
@@ -36,7 +36,7 @@ const withoutTokenValues = (hidden, tokens = []) => hidden.filter(([value]) => !
 // record is kept long after, and nobody typed them.
 function withoutTokens(parts, tokens = []) {
   if (!tokens.length) return parts;
-  const mask = createMasker(tokens.map((value) => ({ value, label: REDACTED })));
+  const mask = tokenMask(tokens);
   return Object.fromEntries(Object.entries(parts).map(([name, value]) =>
     [name, ["name", "request", "response", "logs", "scriptError", "cookies"].includes(name) ? mask(value) : value]));
 }
@@ -116,9 +116,12 @@ function createSender({ runtime, resolveFile, cookies, fetcher, door = () => nul
       context.request.authConfig = { type: "oauth2", accessToken: token.accessToken };
       return renewed ? [tr("OAuth 2.0 토큰을 새로 받았어요.")] : [];
     } catch (error) {
-      if (error.loginNeeded && agent?.login) await agentLogin(target, error, { environment, collection, agent });
-      throw error;
+      return refused(error, target, { environment, collection, agent });
     }
+  }
+  async function refused(error, target, { environment, collection, agent }) {
+    if (error.loginNeeded && agent?.login) await agentLogin(target, error, { environment, collection, agent });
+    throw error;
   }
   // An AI tool never opens a login by itself. When the person allows it, the login
   // goes on without the tool: people need longer than a tool waits.
@@ -240,9 +243,23 @@ function createSender({ runtime, resolveFile, cookies, fetcher, door = () => nul
 
   // For many sends of one request (modules/concurrent): what send() fills in, worked out
   // once, so that the sends share one login and none of them changes it for another.
-  async function resolved(request, environment, collection, { agent = false } = {}) {
+  // Nothing is sent yet, so an OAuth token that has to come first is only named: tokenFrom
+  // is where it comes from. authorize() gets it, one for all of them.
+  async function resolved(request, environment, collection, { agent = null } = {}) {
     const { context, scope } = scopeOf(request, environment, collection);
-    return { request: context.request, variables: runtime.resolve(scope, { agent }), environment: activeValues(environment) };
+    const place = { request, environment, collection, agent }, target = oauthTarget(place, { agent: !!agent });
+    let tokenFrom = "", authorize = null;
+    if (target) {
+      const { token, good, settings } = await oauth.look(target).catch((error) => refused(error, target, place));
+      context.request.authConfig = { type: "oauth2", accessToken: good ? token.accessToken : "comes-before-sending" };
+      if (!good) tokenFrom = new URL(settings.tokenUrl).origin;
+      // Returns the values nobody may see afterwards.
+      authorize = async (signal) => {
+        await giveToken(context, { ...place, signal });
+        return [...new Set([context.request.authConfig.accessToken, ...tokensOf(collection)])];
+      };
+    }
+    return { request: context.request, variables: runtime.resolve(scope, { agent: !!agent }), environment: activeValues(environment), tokenFrom, authorize };
   }
   return { send, prepareRealtime, resolved, oauthActions, oauthTarget };
 }

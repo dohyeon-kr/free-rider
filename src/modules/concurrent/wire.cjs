@@ -22,7 +22,7 @@ const { tr } = require("../../i18n.mjs");
 
 const CONNECT_MS = 10000, SETTLE_MS = 100;
 const PACKET = 1400, FIRST_FLIGHT = 10 * PACKET; // What TCP sends before it waits for an answer.
-const BODY_LIMIT = 10 * 1024 * 1024, KEPT_TEXT = 512 * 1024;
+const BODY_LIMIT = 10 * 1024 * 1024, KEPT_TEXT = 576 * 1024; // A little more than store.cjs shows.
 const now = () => performance.now();
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const turn = () => new Promise((resolve) => setImmediate(resolve));

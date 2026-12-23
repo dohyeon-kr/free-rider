@@ -62,7 +62,7 @@ function concurrentToolDefinitions({ overrides, maxBodyChars }) {
 const round = (value) => value === null || value === undefined ? null : Math.round(value * 100) / 100;
 
 // concurrent: { prepare, plan, start, wait, view, item, stop, busy } of the app.
-function createConcurrentTools({ concurrent, workspace, collectionById, requestById, environmentFor, changed, approve, door, checkFor, mask, typed, refreshMask }) {
+function createConcurrentTools({ concurrent, workspace, collectionById, requestById, environmentFor, changed, approve, door, checkFor, loginFor, mask, typed, refreshMask }) {
   const mine = new Set(); // The person's own runs are not for AI tools to read.
   const text = (value, name) => {
     if (typeof value !== "string" || !value.trim()) throw Error(`${name} must be a non-empty string.`);
@@ -75,7 +75,7 @@ function createConcurrentTools({ concurrent, workspace, collectionById, requestB
   };
 
   function question(plan, { collection, request, unknown }) {
-    const { targets, total, concurrency, mode, script } = plan;
+    const { targets, total, concurrency, mode, script, tokenFrom } = plan;
     const writing = [...new Set(targets.map(({ method }) => method).filter((method) => !onlyReads(method)))];
     return {
       kind: "concurrent", also: unknown.length ? ["address"] : [],
@@ -86,6 +86,7 @@ function createConcurrentTools({ concurrent, workspace, collectionById, requestB
           `${method} ${mask()(origin + path)}${paths > 1 ? " " + tr`외 주소 ${paths - 1}개` : ""} · ${tr`${count}개`}${passedTo ? " · " + tr`Mock 서버가 ${passedTo}(으)로 넘겨요.` : ""}`),
         ...(targets.length > MOST_TARGETS ? [tr`외 주소 ${targets.length - MOST_TARGETS}개`] : []),
         mode === "race" ? tr`${total}개를 한꺼번에 보내요.` : tr`동시에 ${concurrency}개씩, 모두 ${total}개를 보내요.`,
+        ...(tokenFrom ? [tr`먼저 ${tokenFrom}에서 OAuth 2.0 토큰을 한 번 받아요.`] : []),
         ...(unknown.length ? [tr`이 컬렉션에서 처음 쓰는 주소예요: ${unknown.join(", ")}`] : []),
         ...(targets.some(({ local }) => !local) ? [tr("이 컴퓨터가 아닌 서버로 보내요. 보내도 되는 서버인지 확인해요.")] : []),
         ...(writing.length ? [tr`${writing.join(", ")} 요청은 서버의 데이터를 바꿀 수 있어요. ${total}번 처리될 수 있어요.`] : []),
@@ -147,14 +148,15 @@ function createConcurrentTools({ concurrent, workspace, collectionById, requestB
       typed(rows.flatMap((row) => Object.values(row)).map(String));
       if (concurrent.busy()) throw Error("Concurrent requests are already being sent in the app. Wait until they are done, then try again.");
       const config = await concurrent.prepare({ collectionId: collection.id, requestId: request.id, environmentId }, { request: change, options, rows });
-      const plan = await concurrent.plan(config);
-      const origins = [...new Set(plan.targets.map(({ origin, passedTo }) => originOf(passedTo || origin)))];
+      const sent = change || request, agent = { beforeSend: checkFor(collection, sent), login: loginFor(collection, sent) };
+      const plan = await concurrent.plan(config, agent);
+      const origins = [...new Set([...plan.targets.map(({ origin, passedTo }) => passedTo || origin), ...(plan.tokenFrom ? [plan.tokenFrom] : [])].map(originOf))];
       if (origins.includes("")) throw Error(tr("주소를 확인할 수 없어서 보내지 않았어요."));
       const unknown = origins.filter((origin) => !door.known(collection.id, origin));
-      await approve(question(plan, { collection, request: change || request, unknown }));
+      await approve(question(plan, { collection, request: sent, unknown }));
       for (const origin of unknown) door.remember(collection.id, origin);
       // Each one still passes the door: a script may turn to another address later.
-      const { id: runId } = await concurrent.start(config, plan.targets, checkFor(collection, change || request));
+      const { id: runId } = await concurrent.start(config, plan.targets, agent);
       mine.add(runId);
       const view = await concurrent.wait(runId, WAIT_MS);
       return result(view);

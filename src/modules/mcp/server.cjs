@@ -963,7 +963,7 @@ function createMcpServer(options) {
   };
   const concurrentTools = createConcurrentTools({
     ...shared, mask: () => calls.getStore().mask, concurrent, environmentFor, changed: overridden, door, checkFor, refreshMask,
-    typed: (values) => { for (const value of values) if (value && !secrets.has(value)) typed.add(value); },
+    typed: (values) => { for (const value of values) if (value && !isKnown(value)) typed.add(value); }, loginFor,
   });
   const openApiReview = createOpenApiReviewTools({
     ...options, loadWorkspace: workspace, saveWorkspace: save, reloadWorkspace: async () => {}, approve, created, assertSaved, door, changeText: changes,

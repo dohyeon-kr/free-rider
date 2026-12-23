@@ -7,11 +7,12 @@ const tls = require("node:tls");
 const { setLanguage } = require("../../i18n.mjs");
 const { createStore } = require("./store.cjs");
 const { createWire } = require("./wire.cjs");
+const { tokenMask } = require("../mcp/redact.cjs");
 
-const { mode, concurrency, whole, language, timeoutMs } = workerData, EVERY_MS = 80;
+const { mode, concurrency, whole, language, timeoutMs, tokens = [] } = workerData, EVERY_MS = 80;
 setLanguage(language);
 
-const store = createStore(), items = [], queue = [];
+const store = createStore({ mask: tokens.length ? tokenMask(tokens) : null }), items = [], queue = [];
 let rows = {}, samples = [], connections = null, timer = null, waiting = [], last = false, stopped = false, started = false;
 let origin = 0; // The first moment of sending; every other time counts from it.
 

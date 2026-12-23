@@ -1337,6 +1337,8 @@ export const ENGLISH = {
   "동시 요청 멈추기": "Stop concurrent requests",
   "이 컬렉션에서 처음 쓰는 주소예요: {0}": "New to this collection: {0}",
   "컬렉션: {0} · 요청: {1}": "Collection: {0} · Request: {1}",
+  "먼저 {0}에서 OAuth 2.0 토큰을 한 번 받아요.": "One OAuth 2.0 token is fetched from {0} first.",
+  "OAuth 2.0 토큰을 받고 있어요": "Getting an OAuth 2.0 token",
 
   // OAuth 2.0
   "Client Secret 보내는 방법": "How to send the client secret",

@@ -57,6 +57,7 @@ function receive(event) {
     Object.assign(run.samples, event.samples);
     if (event.connections !== undefined) run.connections = event.connections;
     if (event.prepared !== undefined) run.prepared = event.prepared;
+    if (event.waitsForToken !== undefined) run.waitsForToken = event.waitsForToken;
   }
   if (OVER.includes(run.phase)) {
     byRun.delete(event.id);
@@ -89,6 +90,7 @@ function question(plan) {
       el("span", { class: "concurrent-count", text: tr`${count}개` }),
       passedTo ? el("span", { class: "hint concurrent-passed", text: tr`Mock 서버가 ${passedTo}(으)로 넘겨요.` }) : null))),
     el("p", { text: mode === "race" ? tr`${total}개를 한꺼번에 보내요.` : tr`동시에 ${concurrency}개씩, 모두 ${total}개를 보내요.` }),
+    plan.tokenFrom ? el("p", { text: tr`먼저 ${plan.tokenFrom}에서 OAuth 2.0 토큰을 한 번 받아요.` }) : null,
     warnings.length ? el("div", { class: "concurrent-warning", role: "alert" }, icon("triangle-alert"), el("div", {}, warnings.map((text) => el("p", { text })))) : null,
     plan.script ? el("p", { class: "hint", text: tr("스크립트가 주소를 바꿔도 여기 적힌 곳으로만 보내요.") }) : null);
 }
@@ -349,7 +351,7 @@ function build(panel) {
   function drawVerdict(run, sum, over) {
     const { expect, total: all } = run.options;
     let head = "", more = "", look = "";
-    if (run.phase === "preparing") [head, more] = [tr("준비하는 중…"), tr`값과 스크립트를 ${run.prepared || 0}/${all}개 준비했어요`];
+    if (run.phase === "preparing") [head, more] = [tr("준비하는 중…"), run.waitsForToken ? tr("OAuth 2.0 토큰을 받고 있어요") : tr`값과 스크립트를 ${run.prepared || 0}/${all}개 준비했어요`];
     else if (!over) [head, more] = sum.sent ? [tr("보내는 중…"), tr`${sum.answered}/${all}개가 응답을 받았어요`] : [tr("연결하는 중…"), tr`연결 ${run.connections}개`];
     else if (run.phase === "failed") [head, more, look] = [tr("보내지 못했어요"), run.error, "fail"];
     else if (sum.verdict) {

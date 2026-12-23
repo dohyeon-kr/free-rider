@@ -224,6 +224,7 @@ To try something without saving, use `overrides` in `send_request`.
 - Every time, the app shows the method, address and count and asks you. This question cannot be turned off. If the server is new to the collection, the same window says so.
 - `mode` is `race` (the default), which sends all at once, or `steady`, which keeps sending. With `steady`, `total` sets how many in all.
 - It returns counts per status code, groups of equal bodies, times, and whether it passed. If it takes long, it answers early and `get_concurrent_result` reads the rest. Pass `number` to see one whole request and response.
+- If it needs an OAuth 2.0 token, one is fetched first and shared by all. The same window shows the address it comes from.
 - Secrets are hidden as in every other tool. AI tools cannot read the results of concurrent requests you sent in the app yourself.
 - Turning MCP off also stops concurrent requests an AI tool is sending.
 

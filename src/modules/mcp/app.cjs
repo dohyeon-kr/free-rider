@@ -89,8 +89,8 @@ function createMcpApp({ version, folder, port, main, callApp, notify, attention,
       const { collection, request, environment } = saved(state, ids);
       return structuredClone({ request: readyToSend(changedRequest || request), environment, collection, interceptors: collection.interceptors || state.globalScripts || {}, options, rows });
     },
-    plan: (config) => main.concurrent.plan(config, { agent: true }),
-    start: (config, targets, beforeSend) => main.concurrent.start(config, { targets, agent: true, beforeSend }),
+    plan: (config, agent) => main.concurrent.plan(config, { agent }),
+    start: (config, targets, agent) => main.concurrent.start(config, { targets, agent }),
     wait: (id, ms) => main.concurrent.wait(id, ms), view: (id) => main.concurrent.view(id), item: (id, index) => main.concurrent.item(id, index),
     stop: (id) => main.concurrent.stop(id), busy: () => main.concurrent.busy(),
   };

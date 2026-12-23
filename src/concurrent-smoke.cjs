@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const { createLoginServer } = require("./oauth-smoke.cjs");
 
 // Runs only from smoke.cjs: sending one request many times at once, from the button to the results.
 let coupons = 0, big = 0;
@@ -133,6 +134,49 @@ async function run({ js, poll, win, baseUrl, screenshot }) {
   await until(over);
   assert.deepEqual(received.slice(at).map(({ token }) => token).sort(), ["Bearer kim-1", "Bearer kim-3", "Bearer lee-2"]);
   assert.equal(await js(`JSON.stringify(localStorage).includes("lee")`), false, "the list is not kept");
+
+  // OAuth 2.0: one token for all of them, and the page never gets it.
+  const login = await createLoginServer();
+  try {
+    await newRequest("Login", "/concurrent/hello", "GET");
+    await click(".concurrent-back");
+    await type("#requestUrl", login.url + "/echo");
+    await click("[data-tab=auth]");
+    await type("#authType", "oauth2", "change");
+    await type("[data-oauth=grantType]", "client_credentials", "change");
+    await until(`!!$('.oauth-fields') && !$('[data-oauth=authUrl]')`);
+    const { tokenUrl, clientId, password } = login.auth();
+    for (const [name, value] of Object.entries({ tokenUrl, clientId, password })) await type(`[data-oauth=${name}]`, value);
+    await click(".request-concurrent-button");
+    assert.ok((await confirm()).includes(`먼저 ${login.url}에서 OAuth 2.0 토큰을 한 번 받아요.`));
+    await until(over);
+    assert.match(await read(`$('.concurrent-verdict').textContent`), /10\/10개가 응답을 받았어요/);
+    assert.deepEqual([login.requests("/token").length, login.requests("/echo").length], [1, 10]);
+    const [token] = login.accessTokens;
+    assert.ok(login.requests("/echo").every(({ headers }) => headers.authorization === "Bearer " + token));
+    await js(`document.querySelector('.concurrent-rows .concurrent-row').click()`);
+    await until(`!!$('.concurrent-detail [data-part=body]')`);
+    await click(".concurrent-detail [data-part=body]");
+    await until(`$('.concurrent-detail').textContent.includes('Bearer [REDACTED]')`);
+    await screenshot("concurrent-oauth");
+    assert.equal(await js(`document.documentElement.innerHTML.includes(${JSON.stringify(token)})`), false);
+    // The server says no: nothing goes out, and the reason is there.
+    await click(".concurrent-back");
+    await click("[data-tab=auth]");
+    await type("[data-oauth=password]", "wrong");
+    await type("[data-oauth=scope]", "other"); // Other settings, so another token.
+    await click(".request-concurrent-button");
+    await confirm();
+    await until(`$('.concurrent-verdict').textContent.includes('invalid_client')`);
+    assert.match(await read(`$('.concurrent-verdict').textContent`), /^보내지 못했어요.*invalid_client/);
+    assert.deepEqual([login.requests("/token").length, login.requests("/echo").length], [2, 10]);
+    // The groups after this one add environments, which asks again where a login goes.
+    await click(".concurrent-back");
+    await click("[data-tab=auth]");
+    await type("#authType", "none", "change");
+  } finally {
+    await login.close();
+  }
 
   // Stop: what has not gone out stays here.
   await newRequest("Hold", "/concurrent/hold", "GET");

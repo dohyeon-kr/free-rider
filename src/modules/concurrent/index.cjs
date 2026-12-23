@@ -5,6 +5,7 @@ const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { Worker } = require("node:worker_threads");
 const { createCapture, multipartForm, readAnswer, readyRequest } = require("../runner/index.cjs");
+const { tokenMask } = require("../mcp/redact.cjs");
 const { resolveRequestTarget } = require("../runner/request.cjs");
 const { withCookieJar } = require("../realtime/index.cjs");
 const { explainOff } = require("../env/active.mjs");
@@ -56,7 +57,7 @@ function createConcurrent({ sender, resolveFile, cookies, defaults = () => ({}),
 
   // Where the requests will go, without sending anything. A script may choose the address,
   // so it runs once for the first request; the others must go to the same places.
-  async function plan(config, { agent = false } = {}) {
+  async function plan(config, { agent = null } = {}) {
     try {
       const job = await read(config, agent), targets = new Map();
       const add = (method, url, count) => {
@@ -78,7 +79,7 @@ function createConcurrent({ sender, resolveFile, cookies, defaults = () => ({}),
           add(String(job.request.method).toUpperCase(), resolveRequestTarget(job.request, variablesFor(job, index)).url, 1);
         }
       }
-      return { ...job.options, script: hasScript(job, "before"), rows: job.rows.length,
+      return { ...job.options, script: hasScript(job, "before"), rows: job.rows.length, tokenFrom: job.tokenFrom,
         targets: [...targets.values()].map(({ paths, ...target }) => ({ ...target, paths: paths.size })) };
     } catch (error) {
       throw explainOff(error, config.environment);
@@ -87,13 +88,13 @@ function createConcurrent({ sender, resolveFile, cookies, defaults = () => ({}),
 
   const rowOf = (index) => ({ index, state: "waiting", status: 0, sentAt: null, elapsed: null, bytes: 0, exact: -1, loose: -1, error: "", scriptError: "" });
   const view = (run) => ({ id: run.id, phase: run.phase, options: run.options, rows: run.rows, samples: run.samples, connections: run.connections,
-    protocol: run.protocol, oneWrite: run.oneWrite, written: run.written, error: run.error, startedAt: run.startedAt });
+    protocol: run.protocol, oneWrite: run.oneWrite, written: run.written, error: run.error, waitsForToken: run.waitsForToken, startedAt: run.startedAt });
 
-  // targets: the places that were agreed to, from plan(). beforeSend: the check for an AI tool.
-  async function start(config, { targets, agent = false, beforeSend = null } = {}) {
+  // targets: the places that were agreed to, from plan(). agent: the checks for an AI tool, as in send.cjs.
+  async function start(config, { targets, agent = null } = {}) {
     if (current) throw Error(tr("동시 요청을 이미 보내고 있어요."));
-    const run = current = { id: randomUUID(), agent, phase: "preparing", startedAt: Date.now(), samples: {}, connections: 0, protocol: "", oneWrite: false, written: 0,
-      error: "", stop: new AbortController(), reading: new Map(), options: null, rows: [] };
+    const run = current = { id: randomUUID(), agent: !!agent, phase: "preparing", startedAt: Date.now(), samples: {}, connections: 0, protocol: "", oneWrite: false, written: 0,
+      error: "", waitsForToken: false, hide: (text) => text, stop: new AbortController(), reading: new Map(), options: null, rows: [] };
     try {
       const job = await read(config, agent);
       run.options = job.options;
@@ -102,9 +103,12 @@ function createConcurrent({ sender, resolveFile, cookies, defaults = () => ({}),
       const to = [...new Set((targets || []).map(({ origin }) => origin))];
       for (const origin of to)
         if (!/^\s*DIRECT\b/i.test(await proxyFor(origin) || "DIRECT")) throw Error(tr`${origin} 주소는 프록시를 거쳐요. 프록시를 거치는 동시 요청은 아직 지원하지 않아요.`);
+      // An AI tool hears at once when it has to ask. A person sees it in the results, and can stop it.
+      if (agent) await authorize(run, job);
+      run.waitsForToken = !!job.authorize && !!job.tokenFrom && !run.tokens;
       runs.set(run.id, run);
       for (const [id, old] of runs) if (runs.size > KEPT_RUNS && old !== run) { old.worker?.terminate(); runs.delete(id); }
-      run.over = send(run, job, allowed, { config, beforeSend }).catch((error) => finish(run, "failed", error));
+      run.over = send(run, job, allowed, { config, beforeSend: agent?.beforeSend }).catch((error) => finish(run, "failed", error));
     } catch (error) {
       current = null;
       throw explainOff(error, config.environment);
@@ -112,11 +116,19 @@ function createConcurrent({ sender, resolveFile, cookies, defaults = () => ({}),
     return view(run);
   }
 
+  // One token for all of them, before anything else of the run happens.
+  async function authorize(run, job) {
+    if (run.tokens || !job.authorize) return;
+    run.tokens = await job.authorize(run.stop.signal);
+    run.hide = tokenMask(run.tokens);
+  }
+
   function finish(run, phase, error = null) {
     if (OVER.has(run.phase)) return;
     run.phase = phase;
     run.approval = error?.approval;
-    run.error = error ? error.message : "";
+    run.error = error ? run.hide(error.message) : "";
+    run.waitsForToken = false;
     for (const row of run.rows) if (row.state === "waiting") row.state = "unsent";
     if (current === run) current = null;
     run.finished?.();
@@ -125,8 +137,14 @@ function createConcurrent({ sender, resolveFile, cookies, defaults = () => ({}),
 
   async function send(run, job, allowed, { config, beforeSend }) {
     const { signal } = run.stop, { total, concurrency, mode } = job.options;
+    try { await authorize(run, job); } catch (error) { if (!signal.aborted) throw error; }
+    if (signal.aborted) return finish(run, "stopped");
+    if (run.waitsForToken) {
+      run.waitsForToken = false;
+      if (!run.agent) emit({ id: run.id, phase: run.phase, waitsForToken: false });
+    }
     const whole = hasScript(job, "after") || Object.keys(job.extract || {}).length > 0;
-    const worker = run.worker = new Worker(path.join(__dirname, "worker.cjs"), { workerData: { mode, concurrency, whole, language: language(), timeoutMs } });
+    const worker = run.worker = new Worker(path.join(__dirname, "worker.cjs"), { workerData: { mode, concurrency, whole, language: language(), timeoutMs, tokens: run.tokens } });
     const files = new Map(), jars = new Map(), kept = new Map(), pool = createPool(SCRIPTS_AT_ONCE), readers = createPool(SCRIPTS_AT_ONCE);
     const once = (map, key, make) => { if (!map.has(key)) map.set(key, make()); return map.get(key); };
     let door = Promise.resolve(), bodies = 0, fed = 0, left = 0, scripts = 0, waiting = 0, wake = () => {}, wireOver;
@@ -171,7 +189,7 @@ function createConcurrent({ sender, resolveFile, cookies, defaults = () => ({}),
       if (signal.aborted) return;
       worker.postMessage({ type: "note", index, note: { logs: captured.logs.slice(0, LOG_LINES), scriptError: scriptError || "" } });
       if (!scriptError) return;
-      run.rows[index].scriptError = scriptError;
+      run.rows[index].scriptError = run.hide(scriptError);
       progress({ changed: { [index]: run.rows[index] } });
     }
 
@@ -199,7 +217,7 @@ function createConcurrent({ sender, resolveFile, cookies, defaults = () => ({}),
     // One of many that could not be made ready. False when it is about all of them.
     function missed(index, error) {
       if (signal.aborted || error.moved || error.approval) return false;
-      run.rows[index] = { ...run.rows[index], state: "failed", error: error.message };
+      run.rows[index] = { ...run.rows[index], state: "failed", error: run.hide(error.message) };
       progress({ changed: { [index]: run.rows[index] } });
       return true;
     }

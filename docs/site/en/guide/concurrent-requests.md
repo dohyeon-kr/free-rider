@@ -71,6 +71,14 @@ Before Request scripts all run first, and sending starts when they are done. A t
 
 Even if a script changes the address, requests only go to the servers shown in the confirmation. If one is about to go elsewhere, the run stops.
 
+## OAuth 2.0 tokens {#oauth}
+
+Requests that use [OAuth 2.0](./requests.md#oauth) all share one token. If there is none or it is about to expire, a new one is fetched **once** before sending, and the confirmation shows the address it comes from. If that fails, no request is sent and you see why. If a login is needed, you are told so instead of seeing the confirmation.
+
+The token does not change while sending. If it expires during a long run, later responses can be 401. To send with a different token per user, switch the auth type to **Bearer Token** and put the tokens in the [list](#data).
+
+Tokens the app received show as `[REDACTED]` in results and logs, even when the server sends one back in its response.
+
 ## When it is not available {#limits}
 
 - SSE and WebSocket requests

@@ -192,16 +192,23 @@ function createOAuth({ store, fetcher = fetch, openBrowser, onChange = () => {},
   // addresses are in there, and not where the log looks.
   const loginNeeded = (text, { authUrl, tokenUrl }) =>
     Object.defineProperty(Object.assign(Error(text), { loginNeeded: true }), "addresses", { value: { authUrl, tokenUrl } });
-  // The token for a request that is about to be sent. Never opens a browser.
-  async function authorize(target, how = {}) {
+  // What there is for a request, without asking the server. `good` is false when a
+  // new token has to come first, and it throws when only a login helps.
+  async function look(target) {
     await store.load();
     const settings = resolveSettings(target.auth, target.values), token = store.get(idOf(target, settings));
-    if (token && !endsSoon(token, now())) return { token, renewed: false };
+    if (token && !endsSoon(token, now())) return { settings, token, good: true };
     if (settings.grantType !== "client_credentials" && !token?.refreshToken) {
-      if (token && !ended(token, now())) return { token, renewed: false };
+      if (token && !ended(token, now())) return { settings, token, good: true };
       throw loginNeeded(token ? tr("토큰이 만료됐어요. Auth 탭에서 다시 로그인해요.")
         : tr("OAuth 2.0 토큰이 없어요. Auth 탭에서 토큰 받기를 눌러 로그인해요."), settings);
     }
+    return { settings, token, good: false };
+  }
+  // The token for a request that is about to be sent. Never opens a browser.
+  async function authorize(target, how = {}) {
+    const { settings, token, good } = await look(target);
+    if (good) return { token, renewed: false };
     try {
       return { token: await renew(target, settings, token, how), renewed: true };
     } catch (error) {
@@ -314,7 +321,7 @@ function createOAuth({ store, fetcher = fetch, openBrowser, onChange = () => {},
   }
   return {
     load: () => store.load(),
-    authorize, obtain, refresh, clear, forget, cancel, status,
+    look, authorize, obtain, refresh, clear, forget, cancel, status,
     signingIn: () => !!login,
     // What has to stay hidden, for the places that hide secrets.
     secrets: (collectionId) => [...new Set([...store.list().flatMap((token) => valuesOf(token).map((value) => ({ collectionId: token.collectionId, value }))), ...over]
