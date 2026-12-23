@@ -58,3 +58,13 @@ test("execute exposes the final prepared request for Network history", async () 
   assert.equal(result.request.body, '{"name":"Free Rider"}');
   assert.equal(result.status, 201);
 });
+
+test("a body that its text cannot stand for comes with a fingerprint of its bytes", async () => {
+  const { fetchText } = require("../src/modules/runner/index.cjs");
+  const bodyHash = async (body) => (await fetchText("http://localhost/", {}, async () => new Response(body))).bodyHash;
+  const png = (last) => Buffer.from([0x89, 0x50, 0x4e, 0x47, last]);
+  assert.equal(await bodyHash("글자 \ufffd"), "");
+  assert.notEqual(await bodyHash(png(0xfe)), await bodyHash(png(0xff)));
+  assert.equal(await bodyHash(png(0xfe)), await bodyHash(png(0xfe)));
+  assert.match(await bodyHash("x".repeat(600 * 1024)), /^[0-9a-f]{64}$/, "Track cuts it off");
+});

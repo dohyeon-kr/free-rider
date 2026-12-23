@@ -52,5 +52,13 @@ export function modal(title, content, confirm, label = tr("저장")) {
       }
     });
   d.showModal();
-  setTimeout(() => d.querySelector("input")?.focus(), 0);
+  // Never on a button that cannot be undone, which the browser would pick when it comes
+  // first: "Cancel", or "Close" where there is nothing to cancel.
+  const safe = $("dialogCancel").hidden ? confirmButton : $("dialogCancel");
+  safe.focus();
+  const first = firstControl($("dialogContent"));
+  if (first) setTimeout(() => { if (d.open && first.isConnected) first.focus(); });
 }
+// Something to fill in or choose. A plain button is only taken when it says so.
+const firstControl = (content) =>
+  [...content.querySelectorAll("input, textarea, select, [data-first]")].find((node) => !node.disabled && node.getClientRects().length);

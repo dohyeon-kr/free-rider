@@ -90,7 +90,7 @@ Collection Interceptors do not run on SSE or WebSocket connections. These reques
 
 ## Saving and tabs
 
-<kbd>Cmd</kbd> + <kbd>S</kbd> saves the open request, and <kbd>Shift</kbd> + <kbd>Cmd</kbd> + <kbd>S</kbd> saves the whole workspace. The workspace is encrypted and stays on this Mac.
+<kbd>Cmd</kbd> + <kbd>S</kbd> saves the open request, and <kbd>Shift</kbd> + <kbd>Cmd</kbd> + <kbd>S</kbd> saves the whole workspace. The workspace is encrypted and stays on this Mac. The file from just before the last save is kept as `workspace.enc.bak`.
 
 If there are unsaved changes, Free Rider asks before closing or reloading.
 
@@ -126,18 +126,18 @@ The network timeout is **30 seconds**. HTTP redirects are not followed automatic
 
 ## Compare responses {#compare-responses}
 
-The **Compare** tab of the response area puts two responses to the same request side by side and shows only what changed. It compares the status code, headers, and body. For JSON, key order and indentation do not count: only lines whose value changed are marked.
+The **Compare** tab of the response area puts two responses to the same request side by side and shows only what changed. It compares the status code, headers, and body. For JSON, key order and indentation do not count: only lines whose value changed are marked. If the two responses belong to different requests, the method and address of each are shown.
 
 - **With an earlier response**: send the request again and open **Compare** to see it against the one before. Pick an older one from the list at the top, or with **Compare with current** in the **History** tab.
-- **With another environment**: choose **Compare with another environment** and pick one. The same request is sent there too, and your selected environment stays the same. Methods other than GET, HEAD, OPTIONS, and QUERY can change data, so Free Rider asks before sending them.
+- **With another environment**: choose **Compare with another environment** and pick one. The request on your screen is sent there too. If you edited the request or the environment after the last response, it is sent to both environments again. Your selected environment stays the same. Methods other than GET, HEAD, OPTIONS, and QUERY can change data, so Free Rider asks before sending them.
 
 You can leave out values that change on every send. **Ignore times and ids** leaves out times, ids, and trace headers at once. To leave out a single value, hover over its line and choose **Ignore**. Ignored values are listed at the top; click one to compare it again. The choice is remembered per request on this Mac only, and never goes into the collection or a Git repository.
 
-After a restart you can still compare with responses kept in Track. Track keeps up to 512KB of each body, so larger bodies are not compared.
+After a restart you can still compare with responses kept in Track. Track keeps up to 512KB of each body, so for larger ones you only see whether they are the same or different. If that cannot be known, it says the bodies could not be compared.
 
 ## Quick find {#quick-find}
 
-Press <kbd>Cmd</kbd> + <kbd>K</kbd> and type part of a name, address, or method to find requests, collections, folders, environments, Ride courses, menus, and actions. Choose with the arrow keys and open with <kbd>Enter</kbd>. On a request or course, <kbd>Cmd</kbd> + <kbd>Enter</kbd> opens it and sends or runs it right away.
+Press <kbd>Cmd</kbd> + <kbd>K</kbd> and type part of a name, address, or method to find requests, collections, folders, environments, Ride courses, menus, and actions. Choose with the arrow keys and open with <kbd>Enter</kbd>. On a request or course you searched for or moved to, <kbd>Cmd</kbd> + <kbd>Enter</kbd> opens it and sends or runs it right away. The bottom of the box shows which environment it goes to.
 
 With nothing typed, what you opened recently comes first. Spaces do not have to match, and Korean names can be found by their first consonants.
 

@@ -151,3 +151,19 @@ test("every command does something in the window", () => {
   for (const { id } of items) if (!["undo", "redo"].includes(id))
     assert.match(app, new RegExp(`^  (?:"${id}"|${id.includes("-") ? "(?!)" : id}):|name === "${id}"`, "m"), id);
 });
+
+test("zooming stays with the system on keyboards where + and - sit elsewhere", () => {
+  const mac = (input) => resolveShortcut({ type: "keyDown", meta: true, ...input }, { mac: true });
+  for (const [where, input] of Object.entries({
+    "German -": { key: "-", code: "Slash" }, "German +": { key: "+", code: "BracketRight" },
+    "Spanish -": { key: "-", code: "Slash" }, "Italian +": { key: "+", code: "BracketRight" },
+    "French -": { key: "-", code: "Digit6" }, "French =": { key: "=", code: "Equal" },
+    "US -": { key: "-", code: "Minus" }, "US =": { key: "=", code: "Equal" },
+  })) assert.equal(mac(input), null, where);
+  // The place of the key still decides for letters of other alphabets, Shift and Option.
+  assert.equal(mac({ key: "ㅏ", code: "KeyK" }), "quick-find");
+  assert.equal(mac({ key: "ü", code: "BracketLeft" }), "move-tab-left");
+  assert.equal(mac({ key: "&", code: "Digit1" }), "select-tab-1");
+  assert.equal(mac({ key: "*", code: "BracketRight", shift: true }), "tab-next");
+  assert.equal(mac({ key: "-", code: "Digit6", alt: true }), "request-tab-6");
+});

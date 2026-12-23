@@ -1,3 +1,5 @@
+const { isUtf8 } = require("node:buffer");
+const { createHash } = require("node:crypto");
 const {runScript}=require("../scripts/index.cjs");
 const { prepare, extract, MULTIPART_MARKER } = require("./request.cjs");
 const { requestError, cancelled, TIMEOUT_MS } = require("./errors.cjs");
@@ -9,6 +11,12 @@ async function fetchText(url, options = {}, fetcher = fetch) {
     throw requestError(error, { url, signal: options.signal });
   }
 }
+// Track keeps this much of a body.
+const BODY_LIMIT = 512 * 1024;
+// Tells two bodies apart where their text cannot: other bytes than UTF-8 are lost in
+// it, and Track cuts long ones off. "" when the text is enough.
+const bodyHash = (body) =>
+  isUtf8(body) && body.length <= BODY_LIMIT ? "" : createHash("sha256").update(body).digest("hex");
 async function readResponse(url, options, fetcher) {
   const parsed = new URL(url);
   if (!["http:", "https:"].includes(parsed.protocol))
@@ -30,6 +38,7 @@ async function readResponse(url, options, fetcher) {
     chunks.push(chunk);
   }
   const finishedAt = performance.now();
+  const body = Buffer.concat(chunks);
   return {
     status: response.status,
     statusText: response.statusText,
@@ -38,7 +47,8 @@ async function readResponse(url, options, fetcher) {
       typeof response.headers.getSetCookie === "function"
         ? response.headers.getSetCookie()
         : [],
-    body: Buffer.concat(chunks).toString("utf8"),
+    body: body.toString("utf8"),
+    bodyHash: bodyHash(body),
     bytes,
     timing: {
       waiting: Math.round(headersAt - started),

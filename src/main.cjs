@@ -26,7 +26,8 @@ const { activeValues, explainOff } = require("./modules/env/active.mjs");
 const { WorkspaceStore } = require("./modules/workspace/index.cjs");
 const { shareCollection } = require("./modules/workspace/share.mjs");
 const { parseCollectionFile } = require("./modules/workspace/collection-file.cjs");
-const { resolveShortcut, repeats } = require("./shortcut-keys.mjs");
+const { resolveShortcut } = require("./shortcut-keys.mjs");
+const { createWindowCommands } = require("./window-commands.cjs");
 const { macMenu } = require("./mac-menu.cjs");
 const {
   effectiveRequest,
@@ -64,6 +65,8 @@ let win,
   apiSession,
   updater,
   dirty = false,
+  started = false,
+  smokeRunning = false,
   quitting = false,
   resumeClose = null,
   networkEntries = [];
@@ -96,6 +99,12 @@ function handle(name, fn) {
     return fn(...args);
   });
 }
+// The window waits for the answer, and the menu must not change what is behind it.
+let choosing = 0;
+async function whileChoosing(show) {
+  choosing++;
+  try { return await show(); } finally { choosing--; }
+}
 async function chooseOpen(options) {
   if(process.argv.includes("--smoke-test")) {
     const fixture=require("./smoke.cjs").chooseFile(options);
@@ -103,7 +112,7 @@ async function chooseOpen(options) {
     console.log("[smoke] file chooser", options.title || options.filters?.[0]?.name || options.properties?.join(","), fixture);
     return {canceled:false,filePaths:[fixture]};
   }
-  return dialog.showOpenDialog(win,options);
+  return whileChoosing(() => dialog.showOpenDialog(win,options));
 }
 async function readChosen(filters) {
   const r = await chooseOpen({
@@ -176,6 +185,7 @@ function responseForHistory(result) {
         ? body.slice(0, NETWORK_BODY_LIMIT)
         : body,
     bodyTruncated: body.length > NETWORK_BODY_LIMIT,
+    bodyHash: result.bodyHash,
     bytes: result.bytes || 0,
     elapsed: result.elapsed || 0,
     error: result.error || "",
@@ -475,10 +485,10 @@ handle("open-collection", async () => {
   return text === null ? null : parseCollectionFile(text);
 });
 handle("save-collection", async (value, options) => {
-  const r = await dialog.showSaveDialog(win, {
+  const r = await whileChoosing(() => dialog.showSaveDialog(win, {
     defaultPath: "collection.json",
     filters: [{ name: "Collection", extensions: ["json"] }],
-  });
+  }));
   if (r.canceled) return false;
   await fs.writeFile(
     r.filePath,
@@ -525,7 +535,16 @@ handle("workspace-load", async (options) => {
     if(typeof root==="string") gitRoots.set(id,root);
   return value;
 });
-handle("workspace-save", async (value) => {
+// The page shows the stored workspace now, or an empty one because it could not read it.
+handle("workspace-ready", (opened) => {
+  if (!opened) workspace.keepOriginal();
+  commands.pageReady(opened === true);
+});
+// `peeked` marks a save by MCP, which reads the file itself (entry.cjs).
+handle("workspace-save", async (value, options) => {
+  // A page that never read the file holds an empty workspace, and would replace everything.
+  if (!commands.loaded && options?.peeked !== true)
+    throw Error(tr("저장된 작업을 아직 불러오지 않아서 저장하지 않았어요. 잠시 뒤 다시 저장해 주세요."));
   const ids = new Set((value.collections || []).map((col) => col.id));
   for (const id of gitRoots.keys()) if (!ids.has(id)) gitRoots.delete(id);
   await workspace.save({ ...value, gitRoots: Object.fromEntries(gitRoots) });
@@ -572,16 +591,18 @@ handle("update-state", () => updater?.getState() || {
 });
 handle("update-check", () => updater?.check());
 handle("update-install", () => updater?.install());
-function runFromMenu(shortcut) {
-  if (win && !win.isDestroyed()) return win.webContents.send("ui-shortcut", shortcut);
-  createWindow(); // macOS keeps the menu after the window is closed.
-  win.webContents.once("did-finish-load", () => win.webContents.send("ui-shortcut", shortcut));
-}
+const commands = createWindowCommands({
+  getWindow: () => win,
+  // macOS keeps the menu after the window is closed, and shows it before the first one.
+  openWindow: () => { if (started) createWindow(); },
+  isBlocked: () => choosing > 0,
+});
 function showMenu() {
   if (process.platform === "darwin")
-    Menu.setApplicationMenu(Menu.buildFromTemplate(macMenu("Free Rider", runFromMenu)));
+    Menu.setApplicationMenu(Menu.buildFromTemplate(macMenu("Free Rider", commands.fromMenu)));
 }
 function createWindow() {
+  commands.pageStarted();
   win = new BrowserWindow({
     show: !process.argv.includes("--smoke-test"),
     width: 1440,
@@ -646,8 +667,9 @@ function createWindow() {
     const shortcut = resolveShortcut(input);
     if (!shortcut) return;
     event.preventDefault(); // The menu does not see the keys either.
-    if (!input.isAutoRepeat || repeats(shortcut)) win.webContents.send("ui-shortcut", shortcut);
+    commands.fromKeys(shortcut, input.isAutoRepeat);
   });
+  win.webContents.on("did-navigate", commands.pageStarted);
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (e) => e.preventDefault());
   const currentWindow = win;
@@ -660,7 +682,8 @@ function createWindow() {
   win
     .loadFile(path.join(__dirname, "index.html"))
     .then(async () => {
-      if (!process.argv.includes("--smoke-test")) return;
+      if (!process.argv.includes("--smoke-test") || smokeRunning) return;
+      smokeRunning = true;
       try {
         const result = await require("./smoke.cjs").run(win);
         console.log(result);
@@ -689,6 +712,7 @@ app.whenReady().then(async () => {
   workspace = new WorkspaceStore(
     smokeTest ? require("./smoke.cjs").workspacePath : path.join(app.getPath("userData"), "workspace.enc"),
     safeStorage,
+    { backup: true },
   );
   networkStore = new WorkspaceStore(
     smokeTest
@@ -715,6 +739,7 @@ app.whenReady().then(async () => {
     smokeTest,
   });
   updater.init();
+  started = true;
   createWindow();
   app.on("activate", () => {
     if (!BrowserWindow.getAllWindows().length) createWindow();
@@ -732,4 +757,5 @@ app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
 // entry.cjs opens realtime streams with the same login cookies as requests.
-module.exports = { apiSession: () => apiSession };
+// The smoke test presses the menu.
+module.exports = { apiSession: () => apiSession, menu: () => macMenu("Free Rider", commands.fromMenu) };

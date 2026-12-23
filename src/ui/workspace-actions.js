@@ -2,6 +2,7 @@ import { closeOrder, getTabTargetIndexes } from "./tab-actions.mjs";
 import { commitWorkspaceMutation } from "./workspace-state.mjs";
 import { openMenu } from "./menu.js";
 import { modal, showError, status } from "./dialog.js";
+import { hold, saveAll } from "./saving.mjs";
 import { tr } from "../i18n.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -18,20 +19,6 @@ function waitFor(predicate, timeout = 5000) {
     };
     tick();
   });
-}
-
-async function saveWorkspace() {
-  const button = $("saveWorkspace");
-  if (!button) throw new Error(tr("저장 버튼을 찾을 수 없습니다."));
-  status(tr("저장하는 중…")); // Not the message of an earlier save.
-  button.click();
-  await sleep(50);
-  const failed = () => $("status")?.classList.contains("error");
-  await waitFor(
-    () => !document.querySelector(".workspace")?.inert &&
-      (failed() || $("status")?.textContent.includes(tr("워크스페이스를 저장했습니다."))),
-  );
-  if (failed()) throw new Error($("status").textContent);
 }
 
 function requestHasUnsavedChanges(tab) {
@@ -92,7 +79,7 @@ function showBatchCloseDialog(tabs, title) {
   };
   content.append(description, hint, discard);
   modal(title, content, async () => {
-    await saveWorkspace();
+    await saveAll();
     dialog.close(); // closeTabs stops when a dialog is open.
     await closeTabs(tabsAt(indexes));
     return false;
@@ -161,21 +148,24 @@ function installTabMenu() {
 async function deleteCollection({ id: cid, title }) {
   try {
     // Flush drafts first. RequestDrafts.snapshot also captures the app's live state
-    // so the mutation below updates the same object the renderer is using.
-    await saveWorkspace();
-    await commitWorkspaceMutation((snapshot) => {
-      if (!snapshot || !Array.isArray(snapshot.collections)) throw new Error(tr("워크스페이스를 불러오지 못했습니다."));
+    // so the mutation below updates the same object the renderer is using. Nothing else
+    // may change it until then: a failed save puts everything back.
+    await hold(async () => {
+      await saveAll();
+      await commitWorkspaceMutation((snapshot) => {
+        if (!snapshot || !Array.isArray(snapshot.collections)) throw new Error(tr("워크스페이스를 불러오지 못했습니다."));
 
-      const target = snapshot.collections.find((collection) => collection.id === cid);
-      if (!target) throw new Error(tr("삭제할 컬렉션을 찾을 수 없습니다."));
+        const target = snapshot.collections.find((collection) => collection.id === cid);
+        if (!target) throw new Error(tr("삭제할 컬렉션을 찾을 수 없습니다."));
 
-      snapshot.collections = snapshot.collections.filter((collection) => collection.id !== cid);
-      snapshot.tabs = (snapshot.tabs || []).filter((tab) => tab.cid !== cid);
-      delete snapshot.selectedEnvironments?.[cid];
+        snapshot.collections = snapshot.collections.filter((collection) => collection.id !== cid);
+        snapshot.tabs = (snapshot.tabs || []).filter((tab) => tab.cid !== cid);
+        delete snapshot.selectedEnvironments?.[cid];
 
-      if (snapshot.activeCollection === cid) snapshot.activeCollection = snapshot.collections[0]?.id || null;
-      if (!snapshot.tabs.some((tab) => `${tab.cid}|${tab.kind}|${tab.id || ""}` === snapshot.activeTab)) snapshot.activeTab = null;
-    }, saveWorkspace);
+        if (snapshot.activeCollection === cid) snapshot.activeCollection = snapshot.collections[0]?.id || null;
+        if (!snapshot.tabs.some((tab) => `${tab.cid}|${tab.kind}|${tab.id || ""}` === snapshot.activeTab)) snapshot.activeTab = null;
+      }, saveAll);
+    });
     status(tr`${title} 컬렉션을 삭제했습니다.`);
   } catch (error) {
     showError(error.message);

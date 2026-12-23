@@ -6,7 +6,7 @@ const { tr } = require("./i18n.mjs");
 // the data folder and the keychain item are named after it.
 //
 // The keys come from shortcut-keys.mjs. A focused window handles them before the
-// menu does, so a command never runs twice.
+// menu does, so a command never runs twice. window-commands.cjs decides what runs.
 function macMenu(name, send) {
   const item = (id) => menuItem(id, send);
   const line = { type: "separator" };

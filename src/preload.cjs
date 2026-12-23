@@ -44,6 +44,7 @@ for (const name of [
   "git-commit",
   "git-sync-commit",
   "workspace-load",
+  "workspace-ready",
   "workspace-save",
   "workspace-environment",
   "close-after-save",

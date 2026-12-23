@@ -69,7 +69,7 @@ async function loadGeneratedSpec({ collection }) {
 }
 
 async function saveWorkspace(state) {
-  return callApp("workspace-save", state);
+  return callApp("workspace-save", state, { peeked: true });
 }
 
 function hasUnsavedChanges() {
@@ -93,7 +93,7 @@ async function saveCollectionInterceptors({ collectionId, interceptors }) {
   if (!collection) throw Error(`Collection not found: ${collectionId}`);
 
   collection.interceptors = structuredClone(interceptors);
-  await callApp("workspace-save", state);
+  await callApp("workspace-save", state, { peeked: true });
 
   // The renderer owns an in-memory workspace snapshot. Reload it only after a
   // successful persisted MCP write so the UI cannot later overwrite this change

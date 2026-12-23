@@ -1,3 +1,5 @@
+import { hashText } from "./text-hash.mjs";
+
 // The responses of this session, newest first, for History and Compare.
 const LIMIT = 100;
 // Text kept for comparing. The newest two always stay, so "send again and
@@ -16,3 +18,12 @@ export function addResponse(entries, entry, { limit = LIMIT, most = MOST_TEXT } 
 
 // Requests that only read. Anything else may change data on the server.
 export const onlyReads = (method) => ["GET", "HEAD", "OPTIONS", "QUERY"].includes(String(method || "").trim().toUpperCase());
+
+// What was sent, as far as it can change the answer: to tell whether two responses
+// belong to the same request, and whether it was edited since. Not what it is called.
+export function requestPrint(request, col) {
+  const { name, description, manual, baseline, responses, openapi, ...sent } = request;
+  const { vars, headers, authConfig, folders, interceptors } = col;
+  return hashText(JSON.stringify([sent, vars, headers, authConfig, folders, interceptors]));
+}
+export const environmentPrint = ({ values, disabled = [] }) => hashText(JSON.stringify([values, [...disabled].sort()]));

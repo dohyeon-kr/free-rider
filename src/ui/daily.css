@@ -57,6 +57,9 @@ kbd {
 .compare-chip { min-height: 24px; max-width: 100%; padding: 0 6px 0 8px; border-radius: 4px; color: var(--soft); font: var(--small)/1.4 var(--mono); }
 .compare-chip > span:first-child { overflow: hidden; text-overflow: ellipsis; }
 .compare-chip .icon, .compare-chip svg.lucide { width: 12px; height: 12px; }
+.compare-about { flex: none; padding: 0 var(--inset) 8px; }
+.compare-about p { margin: 0; }
+.compare-requests { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 4px; color: var(--soft); font: var(--small)/1.5 var(--mono); overflow-wrap: anywhere; }
 .compare-result { flex: 1; min-height: 60px; padding-bottom: 16px; overflow: auto; border-top: 1px solid var(--line); }
 .compare-result > :is(p, h3) { padding: 0 var(--inset); }
 .compare-result > .hint:only-child { padding-top: 14px; }
@@ -86,7 +89,7 @@ kbd {
 .compare-more { margin: 10px var(--inset); }
 /* Beside the request there is no room for two columns: old above new. */
 @container (max-width: 620px) {
-  .compare-pickers { grid-template-columns: 1fr; gap: 8px; }
+  .compare-pickers, .compare-requests { grid-template-columns: 1fr; gap: 8px; }
   .compare-line { grid-template-columns: 1fr; }
   .compare-line.same .compare-cell + .compare-cell, .compare-cell:empty { display: none; }
   .compare-cell + .compare-cell { border-left: 0; }

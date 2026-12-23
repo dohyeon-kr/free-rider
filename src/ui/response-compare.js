@@ -1,7 +1,7 @@
 // The Compare tab of a response: two answers to one request, side by side.
 import { button, el, icon, select } from "./dom.js";
 import { openMenu } from "./menu.js";
-import { diffHeaders, pathLabel, ResponseDiff } from "./response-diff.mjs";
+import { diffHeaders, lossy, pathLabel, ResponseDiff, sameBody } from "./response-diff.mjs";
 import { binaryType } from "./response-text.mjs";
 import { locale, tr } from "../i18n.mjs";
 
@@ -80,7 +80,7 @@ function diffLine({ type, depth, l, r, path }, ignore) {
   };
   const line = el("div", { class: "compare-line " + type, role: "row" }, cell(l, "del"), cell(r, "ins"));
   if (path?.length && ignore && type !== "same" && type !== "skip")
-    line.append(button(tr("빼기"), () => ignore(path), {
+    line.append(button(tr("빼기"), (event) => { leavingOut(event); ignore(path); }, {
       class: "compare-ignore", title: tr`${pathLabel(path)} 값은 비교하지 않기`,
     }));
   return line;
@@ -126,7 +126,7 @@ function headerRows(rows, all, ignore) {
     const side = (value) => value === null ? null : { before: name + ": ", changed: type === "same" || type === "skip" ? "" : value, after: type === "same" || type === "skip" ? value : "" };
     const line = diffLine({ type, depth: 0, l: side(l), r: side(r), path: null });
     if (type !== "same" && type !== "skip")
-      line.append(button(tr("빼기"), () => ignore(name), { class: "compare-ignore", title: tr`${name} 헤더는 비교하지 않기` }));
+      line.append(button(tr("빼기"), (event) => { leavingOut(event); ignore(name); }, { class: "compare-ignore", title: tr`${name} 헤더는 비교하지 않기` }));
     return line;
   }));
 }
@@ -137,12 +137,41 @@ export function entryLabel(entry) {
   return [entry.environment, statusText(entry), day + new Date(entry.time).toLocaleTimeString(locale())].filter(Boolean).join(" · ");
 }
 
+// The key of the left-out value is gone with its row: go on with the row that took its place.
+let focusAt = null;
+const leavingOut = (event) => {
+  // A click by keyboard. The pointer stays where it is by itself.
+  if (event.detail === 0) focusAt = [...event.currentTarget.closest(".compare").querySelectorAll(".compare-ignore")].indexOf(event.currentTarget);
+};
+function focusNext(root) {
+  if (focusAt === null || !root.isConnected) return;
+  const buttons = root.querySelectorAll(".compare-ignore");
+  const next = buttons[Math.min(focusAt, buttons.length - 1)] || root.closest(".compare").querySelector(".compare-options input");
+  focusAt = null;
+  if (document.activeElement === document.body) next?.focus();
+}
+
+// Says so when the two answers do not belong to the same request, or not to the one on the screen.
+function aboutRequests(left, right, print) {
+  const sides = [left, right], known = sides.every(({ sent }) => sent);
+  const notes = [];
+  if (!known) notes.push(tr("앱을 다시 켜기 전 응답은 그때와 지금의 요청이 같은지 알 수 없어요."));
+  else if (left.sent.request !== right.sent.request) notes.push(tr("두 응답을 받은 요청이 서로 달라요."));
+  if (right.sent && right.sent.request !== print) notes.push(tr("응답을 받은 뒤 요청을 고쳤어요. 지금 요청과 비교하려면 다시 보내세요."));
+  if (!notes.length) return null;
+  const urls = known && left.sent.request !== right.sent.request;
+  return el("div", { class: "compare-about", role: "note" },
+    urls ? el("div", { class: "compare-requests" }, sides.map(({ method, sent }) => el("code", { text: `${method} ${sent.url}` }))) : null,
+    notes.map((text) => el("p", { class: "hint", text })));
+}
+
 // The last result, so coming back to the tab does not compare 10 MB again.
 let last = null;
 
 // `entries` are newest first. `choice` is { left, right }: keys of entries, or null for the
-// usual pair, the current response against the one before it. `read` gives the response of an entry.
-export function compareView({ id, entries, choice, environments, busy, read, choose, sendTo }) {
+// usual pair, the current response against the one before it. `read` gives the response of an entry,
+// and `print` stands for the request as it is now.
+export function compareView({ id, entries, choice, environments, busy, print, read, choose, sendTo }) {
   const root = el("div", { class: "compare" });
   const usable = entries.filter((entry) => entry.past || entry.response !== null);
   const elsewhere = button(tr("다른 환경으로 보내서 비교"), (event) =>
@@ -169,7 +198,7 @@ export function compareView({ id, entries, choice, environments, busy, read, cho
   const toggle = (name, label, title) => el("label", { title }, el("input", {
     type: "checkbox", checked: options[name], onChange: (event) => change({ [name]: event.target.checked }),
   }), label);
-  const chip = (label, remove) => button("", remove, { class: "compare-chip", title: tr`${label} 다시 비교하기`, "aria-label": tr`${label} 다시 비교하기` });
+  const chip = (label, remove) => button("", (event) => { if (event.detail === 0) focusAt = 0; remove(); }, { class: "compare-chip", title: tr`${label} 다시 비교하기`, "aria-label": tr`${label} 다시 비교하기` });
   const chips = [
     ...options.paths.map((path) => [pathLabel(path), () => change({ paths: options.paths.filter((item) => item !== path) })]),
     ...options.headers.map((name) => [name, () => change({ headers: options.headers.filter((item) => item !== name) })]),
@@ -185,6 +214,8 @@ export function compareView({ id, entries, choice, environments, busy, read, cho
       toggle("all", tr("같은 줄도 보기"), tr("바뀌지 않은 줄까지 모두 보여요")),
       elsewhere),
   );
+  const about = aboutRequests(left, right, print);
+  if (about) root.append(about);
   if (chips.length) root.append(el("div", { class: "compare-chips" }, el("span", { text: tr("비교에서 뺀 값") }), chips));
 
   const signature = JSON.stringify([id, left.key, right.key, options, locale()]);
@@ -201,7 +232,7 @@ export function compareView({ id, entries, choice, environments, busy, read, cho
       .then(([one, two]) => compareInto(result, one, two, options, {
         path: (path) => change({ paths: [...options.paths, path] }),
         header: (name) => change({ headers: [...options.headers, name] }),
-      })).catch(fail);
+      })).then(() => focusNext(result)).catch(fail);
   }
   root.append(last.result);
   return root;
@@ -220,31 +251,52 @@ async function compareInto(root, left, right, options, ignore) {
       left.error || right.error ? diffLine({ type: "change", depth: 0, l: left.error ? { before: left.error, changed: "", after: "" } : null, r: right.error ? { before: right.error, changed: "", after: "" } : null }) : null),
   ];
   let bodyChanges = 0, skipped = count(headers, ["skip"]);
-  let bodyPart = null, note = "";
+  let bodyPart = null, note = "", unknown = false;
   const [one, two] = [left, right].map((response) => String(response.body || ""));
-  if (left.bodyTruncated || right.bodyTruncated) note = tr("앱을 다시 켜기 전 응답은 512KB까지만 남아 있어서, 큰 본문은 비교하지 않아요.");
-  else if (binaryType(left.headers, one) || binaryType(right.headers, two)) {
-    bodyChanges = one === two ? 0 : 1;
-    note = bodyChanges ? tr("글자로 볼 수 없는 본문이에요. 두 본문이 달라요.") : tr("글자로 볼 수 없는 본문이에요. 두 본문이 같아요.");
+  const same = sameBody(left, right);
+  if (left.bodyTruncated || right.bodyTruncated) {
+    // Which values differ cannot be seen, so neither whether they are ones to leave out.
+    const leaving = options.volatile || options.paths.length > 0;
+    if (same) note = tr("본문이 같아요.");
+    else if (same === false && !leaving) {
+      bodyChanges = 1;
+      note = tr("본문이 달라요. 앱을 다시 켜기 전 응답은 512KB까지만 남아 있어서 바뀐 줄은 보여 줄 수 없어요.");
+    } else {
+      unknown = true;
+      note = tr("앱을 다시 켜기 전 응답은 512KB까지만 남아 있어서 본문을 비교하지 못했어요.");
+    }
+  } else if (binaryType(left.headers, one) || binaryType(right.headers, two)) {
+    unknown = same === null;
+    bodyChanges = same === false ? 1 : 0;
+    note = unknown ? tr("글자로 볼 수 없는 본문이고 원래 내용이 남아 있지 않아서 비교하지 못했어요.")
+      : bodyChanges ? tr("글자로 볼 수 없는 본문이에요. 두 본문이 달라요.") : tr("글자로 볼 수 없는 본문이에요. 두 본문이 같아요.");
   } else if (one || two) {
     const diff = compareBodies(one, two, options);
     const summary = await diff.summary;
     bodyChanges = summary.changes;
     skipped += summary.skipped;
-    if (bodyChanges || options.all || summary.skipped) bodyPart = await bodyRows(diff, summary.total, ignore.path);
-    else note = tr("본문이 같아요.");
+    // Some bytes could not be read as text, so equal lines may still come from different bytes.
+    const doubtful = !bodyChanges && (lossy(left) || lossy(right)) && !same;
+    if (doubtful && same === false && !summary.skipped) bodyChanges = 1;
+    else unknown = doubtful;
+    if (unknown) note = tr("글자로 읽지 못한 부분이 있어서 본문을 끝까지 비교하지 못했어요.");
+    else if (doubtful) note = tr("보이는 글자는 같지만, 글자로 읽지 못한 부분이 달라요.");
+    else if (summary.endings) note = tr`${summary.endings.toLocaleString(locale())}줄의 줄바꿈 문자(CRLF, LF)가 달라요.`;
+    else if (!bodyChanges) note = tr("본문이 같아요.");
+    if (summary.changes - (summary.endings ? 1 : 0) || options.all || summary.skipped) bodyPart = await bodyRows(diff, summary.total, ignore.path);
   } else note = tr("두 응답 모두 본문이 없어요.");
   const headerPart = headerChanges || options.all || count(headers, ["skip"]) ? headerRows(headers, options.all, ignore.header) : el("p", { class: "hint", text: tr("헤더가 같아요.") });
   // The body is what people look for first.
   parts.push(
-    heading(tr("본문"), bodyChanges || null), bodyPart || el("p", { class: "hint", text: note }),
+    heading(tr("본문"), bodyChanges || null), note && (unknown || bodyChanges || !bodyPart) ? el("p", { class: "hint", text: note }) : null, bodyPart,
     heading(tr("헤더"), headerChanges || null), headerPart,
   );
   const changes = bodyChanges + headerChanges + (sameStatus ? 0 : 1);
   root.replaceChildren(
-    el("p", { class: "compare-summary" + (changes ? "" : " same"), role: "status" },
-      el("strong", { text: changes ? tr`바뀐 곳 ${changes.toLocaleString(locale())}개` : tr("바뀐 곳이 없어요") }),
+    el("p", { class: "compare-summary" + (changes || unknown ? "" : " same"), role: "status" },
+      el("strong", { text: changes ? tr`바뀐 곳 ${changes.toLocaleString(locale())}개` : unknown ? tr("본문을 비교하지 못했어요") : tr("바뀐 곳이 없어요") }),
+      changes && unknown ? el("span", { text: tr("본문은 비교하지 못했어요") }) : null,
       skipped ? el("span", { text: tr`비교에서 뺀 값 ${skipped.toLocaleString(locale())}개` }) : null),
-    ...parts,
+    ...parts.filter(Boolean),
   );
 }

@@ -11,6 +11,7 @@ test("undo reverts the request only while a request field is being edited", () =
   assert.equal(undoesRequestEdit(null), true);
   assert.equal(undoesRequestEdit(node("INPUT")), false, "sidebar search");
   assert.equal(undoesRequestEdit(node("TEXTAREA", ".request-view", ".realtime-composer")), false, "message composer");
+  assert.equal(undoesRequestEdit(node("INPUT", ".request-view", ".response-pane")), false, "find in response");
 });
 
 test("a collection snapshot includes every open draft of that collection only", () => {

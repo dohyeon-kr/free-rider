@@ -598,7 +598,7 @@ function renderPanel() {
   const root = document.getElementById("networkDrawer");
   if (!root) return;
   root.hidden = !network.open;
-  if (!network.open) return;
+  if (!network.open) return root.replaceChildren(); // Drawn again when it opens, in the language of then.
   const search = root.querySelector(".network-toolbar input[type=search]");
   const searching = document.activeElement === search ? search.selectionEnd : null;
   const entries = filteredEntries();
@@ -641,6 +641,7 @@ function renderPanel() {
         h("p", { text: tr`요청 기록 ${network.entries.length}개를 모두 지울까요? 되돌릴 수 없습니다. 컬렉션에 저장한 요청은 그대로입니다.` }),
         async () => {
           await api["network-clear"]();
+          window.dispatchEvent(new Event("free-rider:track-cleared"));
           network.entries = [];
           network.selected = null;
           network.message = tr("Track 기록을 지웠습니다.");

@@ -19,11 +19,14 @@ function serve(req, res) {
   const url = req.url.split("?")[0];
   if (!url.includes("/daily/")) return false;
   sent++;
-  received.push(`${req.method} ${url}`);
+  received.push(`${req.method} ${req.url.includes("page=") ? req.url : url}`);
   res.sendDate = false;
   const staging = url.startsWith("/staging/");
   res.setHeader("X-Request-Id", `request-${sent}-abcdef0123456789`);
   if (url.endsWith("/big")) { res.write(" "); res.end(big()); }
+  // Not text: the last byte differs each time, and both read as the same U+FFFD.
+  else if (url.endsWith("/image")) { res.setHeader("Content-Type", "image/png"); res.end(Buffer.from([0x89, 0x50, 0x4e, 0x47, sent % 2 ? 0xff : 0xfe])); }
+  else if (url.endsWith("/lines")) { res.setHeader("Content-Type", "text/plain"); res.write(" "); res.end(["a", "b", "c", ""].join(sent % 2 ? "\r\n" : "\n")); }
   else if (url.endsWith("/slow")) setTimeout(() => res.end("{}"), 20_000).unref();
   else {
     if (staging) res.statusCode = 201;
@@ -39,6 +42,18 @@ async function run({ js, poll, win, baseUrl, screenshot }) {
   const pause = (ms = 80) => js(`new Promise(resolve=>setTimeout(resolve,${ms}))`);
   const press = async (keyCode, ...modifiers) => {
     for (const type of ["keyDown", "keyUp"]) win.webContents.sendInputEvent({ type, keyCode, modifiers });
+    await pause();
+  };
+  // Pressed once and held, as the keyboard repeats it.
+  const hold = async (keyCode, times = 6) => {
+    win.webContents.sendInputEvent({ type: "keyDown", keyCode });
+    win.webContents.sendInputEvent({ type: "char", keyCode });
+    for (let time = 0; time < times; time++) {
+      await pause(40);
+      win.webContents.sendInputEvent({ type: "keyDown", keyCode, modifiers: ["isAutoRepeat"] });
+      win.webContents.sendInputEvent({ type: "char", keyCode, modifiers: ["isAutoRepeat"] });
+    }
+    win.webContents.sendInputEvent({ type: "keyUp", keyCode });
     await pause();
   };
   const shortcut = (keyCode, ...more) => press(keyCode, mod, ...more);
@@ -131,6 +146,64 @@ async function run({ js, poll, win, baseUrl, screenshot }) {
     assert.match(await read(`$('.metrics').textContent`), /^200/, "the response area keeps the answer of the environment in use");
     await screenshot("compare-environments");
   });
+  const sendElsewhere = async (name = "Staging") => {
+    await js(`document.querySelector('.compare-send').click()`);
+    await js(`[...document.querySelectorAll('#itemMenu button')].find(node=>node.textContent===${JSON.stringify(name)}).click()`);
+  };
+  await check("both environments get the request as it is now", async () => {
+    await newRequest("Daily page", "{{baseUrl}}/daily/user?page=1");
+    await send();
+    await type("#requestUrl", "{{baseUrl}}/daily/user?page=2");
+    await shortcut("D", "shift");
+    await send();
+    await type("#requestUrl", "{{baseUrl}}/daily/user?page=3");
+    received.length = 0;
+    await sendElsewhere();
+    await until(`$('.compare-pickers select:last-child')?.selectedOptions[0].text.includes('Staging')`);
+    assert.deepEqual(received, ["GET /daily/user?page=3", "GET /staging/daily/user?page=3"]);
+    assert.match(await read(`$('.compare-pickers select').selectedOptions[0].text`), /^지금 · Local/);
+    assert.equal(await read(`!!$('.compare-about')`), false);
+    // Nothing was edited since, so only the other environment is asked.
+    received.length = 0;
+    await sendElsewhere();
+    await poll(() => received.length === 1);
+    await until(`$('#sendRequest').textContent==='Send'`);
+    assert.deepEqual(received, ["GET /staging/daily/user?page=3"]);
+    // Two different requests, or one edited since, are named as such.
+    await js(`{ const list=document.querySelector('.compare-pickers select'); list.value=[...list.options].at(-1).value; list.dispatchEvent(new Event('change',{bubbles:true})); }`);
+    await until(`$('.compare-about')?.textContent.includes('서로 달라요')`);
+    assert.deepEqual(await read(`all('.compare-requests code').map(node=>node.textContent)`), ["GET {{baseUrl}}/daily/user?page=1", "GET {{baseUrl}}/daily/user?page=3"]);
+    await screenshot("compare-requests");
+    await type("#requestUrl", "{{baseUrl}}/daily/user?page=4");
+    await shortcut("3", "alt", "shift");
+    await shortcut("D", "shift");
+    assert.match(await read(`$('.compare-about').textContent`), /요청을 고쳤어요/);
+  });
+  await check("a comparison never calls different bodies the same", async () => {
+    for (const [path, body] of [["image", /두 본문이 달라요/], ["lines", /3줄의 줄바꿈 문자/]]) {
+      await newRequest("Daily " + path, baseUrl + "/daily/" + path);
+      await send();
+      await send();
+      await shortcut("D", "shift");
+      if (!await read(`$('.compare-options input').checked`)) await js(`document.querySelector('.compare-options input').click()`);
+      await until(`$('.compare-summary strong')?.textContent==='바뀐 곳 1개'`);
+      assert.match(await read(`$('.compare-result').textContent`), body);
+    }
+  });
+  await check("leaving values out by keyboard keeps the focus", async () => {
+    await tab("Daily user");
+    await shortcut("D", "shift");
+    await until(`all('.compare-ignore').length>1`);
+    await js(`document.querySelector('.compare-ignore').focus()`);
+    for (const left of ["1", "2"]) {
+      await press("Enter");
+      win.webContents.sendInputEvent({ type: "char", keyCode: "Enter" });
+      await until(`all('.compare-chip').length>=${left}`);
+      await pause(200);
+      assert.equal(await read(`document.activeElement.matches('.compare-ignore, .compare-options input')`), true);
+    }
+    await js(`while (document.querySelector('.compare-chip')) document.querySelector('.compare-chip').click()`);
+  });
   await check("a request that writes is asked about first", async () => {
     await newRequest("Daily order", "{{baseUrl}}/daily/order", "POST");
     await send();
@@ -147,11 +220,22 @@ async function run({ js, poll, win, baseUrl, screenshot }) {
     await pause(200);
     assert.deepEqual(received, []);
     await ask();
+    assert.equal(await read(`document.activeElement.id`), "dialogCancel");
     await js(`document.querySelector('#dialogConfirm').click()`);
     await until(`!!$('.compare-summary')`);
     assert.deepEqual(received, ["POST /staging/daily/order"]);
+    // Edited since the last answer: it says that both environments get it.
+    await type("#requestUrl", "{{baseUrl}}/daily/order?page=2");
+    received.length = 0;
+    await ask();
+    assert.match(await read(`$('#dialog').textContent`), /바뀌어서 Local 환경에도 다시 보내요/);
+    await js(`document.querySelector('#dialogConfirm').click()`);
+    await poll(() => received.length === 2);
+    await until(`$('#sendRequest').textContent==='Send'`);
+    assert.deepEqual(received, ["POST /daily/order?page=2", "POST /staging/daily/order?page=2"]);
   });
   await check("10 MB responses", async () => {
+    sent = 1; // The answer that has the value to look for comes second.
     await newRequest("Daily big", baseUrl + "/daily/big");
     await send();
     await send();
@@ -207,6 +291,56 @@ async function run({ js, poll, win, baseUrl, screenshot }) {
     await press("Enter");
     assert.equal(await read(`$('#dialog').open && !!$('.shortcut-groups')`), true);
     await screenshot("shortcuts");
+  });
+  await check("nothing is sent before something is chosen", async () => {
+    await tab("Daily order");
+    await tab("Daily user");
+    received.length = 0;
+    await shortcut("K");
+    assert.match(await read(`$('.quick-find-item[aria-selected=true]').textContent`), /Daily order/);
+    assert.equal(await read(`$('#quickFindNow').hidden`), true);
+    await shortcut("Enter");
+    assert.deepEqual(await read(`[$('#quickFind').open, $('.work-tab.active .label').textContent]`), [false, "Daily order"]);
+    await pause(200);
+    assert.deepEqual(received, []);
+    // Typed for, it says what it sends and where to.
+    await shortcut("K");
+    await write("daily order");
+    assert.match(await read(`$('#quickFindNow').textContent`), /Local 환경으로 POST 보내기/);
+    await press("Escape");
+    assert.doesNotMatch(await js(`localStorage.getItem('free-rider.recent')`), /[|/]/);
+  });
+  await check("a held Enter does not answer a question", async () => {
+    await newRequest("Daily edited", baseUrl + "/daily/user");
+    await shortcut("K");
+    await write("탭 닫기");
+    assert.match(await read(`$('.quick-find-item[aria-selected=true]').textContent`), /탭 닫기/);
+    await hold("Enter");
+    assert.deepEqual(await read(`[$('#dialog').open, document.activeElement.id, !!$('#discardRequest')]`), [true, "dialogCancel", true]);
+    assert.equal(await read(`$('#requestUrl').value`), baseUrl + "/daily/user");
+    await hold("Space");
+    assert.equal(await read(`$('#dialog').open`), false, "a new press answers it, with Cancel");
+    assert.equal(await read(`$('.work-tab.active .label').textContent`), "Daily edited");
+    // Every other question about losing something: Cancel comes first and a held key waits.
+    await js(`document.querySelector('.request-menu').click()`);
+    await js(`[...document.querySelectorAll('#itemMenu button')].at(-1).click()`);
+    await until(`$('#dialog').open && $('#dialogConfirm').textContent==='삭제'`);
+    assert.equal(await read(`document.activeElement.id`), "dialogCancel");
+    await js(`document.querySelector('#dialog').close()`);
+    await js(`[...document.querySelectorAll('.work-tab')].at(-1).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:300,clientY:30}))`);
+    await js(`[...document.querySelectorAll('#itemMenu button')].at(-1).click()`);
+    await until(`$('#dialog').open`);
+    assert.equal(await read(`document.activeElement.id`), "dialogCancel");
+  });
+  await check("undo in the find box stays there", async () => {
+    await tab("Daily user");
+    await type("#requestUrl", "{{baseUrl}}/daily/user?undo=1");
+    await shortcut("F");
+    await write("rider");
+    await js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,metaKey:true,bubbles:true}))`);
+    assert.equal(await read(`$('#requestUrl').value`), "{{baseUrl}}/daily/user?undo=1");
+    await press("Escape");
+    await type("#requestUrl", "{{baseUrl}}/daily/user");
   });
   await check("switching the environment", async () => {
     await shortcut("E", "shift");
@@ -280,6 +414,27 @@ async function run({ js, poll, win, baseUrl, screenshot }) {
     // What was opened before is remembered too.
     await shortcut("K");
     assert.match(await read(`$('.quick-find-item').textContent`), /Daily/);
+    await press("Escape");
+    assert.match(await read(`$('.compare-about').textContent`), /다시 켜기 전 응답은/);
+    // Track keeps 512 KB of a body: whether it is the same is known, what changed is not.
+    await tab("Daily big");
+    sent = 1;
+    await send();
+    await shortcut("D", "shift");
+    await until(`$('.compare-result')?.textContent.includes('바뀐 줄은 보여 줄 수 없어요')`);
+    assert.match(await changes(), /^바뀐 곳/);
+    await js(`document.querySelector('.compare-options input').click()`);
+    await until(`$('.compare-summary strong')?.textContent==='본문을 비교하지 못했어요'`);
+    assert.equal(await read(`$('.compare-summary').classList.contains('same')`), false);
+    // Clearing Track takes the responses kept there with it.
+    await js(`document.querySelector('#networkButton').click()`);
+    await until(`!!$('.network-toolbar')`);
+    await js(`[...document.querySelectorAll('.network-toolbar button')].find(node=>node.textContent==='기록 지우기').click()`);
+    await until(`$('#dialog').open`);
+    assert.equal(await read(`document.activeElement.id`), "dialogCancel");
+    await js(`document.querySelector('#dialogConfirm').click()`);
+    await until(`!$('#dialog').open && !!$('.compare-empty')`);
+    await js(`document.querySelector('.network-close').click()`);
   });
   assert.deepEqual(problems, []);
 }

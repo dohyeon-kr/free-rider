@@ -2,24 +2,30 @@
 import { $, el, icon, input } from "./dom.js";
 import { score, searchable } from "./search-text.mjs";
 import { shortcutKeys } from "../shortcut-keys.mjs";
+import { hashText } from "./text-hash.mjs";
 import { tr } from "../i18n.mjs";
 
 const SHOWN = 60, RECENT = 8;
 const STORAGE = "free-rider.recent";
 let recent = null;
-// Only which things were opened, never their names.
-function recentKeys() {
+// Only which things were opened, never their names: this is not encrypted, and the key
+// of a folder is its path.
+const mark = (key) => hashText(key).toString(36);
+function recentMarks() {
   if (recent) return recent;
   try { recent = JSON.parse(localStorage.getItem(STORAGE)); } catch {}
-  return (recent = Array.isArray(recent) ? recent : []);
+  return (recent = Array.isArray(recent) ? recent.filter((item) => /^[0-9a-z]+$/.test(item)) : []);
 }
 export function rememberRecent(key) {
-  if (recentKeys()[0] === key) return;
-  recent = [key, ...recent.filter((item) => item !== key)].slice(0, 40);
+  const opened = mark(key);
+  if (recentMarks()[0] === opened) return;
+  recent = [opened, ...recent.filter((item) => item !== opened)].slice(0, 40);
   try { localStorage.setItem(STORAGE, JSON.stringify(recent)); } catch {}
 }
 
 let dialog = null, items = [], shown = [], at = 0, label = "";
+// Whether the highlighted item was typed for or moved to, and not just the first one there.
+let chosen = false;
 export const quickFindOpen = () => !!dialog?.open;
 export const closeQuickFind = () => dialog?.close();
 export const runQuickFind = () => choose(true);
@@ -30,7 +36,7 @@ export const runQuickFind = () => choose(true);
 export function openQuickFind(list, { placeholder = tr("요청, 환경, 코스, 메뉴 찾기"), recents = true } = {}) {
   dialog ||= build();
   if (dialog.open) return;
-  items = list.map((item) => ({ ...item, fields: [item.name, `${item.words || ""} ${item.place || ""}`, item.kind].map(searchable) }));
+  items = list.map((item) => ({ ...item, mark: mark(item.key), fields: [item.name, `${item.words || ""} ${item.place || ""}`, item.kind].map(searchable) }));
   label = recents ? tr("최근에 연 것") : "";
   const field = $("quickFindInput");
   field.value = "";
@@ -43,8 +49,8 @@ export function openQuickFind(list, { placeholder = tr("요청, 환경, 코스, 
 }
 
 function matching(query) {
-  const order = new Map(recentKeys().map((key, index) => [key, index]));
-  const lately = (item) => order.get(item.key) ?? Infinity;
+  const order = new Map(recentMarks().map((item, index) => [item, index]));
+  const lately = (item) => order.get(item.mark) ?? Infinity;
   if (!query.trim()) {
     if (!label) return items;
     // Not what is open already: that is the one place nobody wants to go.
@@ -60,6 +66,7 @@ function matching(query) {
 }
 
 function search(query) {
+  chosen = !!query.trim();
   shown = matching(query).slice(0, SHOWN);
   at = Math.max(0, label ? 0 : shown.findIndex((item) => item.current));
   let group = "";
@@ -75,7 +82,7 @@ function option(item, index) {
   return el("div", {
     id: "quickFind-" + index, class: "quick-find-item", role: "option",
     onMousemove: () => { if (at !== index) { at = index; highlight(false); } },
-    onClick: (event) => choose(event.metaKey || event.ctrlKey),
+    onClick: (event) => { at = index; chosen = true; choose(event.metaKey || event.ctrlKey); },
   },
   item.method ? el("span", { class: "method " + item.method, text: item.method }) : icon(item.icon || "chevron-right"),
   el("span", { class: "quick-find-name", text: item.name }),
@@ -91,7 +98,7 @@ function highlight(scroll = true) {
   else field.removeAttribute("aria-activedescendant");
   if (scroll && at === 0) $("quickFindList").scrollTop = 0; // With the group title above it.
   else if (scroll) node?.scrollIntoView({ block: "nearest" });
-  const now = shown[at]?.runNow;
+  const now = chosen && shown[at]?.runNow;
   $("quickFindNow").hidden = !now;
   $("quickFindNow").textContent = now ? `${shortcutKeys("send-request")[0]} ${now.label}` : "";
 }
@@ -99,7 +106,8 @@ function choose(now) {
   const item = shown[at];
   if (!item) return;
   dialog.close();
-  if (now && item.runNow) item.runNow.run();
+  // ⌘K and ⌘Enter at once would send whatever request was open before.
+  if (now && chosen && item.runNow) item.runNow.run();
   else item.run();
 }
 
@@ -116,6 +124,7 @@ function build() {
         event.preventDefault();
         const next = at + step;
         // One step past the end starts over; a page stops at the end.
+        chosen = true;
         at = Math.abs(step) === 1 ? (next + shown.length) % shown.length : Math.max(0, Math.min(shown.length - 1, next));
         highlight();
       } else if (event.key === "Enter") {

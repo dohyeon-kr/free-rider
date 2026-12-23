@@ -1,6 +1,8 @@
 // Compares two responses line by line. Knows nothing about the page: it runs in a
 // worker (response-diff-worker.mjs) so a 10 MB body never stops the window.
 
+import { hashText } from "./text-hash.mjs";
+
 /* ---- Lining up two lists ---- */
 
 // Returns [left index, right index] for the items that stay, in order.
@@ -111,11 +113,39 @@ class Exact {
   constructor(text) { this.text = text; }
 }
 const digits = (text) => text.replace(/[eE].*$/, "").replace(/^[-0.]+|\./g, "").length;
+// Too large or too small for a number here: 1e400 reads as Infinity, 1e-400 as 0.
+const outOfRange = (value, text) => !Number.isFinite(value) || (value === 0 && /[1-9]/.test(text.replace(/[eE].*$/, "")));
 function parse(text) {
-  if (!/\d[\d.]{15}/.test(text)) return JSON.parse(text);
-  return JSON.parse(text, (_key, value, context) =>
-    typeof value === "number" && context?.source && digits(context.source) > 15 && String(value) !== context.source
-      ? new Exact(context.source) : value);
+  const value = /\d[\d.]{15}|\d[eE][+-]?\d{3}/.test(text)
+    ? JSON.parse(text, (_key, value, context) =>
+      typeof value === "number" && context?.source &&
+        (outOfRange(value, context.source) || (digits(context.source) > 15 && String(value) !== context.source))
+        ? new Exact(context.source) : value)
+    : JSON.parse(text);
+  // Of {"a":1,"a":2} only the last is left: such a text is compared as text.
+  if (countPairs(text) !== countKeys(value)) throw Error("duplicate keys");
+  return value;
+}
+// Every pair has one colon outside a string.
+function countPairs(text) {
+  let pairs = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code === 58) pairs++;
+    else if (code === 34) while (text.charCodeAt(++i) !== 34) if (text.charCodeAt(i) === 92) i++;
+  }
+  return pairs;
+}
+function countKeys(root) {
+  let count = 0;
+  const open = [root];
+  while (open.length) {
+    const value = open.pop();
+    if (!isObject(value)) continue;
+    if (isList(value)) { for (const item of value) if (isObject(item)) open.push(item); continue; }
+    for (const key of Object.keys(value)) { count++; if (isObject(value[key])) open.push(value[key]); }
+  }
+  return count;
 }
 const isList = Array.isArray;
 const isObject = (value) => value !== null && typeof value === "object" && !(value instanceof Exact);
@@ -136,17 +166,6 @@ function ignoreTree(paths) {
   return root;
 }
 
-function hashText(text, seed) {
-  let one = seed ^ 0xdeadbeef, two = seed ^ 0x41c6ce57;
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    one = Math.imul(one ^ code, 2654435761);
-    two = Math.imul(two ^ code, 1597334677);
-  }
-  one = Math.imul(one ^ (one >>> 16), 2246822507) ^ Math.imul(two ^ (two >>> 13), 3266489909);
-  two = Math.imul(two ^ (two >>> 16), 2246822507) ^ Math.imul(one ^ (one >>> 13), 3266489909);
-  return 4294967296 * (2097151 & two) + (one >>> 0);
-}
 const KEPT = 2 ** 52; // Two of these still add up exactly, in either order.
 
 const NAMING = ["id", "_id", "uuid", "key", "code", "slug", "name"];
@@ -275,10 +294,12 @@ class JsonRows {
 /* ---- Any other text ---- */
 
 function textRows(left, right, { volatile = false }) {
+  // How the lines end is compared too, but on its own: it would mark every line.
   const [a, b] = [left, right].map((text) => text.split(/\r?\n/));
+  const [endsA, endsB] = [left, right].map((text) => text.match(/\r?\n/g) || []);
   const mask = volatile ? maskText : (line) => line;
   const rows = [];
-  let changes = 0, skipped = 0, x = 0, y = 0;
+  let changes = 0, skipped = 0, endings = 0, x = 0, y = 0;
   const row = (type, l, r) => rows.push({ type, depth: 0, l, r, path: null, open: false });
   for (const [toX, toY] of [...align(a.map(mask), b.map(mask)), [a.length, b.length]]) {
     while (x < toX || y < toY) {
@@ -290,11 +311,12 @@ function textRows(left, right, { volatile = false }) {
     if (toX === a.length) break;
     const same = a[toX] === b[toY];
     if (!same) skipped++;
+    if (endsA[toX] && endsB[toY] && endsA[toX] !== endsB[toY]) endings++;
     row(same ? "same" : "skip", a[toX], b[toY]);
     x = toX + 1;
     y = toY + 1;
   }
-  return { rows, changes, skipped };
+  return { rows, changes: changes + (endings ? 1 : 0), skipped, endings };
 }
 
 /* ---- Headers ---- */
@@ -307,6 +329,25 @@ export function diffHeaders(left, right, { headers: ignored = [], volatile = fal
     const skip = ignored.includes(name) || (volatile && HEADER_NAME.test(name));
     return { name, l, r, type: l === r ? "same" : skip ? "skip" : l === null ? "add" : r === null ? "remove" : "change" };
   });
+}
+
+/* ---- Bodies that are not whole text ---- */
+
+// `bodyHash` stands for the bytes that arrived: "" when the text says it all, missing in
+// records of older versions. Text decoded from other bytes holds U+FFFD in their place.
+export const lossy = ({ body, bodyHash }) => bodyHash !== "" && String(body || "").includes("\ufffd");
+
+// Whether two bodies have the same bytes: true, false, or null when that cannot be known.
+export function sameBody(left, right) {
+  if (left.bodyHash && right.bodyHash) return left.bodyHash === right.bodyHash;
+  if (left.bytes && right.bytes && left.bytes !== right.bytes) return false;
+  const [one, two] = [left, right].map(({ body }) => String(body || ""));
+  if (left.bodyTruncated || right.bodyTruncated) {
+    const both = Math.min(one.length, two.length);
+    return one.slice(0, both) === two.slice(0, both) ? null : false;
+  }
+  if (one !== two) return false;
+  return lossy(left) || lossy(right) ? null : true;
 }
 
 /* ---- One comparison, read page by page ---- */
@@ -328,6 +369,7 @@ export class ResponseDiff {
     this.items = options.all ? null : this.#changedOnly();
     this.summary = {
       json: this.json, changes: result.changes, skipped: result.skipped,
+      ...(result.endings ? { endings: result.endings } : {}), // Lines that only end differently.
       total: (this.items || this.rows).length,
     };
   }

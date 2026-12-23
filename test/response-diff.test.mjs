@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { align, changesEveryTime, diffHeaders, pathLabel, ResponseDiff } from "../src/ui/response-diff.mjs";
+import { align, changesEveryTime, diffHeaders, pathLabel, ResponseDiff, sameBody } from "../src/ui/response-diff.mjs";
 
 const text = (side) => side && side.before + side.changed + side.after;
 const compare = (left, right, options) => new ResponseDiff(
@@ -139,4 +139,32 @@ test("10 MB bodies are compared in seconds, even when everything changed", () =>
   assert.equal(compare(left, JSON.stringify(items("one").map(shuffled))).summary.changes, 0);
   const took = performance.now() - started;
   assert.ok(took < 20_000, `${Math.round(took)} ms`);
+});
+
+test("values lost by reading JSON are not called the same", () => {
+  assert.equal(compare('{"a":1,"a":2}', '{"a":3,"a":2}').summary.changes, 1, "a key given twice");
+  assert.equal(compare('{"b":[{"x":":\\"","x":1}]}', '{"b":[{"x":":","x":1}]}').summary.changes, 1);
+  assert.equal(compare('{"a":1e400}', '{"a":2e400}').summary.changes, 1, "too large");
+  assert.equal(compare('{"a":1e-400}', '{"a":2e-400}').summary.changes, 1, "too small");
+  assert.equal(compare('{"a":"x:y\\\\","b":0e999}', '{"b":0e999,"a":"x:y\\\\"}').summary.changes, 0, "colons in text are not keys");
+});
+
+test("different line endings are one change of their own", () => {
+  const { summary } = compare("a\r\nb\r\nc", "a\nb\nc");
+  assert.deepEqual([summary.changes, summary.endings], [1, 2]);
+  assert.equal(compare("a\r\nb", "a\r\nb").summary.changes, 0);
+});
+
+test("bodies are the same only when their bytes are", () => {
+  const image = (bodyHash) => ({ body: "\ufffdPNG\ufffd", bytes: 5, bodyHash });
+  assert.equal(sameBody(image("1"), image("1")), true);
+  assert.equal(sameBody(image("1"), image("2")), false);
+  assert.equal(sameBody(image(undefined), image(undefined)), null, "a record of an older version");
+  assert.equal(sameBody({ body: "a", bytes: 1 }, { body: "a", bytes: 1 }), true);
+  assert.equal(sameBody({ body: "\ufffd", bytes: 3, bodyHash: "" }, { body: "\ufffd", bytes: 3, bodyHash: "" }), true, "the server sent this character");
+  const cut = (more) => ({ body: "aaaa", bytes: 9, bodyTruncated: true, ...more });
+  assert.equal(sameBody(cut(), { body: "aaaabbbbb", bytes: 9 }), null);
+  assert.equal(sameBody(cut(), { body: "aaxxbbbbb", bytes: 9 }), false);
+  assert.equal(sameBody(cut({ bytes: 8 }), { body: "aaaabbbbb", bytes: 9 }), false);
+  assert.equal(sameBody(cut({ bodyHash: "1" }), { body: "aaaabbbbb", bytes: 9, bodyHash: "1" }), true);
 });
