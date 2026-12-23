@@ -40,7 +40,8 @@ jobs:
   notarization-preflight:
     # Check the Apple account before semantic-release creates a draft release.
     # PR builds remain unsigned and require no Apple credentials.
-    if: ${{ github.event_name != 'pull_request' }}
+    # Off on this branch only: nothing is notarized here, the draft already is.
+    if: false
     needs: test
     runs-on: macos-15-intel
     timeout-minutes: 5
@@ -85,7 +86,7 @@ jobs:
 
   release:
     if: ${{ github.event_name != 'pull_request' }}
-    needs: [test, notarization-preflight]
+    needs: [test]
     concurrency:
       group: semantic-release-${{ github.ref }}
       cancel-in-progress: false
