@@ -21,11 +21,23 @@
   --add-bg: #e2f3e9;
   --remove: #a32b22;
   --remove-bg: #fbe8e5;
-  --gutter: 40px;
-  --wide: 1360px;
+
+  /* Spacing. Every gap on the first page is one of these steps; the outer margin is the gutter,
+     and past --wide the page stays centered. */
+  --space-1: 12px;
+  --space-2: 24px;
+  --space-3: 36px;
+  --space-4: 48px;
+  --space-5: 72px;
+  --space-section: clamp(116px, 15vw, 216px);
+  --columns: 32px;
+  --margin: 48px;
+  --wide: 1536px;
+  --gutter: max(var(--margin), (100vw - var(--wide)) / 2);
 
   --vp-nav-height: 60px;
-  --vp-layout-max-width: 1440px;
+  /* The theme centers its header and sidebar 32px inside this width: that puts them on the gutter. */
+  --vp-layout-max-width: calc(100vw - 2 * var(--gutter) + 64px);
   --vp-c-bg: var(--page);
   --vp-c-bg-alt: #f1f3f2;
   --vp-c-bg-elv: var(--panel);
@@ -77,7 +89,9 @@
   --vp-code-bg: #1e2324;
   --vp-code-block-bg: #121516;
 }
-@media (max-width: 767px) { :root { --gutter: 20px; } }
+@media (min-width: 1360px) { :root { --margin: 72px; --columns: 48px; } }
+@media (min-width: 960px) and (max-width: 1439px) { :root { --vp-sidebar-width: calc(240px + var(--gutter)); } }
+@media (max-width: 767px) { :root { --margin: 24px; --columns: 0px; --space-4: 40px; --space-5: 40px; } }
 
 body { -webkit-font-smoothing: antialiased; }
 :where(a, button, input, select, summary, [tabindex]):focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 3px; }
@@ -93,14 +107,27 @@ html:lang(ko) body { word-break: keep-all; overflow-wrap: anywhere; }
 .VPNavBarMenuLink span { background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 calc(50% + 14px) / 0 1px; transition: background-size .24s cubic-bezier(.2,.7,.2,1); }
 .VPNavBarMenuLink:hover, .VPNavBarMenuLink.active { color: var(--ink) !important; }
 .VPNavBarMenuLink:hover span, .VPNavBarMenuLink.active span { background-size: 100% 1px; }
+/* The logo and the last button stand on the page's own margins, on the first page and in the guides. */
+.VPNav .VPNavBar .container { max-width: none; }
+@media (min-width: 768px) {
+  .VPNav .VPNavBar .wrapper { padding-inline: var(--gutter); }
+  .VPLocalNav .menu { padding-inline: var(--gutter); }
+}
+@media (min-width: 768px) and (max-width: 959px) { .VPContent .VPDoc { padding-inline: var(--gutter); } }
+@media (min-width: 960px) {
+  .VPNav .VPNavBar.has-sidebar .container > .title, .Layout .VPSidebar { padding-left: var(--gutter); }
+  .VPNav .VPNavBar.has-sidebar .container > .content { padding-right: var(--gutter); }
+}
 .DocSearch-Button { border: 1px solid var(--rule) !important; border-radius: 6px !important; }
 .DocSearch-Button:hover { border-color: var(--rule-2) !important; }
 @media (max-width: 767px) { .DocSearch-Button { border-color: transparent !important; } }
 .Layout:has(.landing) .VPLocalNav { display: none; }
+/* Beside the sidebar the English menu would run past the margin. */
+@media (min-width: 960px) and (max-width: 1099px) { .VPNavBarMenuLink { padding: 0 8px !important; } }
+@media (min-width: 768px) and (max-width: 1023px) { .VPNavBarSearch .DocSearch-Button-Keys { display: none !important; } }
 @media (min-width: 768px) and (max-width: 959px) {
   .VPNavBarMenuLink { padding: 0 6px !important; }
   .VPNavBarSearch { padding-left: 16px !important; }
-  .VPNavBarSearch .DocSearch-Button-Keys { display: none !important; }
 }
 
 /* Documentation: quiet, set for reading. */
@@ -136,7 +163,7 @@ html:not(.dark) .vp-doc span[style*='--shiki-light:#D73A49'] { color: #b5283a; }
 .vp-doc tr > :first-child, html:lang(ko) .vp-doc tr > :first-child { min-width: 6.5em; overflow-wrap: break-word; }
 .VPDocFooter .pager-link { border-radius: 6px !important; }
 .VPDocFooter .pager-link:hover { border-color: var(--rule-2) !important; background: var(--panel); }
-.VPFooter { border-top: 1px solid var(--rule) !important; background: var(--page) !important; }
+.VPFooter { padding: var(--space-4) var(--gutter) !important; border-top: 1px solid var(--rule) !important; background: var(--page) !important; }
 
 /* 404 */
 .NotFound .code { font: 500 clamp(64px, 12vw, 136px)/1 var(--vp-font-family-mono) !important; letter-spacing: -.06em; }
