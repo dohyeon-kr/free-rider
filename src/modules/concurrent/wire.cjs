@@ -21,6 +21,7 @@ const { requestError, TIMEOUT_MS } = require("../runner/errors.cjs");
 const { tr } = require("../../i18n.mjs");
 
 const CONNECT_MS = 10000, SETTLE_MS = 100, LINGER_MS = 1000;
+const STARVED_MS = 3000, MOST_FAILURES = 3; // Waiting for a connection, and trying for one in vain.
 const PACKET = 1400, FIRST_FLIGHT = 10 * PACKET; // What TCP sends before it waits for an answer.
 const BODY_LIMIT = 10 * 1024 * 1024, KEPT_TEXT = 576 * 1024; // A little more than store.cjs shows.
 const now = () => performance.now();
@@ -132,8 +133,9 @@ function headersFor(item, protocol) {
 function createWire({ on, ca = () => undefined, whole = false, timeoutMs = TIMEOUT_MS }) {
   let stopped = false, connected = 0;
   const open = new Set(), running = new Map(), stopping = new Set();
-  // short: a server refused connections, so fewer were under way than asked for. most: how many were.
-  const info = { protocol: "", connections: 0, oneWrite: false, short: false, most: 0 };
+  // short: a server refused connections. most: how many were under way at most. least: how
+  // few could be when requests had to wait because there were not enough connections.
+  const info = { protocol: "", connections: 0, oneWrite: false, short: false, most: 0, least: Infinity };
   let underWay = 0;
   let trusted;
 
@@ -162,24 +164,26 @@ function createWire({ on, ca = () => undefined, whole = false, timeoutMs = TIMEO
   }
   const isH2 = (socket) => socket.alpnProtocol === "h2";
 
-  // changed(): the server takes another number at once than it said before.
+  // changed(): the server takes another number at once than it said before, or none any more.
   async function openSession(url, socket, changed = () => {}) {
     const session = http2.connect(new URL(url).origin, { createConnection: () => socket, settings: { enablePush: false, initialWindowSize: 1024 * 1024 } });
     session.on("error", () => {});
     session.socketBelow = socket;
     session.load = 0; // Requests that have a place in it, for steady().
     session.most = 0;
+    session.cancels = 0; // See hasLeft().
+    let ready = false;
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => { reject(Object.assign(Error("timeout"), { code: "ETIMEDOUT" })); socket.destroy(); }, CONNECT_MS);
       session.on("remoteSettings", (settings) => {
         session.most = Math.min(settings.maxConcurrentStreams ?? 100, 100);
-        if (session.most) { clearTimeout(timer); resolve(); } // With 0 it takes none for now.
-        changed();
+        // With 0 it takes none for now. It may say so, or goodbye, right after its greeting.
+        setImmediate(() => { if (session.most && !session.closed && !session.destroyed) { clearTimeout(timer); resolve(); } });
+        if (ready) changed();
       });
-      session.once("close", () => { clearTimeout(timer); reject(hungUp()); changed(); });
+      session.once("close", () => { clearTimeout(timer); reject(hungUp()); if (ready) changed(); });
     });
-    await turn(); // A server may say goodbye right after its greeting.
-    if (session.closed || session.destroyed) throw hungUp();
+    ready = true;
     session.setLocalWindowSize(16 * 1024 * 1024);
     return session;
   }
@@ -187,24 +191,29 @@ function createWire({ on, ca = () => undefined, whole = false, timeoutMs = TIMEO
   // The HTTP/2 connections to one server, as many as `count` requests at once need and no
   // more. Beyond the limit of a server Node keeps a request back without a word, so each takes
   // a place here before it is made. When a connection cannot be opened, those that are there
-  // have to do: no other is tried while they can carry requests.
+  // have to do: no other is tried while they can carry requests. When none is left and new
+  // ones fail one after the other, the rest is given up.
   async function openSessions(url, socket, count) {
-    let sessions = [], waiting = [], opening = 0, limit = 1, refused = false;
+    let sessions = [], waiting = [], opening = 0, limit = 1, refused = false, failures = 0, givenUp = null;
     const wake = (error) => { for (const go of waiting.splice(0)) go(error); };
     const add = async (socket) => {
       opening += 1;
       try {
         const session = await openSession(url, socket || await connect(url), () => wake());
         limit = session.most || limit;
+        failures = 0;
         sessions.push(session);
         opening -= 1;
         wake();
       } catch (error) {
         opening -= 1;
-        // Others can carry requests: their places come free again. Otherwise nobody can go.
+        // Others can carry requests: their places come free again. Those that are still being
+        // opened decide when they are done; nobody tries again before, or it would never end.
         const others = opening > 0 || able();
         if (others && !stopped) refused = info.short = true;
-        wake(others ? undefined : error);
+        if (!others && ++failures >= MOST_FAILURES) givenUp = error;
+        if (!others) wake(error);
+        else if (able()) wake();
         return error;
       }
     };
@@ -219,11 +228,14 @@ function createWire({ on, ca = () => undefined, whole = false, timeoutMs = TIMEO
     return {
       // Takes a place in one of them. leave() gives it back.
       async take() {
-        for (;;) {
+        for (const since = now(); ;) {
           if (stopped) throw Error("stopped");
+          if (givenUp) throw givenUp;
           const free = usable().find((one) => one.load < one.most);
           if (free) { free.load += 1; return free; }
           if (room() < count && opening * limit <= waiting.length && !(refused && able())) void add();
+          // All places are taken and no other is coming, or not soon: this is all there is now.
+          if ((refused && able()) || now() - since > STARVED_MS) info.least = Math.min(info.least, usable().reduce((sum, one) => sum + one.load, 0));
           const error = await new Promise((resolve) => waiting.push(resolve));
           if (error) throw error;
         }
@@ -248,7 +260,9 @@ function createWire({ on, ca = () => undefined, whole = false, timeoutMs = TIMEO
     const fail = (error) => {
       if (flow.left?.()) flow.start(); // Nobody looked since it left.
       end(() => {
-        flow.close?.();
+        const stayed = flow.cancel?.();
+        // Nobody saw it leave, but it may have: with cancelling it, or before its end was sent.
+        if (sentAt === null && (flow.begun || (flow.left && !stayed))) on.sent(item.index, sentAt = now());
         on.failed(item.index, stopped && sentAt !== null ? tr("멈춰서 응답을 기다리지 않았어요.") : explained(error, item.url), sentAt !== null);
       });
     };
@@ -273,8 +287,11 @@ function createWire({ on, ca = () => undefined, whole = false, timeoutMs = TIMEO
           fail(error);
         }
       },
-      close: null, reading: false,
-      left: null, // For HTTP/2, where one that was made may still be here.
+      get sent() { return sentAt !== null; },
+      reading: false,
+      begun: false, // The server has enough to start on it, though not the end.
+      left: null, // For HTTP/2, where one that was made may still be here: whether it left.
+      cancel: null, // For HTTP/2 it returns whether the request is sure to have stayed here.
     };
     running.set(item.index, flow);
     return flow;
@@ -283,20 +300,30 @@ function createWire({ on, ca = () => undefined, whole = false, timeoutMs = TIMEO
   function overHttp1(item, flow, options) {
     const url = new URL(item.url);
     const request = http.request({ ...options, method: item.method, path: url.pathname + url.search, headers: headersFor(item, "http/1.1"), setDefaultHeaders: false });
-    flow.close = () => request.destroy();
+    flow.cancel = () => { request.destroy(); };
     request.on("response", (response) => flow.answer(response.statusCode, response.statusMessage || "", response.headers, response));
     request.on("error", flow.fail);
     return request;
   }
   // Whether a request left. One that was made may still be here: the server takes no more at
   // once, or earlier bodies are in the way. `first`: nobody looked yet since it was made. It
-  // leaves at the end of that turn, so a connection that ends before never carried it. Later
-  // nobody knows, and it counts as sent. `pending`: the connection had ended already.
-  const hasLeft = (stream, first) => stream.pending ? false : stream.closed || stream.destroyed ? !first
-    : stream.state.state !== http2.constants.NGHTTP2_STREAM_STATE_IDLE;
+  // leaves at the end of that turn, so a connection that ends before never carried it, unless
+  // another was cancelled meanwhile: that writes out what waits. When nobody knows, it counts
+  // as sent. `pending`: the connection had ended already.
+  const isHere = (stream) => stream.state.state === http2.constants.NGHTTP2_STREAM_STATE_IDLE;
+  const hasLeft = (stream, first) => stream.pending ? false : stream.closed || stream.destroyed ? !first || stream.disturbed()
+    : !isHere(stream);
   function overHttp2(item, flow, session, body) {
     const stream = session.request(headersFor(item, "h2"), { endStream: !body });
-    flow.close = () => stream.close(http2.constants.NGHTTP2_CANCEL);
+    const before = session.cancels;
+    stream.disturbed = () => session.cancels !== before;
+    flow.cancel = () => {
+      const over = stream.pending || stream.closed || stream.destroyed; // left() has said what is known.
+      const ended = session.closed; // After a GOAWAY no other request leaves, whatever is written.
+      if (!ended) session.cancels += 1;
+      stream.close(http2.constants.NGHTTP2_CANCEL);
+      return over || ended || isHere(stream); // Cancelled where it waited, it never leaves.
+    };
     // A reset without an error also looks like the end of the body. The difference is only
     // there at the moment the end is noted: after a reset the stream is closed already.
     let complete = false, over = false;
@@ -342,6 +369,7 @@ function createWire({ on, ca = () => undefined, whole = false, timeoutMs = TIMEO
     delete socket.write;
     const from = item.body.length < PACKET ? headEnd + 3 : bytes.length - 1;
     socket.write(bytes.subarray(0, from));
+    flow.begun = from > headEnd + 3;
     const end = bytes.subarray(from);
     return { flow, send() { socket.write(end); flow.start(); } };
   }
@@ -355,6 +383,7 @@ function createWire({ on, ca = () => undefined, whole = false, timeoutMs = TIMEO
       const written = items.map((item, at) => new Promise((resolve) => {
         let stream;
         try { stream = streams[at] = overHttp2(item, flows[at], session, true); } catch (error) { flows[at].fail(error); return resolve(); }
+        flows[at].begun = true;
         stream.once("close", resolve);
         if (item.body.length > 1) stream.write(item.body.subarray(0, -1), resolve);
         else resolve();
@@ -442,7 +471,9 @@ function createWire({ on, ca = () => undefined, whole = false, timeoutMs = TIMEO
     const session = await sessions.take();
     let stream;
     try { stream = overHttp2(item, flow, session, item.body.length > 0); } catch (error) { sessions.leave(session); throw error; }
-    const closed = new Promise((resolve) => { stream.once("close", () => { sessions.leave(session); resolve(); }); });
+    let place = session, timer;
+    const leave = () => { clearTimeout(timer); if (place) sessions.leave(place); place = null; };
+    stream.once("close", leave);
     if (item.body.length) stream.end(item.body);
     const at = now();
     let first = true;
@@ -458,10 +489,10 @@ function createWire({ on, ca = () => undefined, whole = false, timeoutMs = TIMEO
       if (flow.left()) flow.start();
     }
     await flow.done;
-    // Its place is free when both sides are done. A server may answer before it has the whole body.
-    const timer = setTimeout(() => stream.close(http2.constants.NGHTTP2_CANCEL), LINGER_MS);
-    await closed;
-    clearTimeout(timer);
+    if (!flow.sent) return leave(); // It never had a place at the server.
+    // Its place is free when both sides are done. A server may answer before it has the whole
+    // body, and may never read the rest.
+    if (place) timer = setTimeout(() => { flow.cancel(); timer = setTimeout(leave, LINGER_MS); }, LINGER_MS);
   }
 
   async function steady(next, concurrency) {
@@ -509,9 +540,11 @@ function createWire({ on, ca = () => undefined, whole = false, timeoutMs = TIMEO
   function stop() {
     if (stopped) return;
     stopped = true;
-    for (const flow of [...running.values()]) flow.fail(Error("stopped"));
+    close(); // First, so that cancelling writes nothing more. Then what left, before any is cancelled.
+    const flows = [...running.values()];
+    for (const flow of flows) { if (flow.left?.()) flow.start(); flow.left = null; }
+    for (const flow of flows) flow.fail(Error("stopped"));
     for (const wake of stopping) wake();
-    close();
   }
   function close() {
     for (const socket of open) socket.destroy();

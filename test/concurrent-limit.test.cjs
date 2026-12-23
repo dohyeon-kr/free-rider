@@ -2,7 +2,7 @@
 // What counts is what the server got: "sent" says the same number, and stopping adds none.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { byHand, frames, items, overWire, pause, shop2, steadily } = require("./concurrent-fixture.cjs");
+const { apart, byHand, frames, items, overWire, pause, shop, shop2, steadily } = require("./concurrent-fixture.cjs");
 const { until } = require("./until.cjs");
 
 const silent = () => {};
@@ -41,7 +41,7 @@ test("a thousand go through connections that take five, and connections are used
   const server = await shop2(t, limited(5, { waitMs: 5 }));
   const { done, sent, wire } = await overWire(t, server, steadily(items(server.url, 1000), 50));
   assert.deepEqual([server.seen.length, done.size, sent.size, server.most(), server.connections()], [1000, 1000, 1000, 50, 10]);
-  assert.equal(wire.info.short, false);
+  assert.deepEqual([wire.info.short, wire.info.least], [false, Infinity]);
   onceEach(server);
 });
 
@@ -150,3 +150,121 @@ test("a server that answers before it has the whole body does not keep the place
   assert.deepEqual([done.size, failed.size], [6, 0], [...failed.values()][0]?.error);
   assert.equal(server.connections(), 2);
 });
+
+/* ---- Stopping, giving up, and connections that end ---- */
+
+const hello = (id) => (socket) => setTimeout(() => socket.destroyed || socket.write(frames.headers(id, { end: true })), 2);
+
+// The server got what left just before the connections ended, and may act on it.
+for (const limit of [5, 100])
+  for (const mode of ["steady", "race"])
+    test(`stopping at the moment of sending, ${mode}, ${limit} in a connection: what the server got is not called unsent`, async (t) => {
+      const server = await apart(t, { limit, ms: 1 });
+      let before = 0;
+      for (let round = 0; round < 25; round++) {
+        const list = items(server.url, mode === "steady" ? 400 : 50);
+        const { wire, over, sent, done, failed } = await under(t, server, mode === "steady" ? steadily(list, 50) : (wire) => wire.race(list));
+        await until(() => wire.info.connections === Math.ceil(50 / limit), "the connections");
+        await pause(mode === "steady" ? round * 2 : 95 + round / 2);
+        wire.stop();
+        await over;
+        await pause(30);
+        const total = await server.seen(), got = total - before;
+        before = total;
+        assert.equal(sent.size, done.size + wereSent(failed));
+        assert.ok(sent.size >= got, `${sent.size} sent, ${got} at the server`);
+      }
+      assert.ok(before > 0, "some were stopped after they left");
+    });
+
+test("requests that are given up while the server takes few: what it gets is not called unsent", async (t) => {
+  // It answers right when they are given up, so places come free at that moment.
+  await Promise.all([95, 98, 100, 101, 102, 103, 105, 110].map(async (waitMs) => {
+    const server = await byHand(t, (id) => (socket) => setTimeout(() => socket.destroyed || socket.write(frames.headers(id, { end: true })), waitMs),
+      { limit: 100, greet: (socket) => setImmediate(() => socket.write(frames.limit(2))) });
+    const { sent, done, failed, wire } = await overWire(t, server, steadily(items(server.url, 60), 30), { timeoutMs: 100 });
+    const atEnd = server.seen.length;
+    assert.equal(done.size + failed.size, 60);
+    assert.equal(sent.size, done.size + wereSent(failed));
+    assert.ok(sent.size >= atEnd, `${sent.size} sent, ${atEnd} at the server`);
+    for (const socket of server.sockets) if (!socket.destroyed) socket.write(frames.limit(100));
+    await pause(50);
+    assert.ok(sent.size >= server.seen.length, "nothing leaves later");
+    wire.close();
+  }));
+});
+
+test("a server that takes none from now on: the run still ends", async (t) => {
+  const server = await byHand(t, hello, { limit: 5, greet: (socket) => setTimeout(() => socket.destroyed || socket.write(frames.limit(0)), 40) });
+  const { over, wire, sent, done, failed } = await under(t, server, steadily(items(server.url, 3000), 20), { timeoutMs: 300 });
+  let ended = false;
+  void over.then(() => { ended = true; });
+  await until(() => ended, "the end of the run", 15000);
+  assert.equal(done.size + failed.size, 3000);
+  assert.deepEqual([sent.size, done.size + wereSent(failed)], [server.seen.length, server.seen.length]);
+  wire.close();
+});
+
+test("a server that takes none right after its greeting does not get one connection after the other", async (t) => {
+  const server = await byHand(t, hello, { limit: 5, greet: (socket) => socket.write(frames.limit(0)) });
+  const { wire, over, sent } = await under(t, server, steadily(items(server.url, 40), 20), { timeoutMs: 300 });
+  await until(() => server.sockets.size, "a connection");
+  await pause(1000);
+  assert.ok(server.sockets.size <= 20, `${server.sockets.size} connections`);
+  wire.stop();
+  await over;
+  assert.equal(sent.size, server.seen.length);
+});
+
+test("connections that end and cannot be replaced: the run says how few were left", async (t) => {
+  const sessions = [];
+  let count = 0;
+  const server = await shop2(t, limited(5, { mostConnections: 10, greet: (session) => sessions.push(session), answer: async (stream) => {
+    if (++count === 100) for (const session of sessions.slice(1)) session.goaway(0, 2 ** 31 - 1);
+    await pause(10);
+    respond(stream);
+  } }));
+  const { sent, done, failed, wire } = await overWire(t, server, steadily(items(server.url, 400), 50), { timeoutMs: 1500 });
+  assert.equal(done.size + failed.size, 400);
+  assert.equal(sent.size, done.size + wereSent(failed));
+  assert.deepEqual([wire.info.short, wire.info.most, wire.info.least], [true, 50, 5]);
+  onceEach(server);
+});
+
+for (const [name, connections, count] of [["one connection", 1, 5], ["ten connections", 10, 50]])
+  test(`when ${name} ended and no other can be made, the rest is given up`, async (t) => {
+    const sessions = [];
+    let number = 0;
+    const server = await shop2(t, limited(5, { mostConnections: connections, greet: (session) => sessions.push(session), answer: async (stream) => {
+      if (++number === count) for (const session of sessions) session.goaway(0, 2 ** 31 - 1);
+      await pause(10);
+      respond(stream);
+    } }));
+    const { wire, over, sent, done, failed } = await under(t, server, steadily(items(server.url, 400), count), { timeoutMs: 1000 });
+    let ended = false;
+    void over.then(() => { ended = true; });
+    await until(() => ended || server.asked() > 100, "the end of the run", 15000);
+    wire.stop();
+    assert.ok(ended && server.asked() <= connections + 3 * (connections + 1), `asked ${server.asked()} times`);
+    assert.deepEqual([done.size + failed.size, sent.size], [400, done.size + wereSent(failed)]);
+    onceEach(server);
+  });
+
+test("answers to bodies that are not read do not hold up the next requests where there is room", async (t) => {
+  const server = await shop2(t, limited(100));
+  server.early((stream) => { stream.pause(); respond(stream); });
+  const start = performance.now();
+  const { done, failed } = await overWire(t, server, steadily(items(server.url, 80, "x".repeat(300_000)), 10));
+  assert.equal(done.size + failed.size, 80);
+  assert.ok(performance.now() - start < 2500, `${Math.round(performance.now() - start)} ms`);
+});
+
+for (const [name, open] of [["HTTP/1.1", shop], ["HTTP/2", shop2]])
+  test(`race over ${name}: stopped when all but the ends of long bodies is there, they count as sent`, async (t) => {
+    const server = await open(t);
+    const { wire, over, sent, failed } = await under(t, server, (wire) => wire.race(items(server.url, 3, "x".repeat(100_000))));
+    await until(() => server.most() === 3, "the headers at the server");
+    wire.stop();
+    await over;
+    assert.deepEqual([sent.size, failed.size, wereSent(failed)], [3, 3, 3]);
+  });

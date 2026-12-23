@@ -75,6 +75,8 @@ async function run(work) {
   parentPort.postMessage({ type: "over", stopped, protocol: wire.info.protocol, connections: wire.info.connections, oneWrite: wire.info.oneWrite && wire.info.connections === 1,
     // How many were under way at most, when the server left no room for as many as were asked for.
     atMost: wire.info.short && wire.info.most && wire.info.most < concurrency ? wire.info.most : 0,
+    // How few it became when connections ended and the server took no new ones, or null.
+    droppedTo: wire.info.least < Math.min(wire.info.most, concurrency) ? wire.info.least : null,
     // HTTP/2 writes everything together, so the rows do not show how long that took.
     written: spans.length ? Math.max(...spans.map(({ first, last: end }) => end - first)) : 0 });
 }

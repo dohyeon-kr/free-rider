@@ -1,5 +1,5 @@
 // Servers on this computer to try concurrent requests on.
-const { execFileSync } = require("node:child_process");
+const { execFileSync, fork } = require("node:child_process");
 const fs = require("node:fs");
 const http = require("node:http");
 const http2 = require("node:http2");
@@ -29,7 +29,7 @@ async function shop(t, { safe = false, waitMs = 40, answer } = {}) {
     most = Math.max(most, ++open);
     res.on("close", () => { open--; });
     const chunks = [];
-    for await (const chunk of req) chunks.push(chunk);
+    try { for await (const chunk of req) chunks.push(chunk); } catch { return; } // Stopped halfway.
     const body = String(Buffer.concat(chunks)), number = seen.push({ at, method: req.method, url: req.url, headers: req.headers, body });
     if (answer) return answer(req, res, body, number);
     const name = req.url;
@@ -100,16 +100,20 @@ const frames = {
   },
   data: (id, body, end = false) => frame(0, end ? 1 : 0, id, body),
   reset: (id, code) => frame(3, 0, id, word(code)),
+  limit: (count) => frame(4, 0, 0, Buffer.concat([Buffer.from([0, 3]), word(count)])),
   goaway: (last = 2 ** 31 - 1) => frame(7, 0, 0, Buffer.concat([word(last), word(0)])),
 };
-// limit: how many requests it says it takes at once in a connection.
-async function byHand(t, answer, { limit } = {}) {
+// limit: how many requests it says it takes at once in a connection. greet(socket) runs after that.
+async function byHand(t, answer, { limit, greet } = {}) {
   const files = certificate(t), sockets = new Set(), seen = [];
   const server = tls.createServer({ ...files, ALPNProtocols: ["h2"] }, (socket) => {
     let left = Buffer.alloc(0), greeted = false;
     sockets.add(socket);
     socket.on("error", () => {});
-    socket.write(frame(4, 0, 0, limit === undefined ? "" : Buffer.concat([Buffer.from([0, 3]), word(limit)])));
+    socket.cork(); // What greet() writes at once arrives in one piece with it.
+    socket.write(limit === undefined ? frame(4, 0, 0) : frames.limit(limit));
+    greet?.(socket);
+    socket.uncork();
     socket.on("data", (chunk) => {
       left = Buffer.concat([left, chunk]);
       if (!greeted) {
@@ -131,8 +135,25 @@ async function byHand(t, answer, { limit } = {}) {
     });
   });
   t.after(() => { for (const socket of sockets) socket.destroy(); });
-  return { url: `https://127.0.0.1:${await listen(t, server)}`, cert: files.cert, seen };
+  return { url: `https://127.0.0.1:${await listen(t, server)}`, cert: files.cert, seen, sockets };
 }
+
+// byHand in a process of its own, which answers after `ms`. A server in this one could not read
+// what arrives while a test stops the run, and it is gone when the connection ends.
+async function apart(t, { limit, ms }) {
+  const child = fork(__filename, ["apart", String(limit), String(ms)]);
+  t.after(() => child.kill());
+  const said = () => new Promise((resolve, reject) => { child.once("message", resolve); child.once("exit", () => reject(Error("the server ended"))); });
+  const { url, cert } = await said();
+  return { url, cert, seen: async () => { const answer = said(); child.send("seen"); return answer; } };
+}
+if (process.argv[2] === "apart" && process.send) void (async () => {
+  const [limit, ms] = process.argv.slice(3).map(Number), after = [];
+  const server = await byHand({ after: (run) => after.push(run) }, (id) => (socket) => setTimeout(() => socket.destroyed || socket.write(frames.headers(id, { end: true })), ms), { limit });
+  for (const run of after.splice(0, 1)) run(); // The certificate's folder.
+  process.on("message", () => process.send(server.seen.length));
+  process.send({ url: server.url, cert: server.cert });
+})();
 
 const items = (url, count, body = "", more = {}) => Array.from({ length: count }, (_, index) => ({ index, url: `${url}/claim?n=${index}`, method: body ? "POST" : "GET", headers: { "X-Row": String(index), Connection: "close" }, body: Buffer.from(body), ...more }));
 async function overWire(t, server, work, options = {}) {
@@ -167,4 +188,4 @@ const config = (baseUrl, { request: changed, interceptors, environment = {}, col
   options: { mode: "race", concurrency: 10 }, rows: [], ...more,
 });
 
-module.exports = { byHand, config, frames, items, open, overWire, pause, request, shop, shop2, steadily };
+module.exports = { apart, byHand, config, frames, items, open, overWire, pause, request, shop, shop2, steadily };

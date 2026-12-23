@@ -110,7 +110,7 @@ function createConcurrent({ sender, resolveFile, cookies, defaults = () => ({}),
 
   const rowOf = (index) => ({ index, state: "waiting", status: 0, sentAt: null, elapsed: null, bytes: 0, exact: -1, loose: -1, error: "", scriptError: "" });
   const view = (run) => ({ id: run.id, seq: run.seq, sent: run.sent, phase: run.phase, options: run.options, rows: run.rows, samples: run.samples, connections: run.connections,
-    protocol: run.protocol, oneWrite: run.oneWrite, written: run.written, atMost: run.atMost, error: run.error, waitsForToken: run.waitsForToken, startedAt: run.startedAt });
+    protocol: run.protocol, oneWrite: run.oneWrite, written: run.written, atMost: run.atMost, droppedTo: run.droppedTo, error: run.error, waitsForToken: run.waitsForToken, startedAt: run.startedAt });
 
   // Every event has a number, so that a page that was just opened knows which it has seen.
   const tell = (run, event) => { run.seq += 1; if (!run.agent) emit({ ...event, seq: run.seq }); };
@@ -122,7 +122,7 @@ function createConcurrent({ sender, resolveFile, cookies, defaults = () => ({}),
     if (!planned || !!planned.agent !== byAgent) throw Error(tr("확인한 내용이 더 남아 있지 않아요. 다시 보내요."));
     plans.delete(String(id));
     const { config, job, agent, targets } = planned;
-    const run = current = { id: randomUUID(), agent: !!agent, phase: "preparing", startedAt: Date.now(), samples: {}, connections: 0, protocol: "", oneWrite: false, written: 0, atMost: 0,
+    const run = current = { id: randomUUID(), agent: !!agent, phase: "preparing", startedAt: Date.now(), samples: {}, connections: 0, protocol: "", oneWrite: false, written: 0, atMost: 0, droppedTo: null,
       error: "", waitsForToken: false, hide: (text) => text, stop: new AbortController(), reading: new Map(), options: job.options,
       seq: 0, went: [], sent: { targets, environment: config.environment?.name || "" }, collectionId: config.collection?.id || "", requestId: config.request.id || "",
       rows: Array.from({ length: job.options.total }, (_, index) => rowOf(index)) };
@@ -201,7 +201,7 @@ function createConcurrent({ sender, resolveFile, cookies, defaults = () => ({}),
         wireError = Error(tr("보내는 중에 문제가 생겨서 멈췄어요. 요청의 주소와 헤더를 확인하고 다시 보내요."));
       }
       else if (message.type === "over") {
-        Object.assign(run, { protocol: message.protocol, connections: message.connections, oneWrite: message.oneWrite, written: message.written, atMost: message.atMost });
+        Object.assign(run, { protocol: message.protocol, connections: message.connections, oneWrite: message.oneWrite, written: message.written, atMost: message.atMost, droppedTo: message.droppedTo });
         wireOver();
       }
     });
