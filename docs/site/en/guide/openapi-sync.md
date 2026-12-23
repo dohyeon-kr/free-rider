@@ -13,12 +13,12 @@ Bundle specifications that contain external `$ref` references before importing t
 ## Sync flow
 
 1. **Connect** — connect an OpenAPI file or URL.
-2. **명세 동기화** (Sync specification) — build a change review list. Requests are not modified at this stage.
+2. **↻ Sync specification** — build a change review list. Requests are not modified at this stage.
 3. **Compare** — expand an endpoint and compare the previous specification / current request / new specification.
 4. **Check compatibility** — changes that can break existing callers or response handling are marked `BREAKING`.
 5. **Resolve conflicts** — choose whether to keep the current value or apply the specification value.
-6. **선택 반영** (Apply selected) — apply only checked endpoints. Deletion candidates are unchecked by default.
-7. **Save and restore** — changes are committed after a successful save, and **직전 명세 반영 복원** (Restore previous sync) undoes the last apply.
+6. **Apply selected** — apply only checked endpoints. Deletion candidates are unchecked by default.
+7. **Save and restore** — changes are committed after a successful save, and **Undo last sync** undoes the last apply.
 
 Changes cannot be applied while unresolved conflicts remain.
 
@@ -43,7 +43,7 @@ Unselected changes remain in future sync reviews, so you do not need to process 
 
 ## Reload the specification file
 
-If a connected file was modified in an external editor, use **연결한 명세 파일 다시 읽기** (Reload linked file) to read and review the latest content.
+If a connected file was modified in an external editor, use **Reload linked specification file** to read and review the latest content.
 
 ## Server address and Environment
 
@@ -53,7 +53,7 @@ When a specification imported from a URL uses a relative server URL, it is resol
 
 ## Import a specification protected by Basic Auth
 
-In **OpenAPI로 시작하기** (Start from OpenAPI) for a new collection, or the **OpenAPI 명세** (OpenAPI specification) view of an existing collection, enter the **명세 URL** (Specification URL), select **Basic Auth** under **명세를 받을 때 쓸 인증** (Auth for downloading the specification), and enter Username and Password. Use **URL로 시작** (Start from URL) or **명세 동기화** (Sync specification) to load a JSON/YAML specification. The eye button reveals or hides the password.
+In **Start from OpenAPI** for a new collection, or the **OpenAPI specification** view of an existing collection, enter the **Specification URL**, select **Basic Auth** under **Auth for downloading the specification**, and enter Username and Password. Use **Start from URL** or **↻ Sync specification** to load a JSON/YAML specification. The eye button reveals or hides the password.
 
 This authentication is **only for downloading the specification**, separate from generated API request authentication. Credentials are reused for the same collection and URL during the current app session only. Changing the URL or closing the app clears them. They are not included in saved workspaces, collection exports, or Git sharing. Enter them again after restarting.
 
@@ -69,4 +69,4 @@ Set these variables in the environment that launches Free Rider, then restart th
 | `SWAGGER_API_USERNAME` | Swagger reader username |
 | `SWAGGER_API_PASSWORD` | Swagger reader password |
 
-Connect to `/v2/docs-json` or `/v2/docs-yaml` on that origin and select **Swagger (환경변수 사용)** (Swagger from environment variables). MCP automatically uses the same configuration for these document URLs. Other origins and paths, incomplete configuration, and **인증 없음** (No auth) use anonymous requests. Redirects are rejected. The upstream server returns 401 for invalid credentials and 404 when the documents are disabled.
+Connect to `/v2/docs-json` or `/v2/docs-yaml` on that origin and select **Swagger (from environment variables)**. MCP automatically uses the same configuration for these document URLs. Other origins and paths, incomplete configuration, and **No auth** use anonymous requests. Redirects are rejected. The upstream server returns 401 for invalid credentials and 404 when the documents are disabled.
