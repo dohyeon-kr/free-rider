@@ -96,15 +96,18 @@ function fetchHeaders(headers, body) {
       if (key.toLowerCase() === "content-type") delete next[key];
   return next;
 }
-async function execute(request, variables, signal, interceptors = {}, environment = variables, resolveFile, fetcher = fetch, beforeSend) {
-  let p = prepare(request, variables);
-  let start = performance.now();
+// What scripts change on the way: variables and logs of one request.
+function createCapture() {
   const logs=[],changes={},deleted=new Set();
-  const capture=result=>{
+  return {logs,changes,deleted,add(result) {
     for(const key of result.deleted) {delete changes[key];deleted.add(key);}
     for(const [key,value] of Object.entries(result.changes)) {changes[key]=value;deleted.delete(key);}
     logs.push(...result.logs);
-  };
+  }};
+}
+// Everything filled in and the script before the request done: ready to be sent.
+async function readyRequest(request, variables, signal, interceptors, environment, captured) {
+  let p = prepare(request, variables);
   if(interceptors.enabled) {
     try {
       const before=await runScript(interceptors.before,{req:p,vars:variables,env:environment},signal);
@@ -114,25 +117,16 @@ async function execute(request, variables, signal, interceptors = {}, environmen
       p.method=String(p.method).toUpperCase();
       if(!/^[!#$%&'*+.^_`|~0-9A-Z-]+$/.test(p.method) || ["CONNECT","TRACE","TRACK"].includes(p.method)) throw Error(tr("지원하지 않는 HTTP 메서드입니다."));
       if(["GET","HEAD"].includes(p.method)) p.body=undefined;
-      capture(before);
+      captured.add(before);
     } catch(error) {
       if(signal?.aborted)throw Error(cancelled());
       throw Error("Before Request interceptor: "+error.message);
     }
   }
-  const requestHeaders = fetchHeaders(p.headers, p.body);
-  if (beforeSend) {
-    // Asking a person may take a while; that is not the server's time.
-    await beforeSend({ url: p.url, method: p.method, headers: requestHeaders, body: p.body });
-    if (signal?.aborted) throw Error(cancelled());
-    start = performance.now();
-  }
-  const response = await fetchText(p.url, {
-    method: p.method,
-    headers: requestHeaders,
-    body: await multipartForm(p.body, resolveFile),
-    signal,
-  }, fetcher);
+  return { ...p, headers: fetchHeaders(p.headers, p.body) };
+}
+// The values to take out of an answer, and the script after it.
+async function readAnswer(request, p, response, variables, signal, interceptors, environment, captured) {
   let scriptError;
   let values={};
   try { values =
@@ -144,18 +138,38 @@ async function execute(request, variables, signal, interceptors = {}, environmen
   } catch(error) {scriptError=tr`응답 추출: ${error.message}`;}
   if(interceptors.enabled) {
     try {
-      const afterVars={...variables,...changes,...values};
-      for(const key of deleted)delete afterVars[key];
+      const afterVars={...variables,...captured.changes,...values};
+      for(const key of captured.deleted)delete afterVars[key];
       const after=await runScript(interceptors.after,{req:p,res:response,vars:afterVars,env:environment},signal);
-      capture(after);
+      captured.add(after);
     } catch(error) {scriptError="After Response interceptor: "+error.message;}
   }
+  return { scriptError, values };
+}
+async function execute(request, variables, signal, interceptors = {}, environment = variables, resolveFile, fetcher = fetch, beforeSend) {
+  let start = performance.now();
+  const captured = createCapture();
+  const p = await readyRequest(request, variables, signal, interceptors, environment, captured);
+  if (beforeSend) {
+    // Asking a person may take a while; that is not the server's time.
+    await beforeSend({ url: p.url, method: p.method, headers: p.headers, body: p.body });
+    if (signal?.aborted) throw Error(cancelled());
+    start = performance.now();
+  }
+  const response = await fetchText(p.url, {
+    method: p.method,
+    headers: p.headers,
+    body: await multipartForm(p.body, resolveFile),
+    signal,
+  }, fetcher);
+  const { scriptError, values } = await readAnswer(request, p, response, variables, signal, interceptors, environment, captured);
+  const { logs, changes, deleted } = captured;
   return {
     ...response,
     request: {
       url: p.url,
       method: p.method,
-      headers: requestHeaders,
+      headers: p.headers,
       body: p.body,
     },
     scriptError,logs,deleted:[...deleted],
@@ -163,4 +177,4 @@ async function execute(request, variables, signal, interceptors = {}, environmen
     variables: Object.fromEntries(Object.entries({...values,...changes}).filter(([key])=>!deleted.has(key))),
   };
 }
-module.exports = { fetchText, execute, multipartForm, isMultipartBody };
+module.exports = { fetchText, execute, createCapture, readyRequest, readAnswer, multipartForm, isMultipartBody };

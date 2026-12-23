@@ -30,6 +30,9 @@ Free Rider에서 기대되는 도구:
 - set_request
 - import_curl
 - send_request
+- send_concurrent
+- get_concurrent_result
+- stop_concurrent
 - get_last_response
 - check_responses
 - get_collection_interceptors
@@ -91,6 +94,9 @@ Expected Free Rider tools:
 - set_request
 - import_curl
 - send_request
+- send_concurrent
+- get_concurrent_result
+- stop_concurrent
 - get_last_response
 - check_responses
 - get_collection_interceptors

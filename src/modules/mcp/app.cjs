@@ -82,6 +82,19 @@ function createMcpApp({ version, folder, port, main, callApp, notify, attention,
     );
   }
 
+  // One saved request many times at once. The tools ask first and then send exactly what was asked about.
+  const concurrent = {
+    async prepare(ids, { request: changedRequest, options, rows }) {
+      const state = await loadWorkspace();
+      const { collection, request, environment } = saved(state, ids);
+      return structuredClone({ request: readyToSend(changedRequest || request), environment, collection, interceptors: collection.interceptors || state.globalScripts || {}, options, rows });
+    },
+    plan: (config, agent) => main.concurrent.plan(config, { agent }),
+    start: (id) => main.concurrent.start(id, { agent: true }),
+    wait: (id, ms) => main.concurrent.wait(id, ms), view: (id) => main.concurrent.view(id), item: (id, index) => main.concurrent.item(id, index),
+    stop: (id) => main.concurrent.stop(id), busy: () => main.concurrent.busy(),
+  };
+
   // Opens an SSE or WebSocket request for a while and returns what came in.
   async function listen({ collection, request, environment, beforeSend, login, listenMs, messages }) {
     const kind = request.type;
@@ -143,6 +156,7 @@ function createMcpApp({ version, folder, port, main, callApp, notify, attention,
     loadWorkspace,
     runSavedRequest,
     listen,
+    concurrent,
     loadNetworkHistory: async () => main.networkEntries(),
     mockState: () => callApp("mock-state"),
     mockStart: (config) => callApp("mock-start", config),
