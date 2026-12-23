@@ -1,9 +1,9 @@
 cask "free-rider" do
   arch arm: "arm64", intel: "x64"
 
-  version "0.38.0"
-  sha256 arm:   "52bb8511a485ed9753a4c53f13413d94f1508ddccf3c258f8c3db4a32af6961c",
-         intel: "deeddee7e432e5688bbfb1199b76b93e0a3c63fbb2b6266d26addc5db556f08e"
+  version "0.39.0"
+  sha256 arm:   "5a3bab20e40df9944b641eb1ead6268db9550307698f1194ec23f0a1b9d43308",
+         intel: "fa95c8163e0fce4e05aa779d619db6a2ee51f7cd350076d00eab8ba7bc7ce6ae"
 
   url "https://github.com/dohyeon-kr/free-rider/releases/download/v#{version}/Free-Rider-#{version}-mac-#{arch}.dmg",
       verified: "github.com/dohyeon-kr/free-rider/"
