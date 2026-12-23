@@ -28,6 +28,7 @@ const { resolveShortcut } = require("./shortcut-keys.mjs");
 const { createWindowCommands } = require("./window-commands.cjs");
 const { macMenu } = require("./mac-menu.cjs");
 const { createSender, withHidden } = require("./modules/runner/send.cjs");
+const { requestFileType, MAX_REQUEST_FILE_BYTES } = require("./modules/runner/file-type.cjs");
 const { EnvironmentFiles } = require("./modules/env/files.cjs");
 const { createOAuth } = require("./modules/auth/oauth.cjs");
 const { hasAuthOwner } = require("./modules/runner/context.cjs");
@@ -47,7 +48,6 @@ function applyLanguage() {
 const environmentFiles = new EnvironmentFiles();
 const specFiles = new Set();
 const requestFiles = new Map();
-const MAX_REQUEST_FILE_BYTES = 25 * 1024 * 1024;
 const NETWORK_HISTORY_LIMIT = 200;
 const { GitWorkspace } = require("./modules/git/index.cjs");
 let win,
@@ -121,21 +121,6 @@ function requestFileId(value) {
   if (!id || id.length > 240 || /[\u0000-\u001f]/.test(id))
     throw Error(tr("올바르지 않은 파일 슬롯입니다."));
   return id;
-}
-function requestFileType(filename) {
-  return ({
-    ".json": "application/json",
-    ".txt": "text/plain",
-    ".csv": "text/csv",
-    ".pdf": "application/pdf",
-    ".png": "image/png",
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".gif": "image/gif",
-    ".webp": "image/webp",
-    ".svg": "image/svg+xml",
-    ".zip": "application/zip",
-  })[path.extname(filename).toLowerCase()] || "application/octet-stream";
 }
 async function resolveRequestFile(id, part = {}) {
   const key = requestFileId(id);

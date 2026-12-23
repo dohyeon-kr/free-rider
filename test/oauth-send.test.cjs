@@ -6,12 +6,12 @@ const { directSecrets, shareCollection } = require("../src/modules/workspace/sha
 
 const REDACTED = "[REDACTED]", col = { collectionId: "shop" };
 // The API and the login are on one server; the collection's settings are inherited.
-async function setup(t, { auth, server: options, answer, touched = false, requests = [], ...extra } = {}) {
+async function setup(t, { auth, server: options, answer, touched = false, requests = [], interceptors = { enabled: false, before: "", after: "" }, ...extra } = {}) {
   const server = await createLoginServer(options);
   t.after(() => server.close());
   const state = { selectedEnvironments: { shop: "local" }, collections: [{
     id: "shop", version: 3, title: "Shop", description: "", source: "", vars: [{ key: "scope", value: "read", enabled: true }], headers: [], folders: [{ path: "in", vars: [], headers: [], authConfig: { type: "inherit" } }],
-    authConfig: server.auth({ authUrl: "{{login}}/authorize", tokenUrl: "{{login}}/token", scope: "{{scope}}", ...auth }), interceptors: { enabled: false, before: "", after: "" },
+    authConfig: server.auth({ authUrl: "{{login}}/authorize", tokenUrl: "{{login}}/token", scope: "{{scope}}", ...auth }), interceptors,
     environments: [{ id: "local", name: "Local", values: { baseUrl: server.url, login: server.url } }, { id: "prod", name: "Prod", values: { baseUrl: server.url, login: server.url } }],
     requests: [request("me", { group: "in", vars: [{ key: "scope", value: "ignored", enabled: true }] }), request("open", { authConfig: { type: "none" } }), request("echo"), ...requests],
     rides: [{ id: "ride", name: "Check", stopOnFailure: false, steps: [{ id: "s1", requestId: "me" }, { id: "s2", requestId: "me" }] }],
@@ -96,6 +96,20 @@ test("after deleting a token nothing that is kept holds it", async (t) => {
   await app.person.oauth("me").clear();
   for (const secret of [...server.accessTokens, ...server.refreshTokens])
     assert.ok(!JSON.stringify(app.history).includes(secret));
+});
+
+test("a script that keeps the Authorization header leaves no token in the record", async (t) => {
+  const { server, app, clean } = await setup(t, { interceptors: { enabled: true, after: "", before: `const auth = req.headers.get("Authorization");
+    ctx.vars.set("authToken", auth); ctx.vars.set("bothSecret", "other-secret-1 " + auth); ctx.log(auth + " / other-secret-1 " + auth);` } });
+  await app.person.oauth("me").obtain();
+  await app.person.send("echo");
+  const [record] = app.history;
+  assert.match(record.logs[0], /other-secret-1/, "the script ran");
+  assert.ok(record.hidden.some(([, label]) => label === "{{bothSecret}}"));
+  for (const secret of [...server.accessTokens, ...server.refreshTokens]) assert.ok(!JSON.stringify(record).includes(secret));
+  const shown = await app.call("get_network_entry", { id: record.id });
+  clean(shown);
+  assert.ok(!JSON.stringify(shown).includes("other-secret-1"), "the rest of such a value stays hidden too");
 });
 
 test("many long tokens do not stop MCP, and old ones stay hidden in the records", async (t) => {

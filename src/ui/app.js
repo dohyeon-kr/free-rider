@@ -31,6 +31,7 @@ import {
   moveRideStep,
   executionSteps,
 } from "./run-plan.mjs";
+import { rideSteps, stepFailed } from "../modules/runner/ride.mjs";
 import { RequestDrafts } from "./drafts.mjs";
 const drafts = new RequestDrafts();
 import { RequestHistory, undoesRequestEdit } from "./request-history.mjs";
@@ -3118,11 +3119,11 @@ function runnerView(col) {
           render();
         }, { disabled: busy, "data-remove-step": step.id }),
         el("span", {
-          class: "result " + (!result || result.cancelled ? "pending" : runFailed(result) ? "error" : "ok"),
+          class: "result " + (!result || result.cancelled ? "pending" : stepFailed(result) ? "error" : "ok"),
           text: result?.cancelled
             ? tr("취소됨")
             : result
-            ? (runFailed(result) ? "FAIL" : "PASS") +
+            ? (stepFailed(result) ? "FAIL" : "PASS") +
               " · " +
               (result.status || tr("오류")) +
               " · " +
@@ -3152,15 +3153,6 @@ function runnerView(col) {
   });
 
   return root;
-}
-
-function runFailed(result) {
-  return (
-    !result ||
-    result.scriptError ||
-    !result.status ||
-    result.status >= 400
-  );
 }
 
 async function runCollection(col, ride = activeRide(col)) {
@@ -3212,29 +3204,27 @@ async function runCollection(col, ride = activeRide(col)) {
   let completed = 0;
   let failed = 0;
   try {
-    for (const { stepId, request } of selected) {
-      if (stopRun) break;
-      const result = await sendRequest(
+    await rideSteps(selected, {
+      stopOnFailure,
+      stopped: () => stopRun,
+      send: ({ request }) => sendRequest(
         runContext,
         request,
         { fromRunner: true, environment: runEnvironment, interceptors: runInterceptors },
-      );
-      rideStepResults.set(rideStepKey(col, ride, stepId), result);
-      completed++;
-      const failedStep = runFailed(result);
-      if (failedStep && !result.cancelled) failed++;
-      rideSummaries.set(summaryKey, {
-        state: "running",
-        total: selected.length,
-        completed,
-        failed,
-      });
-      render();
-      if (stopOnFailure && failedStep) {
-        stopRun = true;
-        break;
-      }
-    }
+      ),
+      onStep({ stepId }, result, failedStep) {
+        rideStepResults.set(rideStepKey(col, ride, stepId), result);
+        completed++;
+        if (failedStep && !result.cancelled) failed++;
+        rideSummaries.set(summaryKey, {
+          state: "running",
+          total: selected.length,
+          completed,
+          failed,
+        });
+        render();
+      },
+    });
   } finally {
     if(scenarioLease){
       try{await api["mock-scenario-release"](scenarioLease.token);}

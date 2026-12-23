@@ -5,13 +5,24 @@ const { tr } = require("../../i18n.mjs");
 const cancelled = () => tr("요청을 취소했습니다.");
 const TIMEOUT_MS = 30000;
 
+// The command line sends with Node, which has its own names for the same things.
 const NODE_CODES = {
   ECONNREFUSED: "ERR_CONNECTION_REFUSED",
   ECONNRESET: "ERR_CONNECTION_RESET",
+  UND_ERR_SOCKET: "ERR_CONNECTION_CLOSED",
   ENOTFOUND: "ERR_NAME_NOT_RESOLVED",
   EAI_AGAIN: "ERR_NAME_NOT_RESOLVED",
   ETIMEDOUT: "ERR_CONNECTION_TIMED_OUT",
+  UND_ERR_CONNECT_TIMEOUT: "ERR_CONNECTION_TIMED_OUT",
+  DEPTH_ZERO_SELF_SIGNED_CERT: "ERR_CERT_AUTHORITY_INVALID",
+  SELF_SIGNED_CERT_IN_CHAIN: "ERR_CERT_AUTHORITY_INVALID",
+  UNABLE_TO_GET_ISSUER_CERT_LOCALLY: "ERR_CERT_AUTHORITY_INVALID",
+  UNABLE_TO_VERIFY_LEAF_SIGNATURE: "ERR_CERT_AUTHORITY_INVALID",
+  CERT_HAS_EXPIRED: "ERR_CERT_DATE_INVALID",
+  ERR_TLS_CERT_ALTNAME_INVALID: "ERR_CERT_COMMON_NAME_INVALID",
+  ERR_SSL_WRONG_VERSION_NUMBER: "ERR_SSL_PROTOCOL_ERROR",
 };
+const nodeCode = (cause) => NODE_CODES[cause?.code] || (cause?.message === "bad port" ? "ERR_UNSAFE_PORT" : "");
 
 // Only the host: the rest of the URL can hold keys.
 function host(url) {
@@ -52,7 +63,7 @@ function requestError(error, { url = "", signal } = {}) {
     );
   if (/ByteString|invalid header (name|value)/i.test(detail))
     return Error(tr("헤더 이름이나 값에 보낼 수 없는 문자가 있습니다. 영문·숫자·기호만 쓰거나 값을 인코딩하세요."), { cause: error });
-  const code = /net::(ERR_\w+)/.exec(message)?.[1] || NODE_CODES[error?.cause?.code];
+  const code = /net::(ERR_\w+)/.exec(message)?.[1] || nodeCode(error?.cause);
   if (code) return Error(`${explain(code, url)} (${code})`, { cause: error });
   return error;
 }

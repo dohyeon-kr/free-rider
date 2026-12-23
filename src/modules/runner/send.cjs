@@ -27,17 +27,17 @@ function secretsOf({ collection, environment, request, runtime, variables = {}, 
 }
 const maskOf = (hidden) => createMasker(hidden.map(([value, label]) => ({ value, label })));
 function withHidden(entry, context) {
-  return { ...withoutTokens(entry, context.tokens), hidden: withoutTokenValues(secretsOf(context), context.tokens) };
+  return withoutTokens({ ...entry, hidden: secretsOf(context) }, context.tokens);
 }
-// The list is in the file with the record, and a deleted token must be in no file.
-const withoutTokenValues = (hidden, tokens = []) => hidden.filter(([value]) => !tokens.includes(value));
 // OAuth tokens are not written into a record at all, also not for the person: a
-// record is kept long after, and nobody typed them.
+// record is kept long after, and nobody typed them. `hidden` is in the file too: a
+// script may have put a token into a longer value, whose other part is still a secret.
 function withoutTokens(parts, tokens = []) {
   if (!tokens.length) return parts;
   const mask = createMasker(tokens.map((value) => ({ value, label: REDACTED })));
-  return Object.fromEntries(Object.entries(parts).map(([name, value]) =>
-    [name, ["name", "request", "response", "logs", "scriptError", "cookies"].includes(name) ? mask(value) : value]));
+  return Object.fromEntries(Object.entries(parts).map(([name, value]) => name === "hidden"
+    ? [name, mask(value).filter(([secret]) => secret !== REDACTED)]
+    : [name, ["name", "request", "response", "logs", "scriptError", "cookies"].includes(name) ? mask(value) : value]));
 }
 
 // Cuts never leave half a secret at the end, which nothing could find any more.
@@ -181,8 +181,7 @@ function createSender({ runtime, resolveFile, cookies, fetcher, door = () => nul
       const tokens = tokensNow();
       const hidden = secretsOf({ collection, environment, request, runtime, variables: result.variables, cookies: [...requestCookies, ...current], tokens });
       publish({
-        ...withoutTokens(entry(id, jar, recordParts(result, hidden)), tokens),
-        hidden: withoutTokenValues(hidden, tokens),
+        ...withoutTokens({ ...entry(id, jar, recordParts(result, hidden)), hidden }, tokens),
         timing: result.timing || { waiting: 0, download: 0, total: result.elapsed || 0 },
       }, replay());
       const { request: sent, logs, scriptError } = withoutTokens({ request: result.request, logs: result.logs, scriptError: result.scriptError }, tokens);
@@ -194,9 +193,8 @@ function createSender({ runtime, resolveFile, cookies, fetcher, door = () => nul
       const tokens = tokensNow(), hidden = secretsOf({ collection, environment, request, runtime, cookies: requestCookies, tokens });
       const total = Date.now() - startedAt;
       publish({
-        ...withoutTokens(entry(randomUUID(), { request: requestCookies, current: [], setCookie: [] },
-          recordParts({ request: prepared, elapsed: total, error: error.message }, hidden)), tokens),
-        hidden: withoutTokenValues(hidden, tokens),
+        ...withoutTokens({ ...entry(randomUUID(), { request: requestCookies, current: [], setCookie: [] },
+          recordParts({ request: prepared, elapsed: total, error: error.message }, hidden)), hidden }, tokens),
         timing: { waiting: 0, download: 0, total },
       }, replay());
       throw error;

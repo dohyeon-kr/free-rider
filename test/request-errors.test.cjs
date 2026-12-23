@@ -71,3 +71,14 @@ test("an endless interceptor names the time limit and a cancelled one is a cance
     { message: cancelled() },
   );
 });
+
+test("the names that Node uses say the same as those of the app", () => {
+  for (const [cause, expected] of [
+    [{ code: "UND_ERR_CONNECT_TIMEOUT" }, /응답이 없습니다.*ERR_CONNECTION_TIMED_OUT/],
+    [{ code: "UND_ERR_SOCKET" }, /연결을 끊었습니다.*ERR_CONNECTION_CLOSED/],
+    [{ code: "DEPTH_ZERO_SELF_SIGNED_CERT" }, /인증서.*ERR_CERT_AUTHORITY_INVALID/],
+    [{ code: "ERR_SSL_WRONG_VERSION_NUMBER" }, /http:\/\/.*ERR_SSL_PROTOCOL_ERROR/],
+    [Error("bad port"), /포트.*ERR_UNSAFE_PORT/],
+  ])
+    assert.match(requestError(TypeError("fetch failed", { cause }), { url: "https://api.test" }).message, expected);
+});

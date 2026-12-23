@@ -41,6 +41,10 @@ GET Current user
 Ride는 편집 중인 draft가 아니라 마지막으로 저장한 요청을 실행합니다. 실행 전에 <kbd>Cmd</kbd> + <kbd>S</kbd>로 저장하세요.
 :::
 
+## 터미널과 CI에서 Ride하기
+
+앱을 켜지 않고 명령 하나로 같은 코스를 실행할 수 있습니다. 종료 코드와 JSON·JUnit 보고서를 쓰는 방법, GitHub Actions 예시는 [터미널과 CI](./cli.md)에 있습니다.
+
 ## MCP에서 코스 설정하고 Ride하기
 
 [MCP](/guide/mcp)로 연결한 AI 도구도 코스를 만들고 실행할 수 있습니다. 하고 싶은 흐름을 말하면 순서와 변수 연결까지 만드는 `build_ride` 프롬프트도 있습니다.
