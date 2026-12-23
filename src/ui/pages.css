@@ -4,7 +4,7 @@
 .view-inner > button { justify-self: start; }
 .view-inner > .subtabs { margin-left: -8px; }
 .page-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; min-height: var(--control); }
-.view-inner > .page-heading > h2, .view-inner > h1 { font-size: var(--title); letter-spacing: -0.01em; }
+.view-inner > .page-heading > h2, .view-inner > :is(h1, h2:first-child, .subtabs + h2) { font-size: var(--title); letter-spacing: -0.01em; }
 
 /* Nothing here yet */
 .empty-start { display: grid; align-content: center; justify-content: center; justify-items: start; gap: 8px; min-height: 100%; padding: var(--gap); }
@@ -53,7 +53,7 @@
 .run-item { display: flex; align-items: center; gap: 10px; min-height: 44px; border-bottom: 1px solid var(--line); }
 .run-item .method { width: 52px; }
 .run-item .result { margin-left: auto; font-family: var(--mono); font-size: var(--small); white-space: nowrap; }
-.run-item .result.metrics { color: var(--ok); }
+.run-item .result.ok { color: var(--ok); }
 .ride-step { gap: 6px; margin-block: -8px; }
 .ride-step > button:not(.text-button) { min-height: 30px; padding: 0 8px; border-color: transparent; color: var(--soft); }
 .ride-step > button[data-lucide] { width: 30px; padding: 0; flex: none; }
@@ -77,6 +77,7 @@
 .commit-list code { color: var(--mute); }
 
 /* OpenAPI review */
+[data-view="spec"] > h2 { margin-top: 8px; }
 .spec-auth { display: grid; gap: 12px; }
 .spec-auth > div:not(.field) { display: grid; gap: 12px; }
 .sync-review { display: grid; gap: 12px; min-width: 0; padding-top: 16px; border-top: 1px solid var(--line); }
@@ -107,6 +108,7 @@
 .mock-settings code { display: flex; align-items: center; min-height: var(--control); overflow-wrap: anywhere; color: var(--soft); }
 .mock-rule-search { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .mock-rule-search input { flex: 1; min-width: 190px; max-width: 420px; }
+.mock-rule-search input:placeholder-shown + .text-button { visibility: hidden; }
 .mock-search-count { margin-left: auto; color: var(--mute); font-size: var(--small); }
 .mock-rule { display: grid; gap: 12px; min-width: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); }
 .mock-rule > button, .mock-scenario > button { justify-self: start; }

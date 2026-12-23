@@ -63,10 +63,10 @@ button:hover:enabled { background: var(--hover); }
 button:active:enabled { background: var(--sel); }
 button:disabled { color: var(--mute); opacity: 0.65; cursor: not-allowed; }
 button.danger { color: var(--bad); }
-.primary, #sendRequest, .realtime-connect-button { background: var(--lime); border-color: transparent; color: var(--on-lime); font-weight: 600; }
-:is(.primary, #sendRequest, .realtime-connect-button):hover:enabled { background: color-mix(in srgb, var(--lime) 86%, #fff); }
-:is(.primary, #sendRequest, .realtime-connect-button):active:enabled { background: color-mix(in srgb, var(--lime) 86%, #000); }
-:is(.primary, #sendRequest):disabled { background: var(--sel); color: var(--soft); opacity: 1; }
+.primary { background: var(--lime); border-color: transparent; color: var(--on-lime); font-weight: 600; }
+.primary:hover:enabled { background: color-mix(in srgb, var(--lime) 86%, #fff); }
+.primary:active:enabled { background: color-mix(in srgb, var(--lime) 86%, #000); }
+.primary:disabled { background: var(--sel); color: var(--soft); opacity: 1; }
 .danger-fill { background: var(--bad); border-color: transparent; color: #1d0b09; font-weight: 600; }
 .danger-fill:hover:enabled { background: color-mix(in srgb, var(--bad) 86%, #fff); }
 .danger-fill:active:enabled { background: color-mix(in srgb, var(--bad) 86%, #000); }
@@ -75,13 +75,13 @@ button.danger { color: var(--bad); }
 .text-button { min-height: 24px; padding: 0; border: 0; border-radius: 3px; color: var(--info); justify-content: flex-start; }
 .text-button:is(:hover, :active):enabled { background: none; text-decoration: underline; text-underline-offset: 3px; }
 :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
-  min-width: 0; min-height: var(--control); padding: 0 12px;
-  border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--field); color: var(--ink);
+  min-width: 0; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--field); color: var(--ink);
 }
+input:not([type="checkbox"], [type="radio"]), select { min-height: var(--control); padding: 0 12px; text-overflow: ellipsis; }
 ::placeholder { color: var(--mute); opacity: 1; }
 input[type="checkbox"] { width: 14px; height: 14px; margin: 0; flex: none; accent-color: var(--soft); vertical-align: -2px; }
 input:disabled, select:disabled { color: var(--mute); }
-select { padding-right: 4px; text-overflow: ellipsis; cursor: pointer; }
+select { padding-right: 4px; cursor: pointer; }
 textarea { width: 100%; min-height: 120px; padding: 10px 12px; resize: vertical; font: var(--text)/1.65 var(--mono); }
 :focus-visible { outline: 2px solid var(--lime); outline-offset: 1px; }
 :is(input:not([type="checkbox"]), select, textarea):focus-visible { outline-offset: -1px; }
@@ -141,7 +141,7 @@ tr:has(.checkcell input:not(:checked)) td input:not([type="checkbox"]) { color: 
 .collection-title span { overflow: hidden; text-overflow: ellipsis; }
 #environmentSelect { flex: none; width: 128px; border-color: var(--line); }
 
-.work-tabs { display: flex; flex: 1; align-items: center; gap: 2px; min-width: 0; height: 100%; overflow: auto hidden; scrollbar-width: none; }
+.work-tabs { display: flex; flex: 1; align-items: center; gap: 2px; min-width: 0; height: 100%; overflow: auto hidden; scrollbar-width: none; scroll-padding-right: 34px; }
 .work-tab {
   position: relative; display: flex; align-items: center; gap: 7px; flex: none; max-width: 200px; height: 32px; padding: 0 6px 0 12px;
   border-radius: var(--radius); color: var(--soft); cursor: pointer; user-select: none;
@@ -150,6 +150,7 @@ tr:has(.checkcell input:not(:checked)) td input:not([type="checkbox"]) { color: 
 .work-tab.active { background: var(--sel); color: var(--ink); font-weight: 500; }
 .work-tab .method { display: none; }
 .work-tab .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.work-tab .icon { width: 14px; }
 .work-tab .icon svg { width: 14px; height: 14px; }
 .work-tab .close { width: 20px; min-height: 20px; margin-left: auto; padding: 0; border: 0; color: var(--mute); opacity: 0; }
 .work-tab .close svg { width: 13px; height: 13px; }
@@ -188,7 +189,7 @@ aside { display: flex; flex-direction: column; min-width: 0; min-height: 0; over
 .sidebar-heading { display: flex; align-items: center; gap: 2px; flex: none; padding: 12px 8px 8px 12px; }
 .sidebar-heading > button { width: 28px; }
 .search-box { position: relative; flex: 1; min-width: 0; margin-right: 4px; }
-.search-box input { width: 100%; padding-left: 28px; border-color: var(--line); }
+.search-box input { width: 100%; padding: 0 6px 0 28px; border-color: var(--line); }
 .search-icon { position: absolute; inset: 0 auto 0 8px; display: grid; place-items: center; color: var(--mute); pointer-events: none; }
 .search-icon svg.lucide { width: 14px; height: 14px; }
 #tree { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 16px; }
@@ -251,7 +252,7 @@ dialog::backdrop { background: var(--scrim); }
 dialog[open] { animation: rise 140ms ease-out; }
 @keyframes rise { from { opacity: 0; transform: translateY(4px); } }
 #dialogContent { display: grid; gap: 14px; margin-top: 14px; }
-#dialogContent > div { display: grid; gap: 12px; min-width: 0; }
+#dialogContent > div:not(.actions) { display: grid; gap: 12px; min-width: 0; }
 #dialogContent > div > button { justify-self: start; }
 #dialogContent .field { max-width: none; }
 #dialogContent p { color: var(--soft); }
@@ -290,6 +291,7 @@ dialog[open] { animation: rise 140ms ease-out; }
   #saveWorkspace { width: var(--control); padding: 0; }
   #saveWorkspace span:last-child { display: none; }
   #environmentSelect { width: 112px; }
+  .subtabs button { padding: 0 8px; }
 }
 @media (max-height: 720px) {
   .rail > div > button { min-height: 44px; gap: 4px; }

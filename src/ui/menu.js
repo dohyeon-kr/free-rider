@@ -5,15 +5,23 @@ const EDGE = 8;
 function placeMenu(menu, at) {
   const rect = at instanceof Element
     ? at.getBoundingClientRect()
-    : { left: at.x, top: at.y, bottom: at.y - 4 };
+    : { left: at.clientX, top: at.clientY, bottom: at.clientY - 4 };
   const { width, height } = menu.getBoundingClientRect();
   const below = rect.bottom + 4;
   menu.style.left = Math.max(EDGE, Math.min(rect.left, innerWidth - width - EDGE)) + "px";
   menu.style.top = (below + height <= innerHeight - EDGE ? below : Math.max(EDGE, rect.top - height - 4)) + "px";
 }
 
-// Opens a menu under a button, or where the pointer was. One is open at a time.
+// Opens a menu under a button, or where the pointer was in an event. One is open at a time.
 export function openMenu(title, items, at) {
+  // A right-click opens while the button is still down, and letting go would close the menu.
+  if (at.buttons) {
+    addEventListener("pointerup", () => setTimeout(() => showMenu(title, items, at)), { once: true });
+    return;
+  }
+  showMenu(title, items, at);
+}
+function showMenu(title, items, at) {
   document.getElementById("itemMenu")?.remove();
   const menu = el("div", { id: "itemMenu", class: "menu", role: "menu", "aria-label": title, popover: "auto" }, items);
   for (const item of menu.children) item.setAttribute("role", "menuitem");

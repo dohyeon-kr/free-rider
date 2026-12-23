@@ -596,8 +596,10 @@ function moveTabRelative(sourceKey, targetKey, after) {
   return true;
 }
 
+let shownTab = null;
 function renderTabs() {
   const root = $("workTabs");
+  const scrolled = root.scrollLeft;
   root.replaceChildren();
   for (const t of state.tabs) {
     const col = state.collections.find((c) => c.id === t.cid);
@@ -706,6 +708,10 @@ function renderTabs() {
       "aria-label": c() ? tr("새 요청 탭 추가") : tr("새 컬렉션 만들기"),
     }),
   );
+  root.scrollLeft = scrolled;
+  // Only when another tab opens, so typing never moves tabs someone scrolled to.
+  if (shownTab !== state.activeTab) root.querySelector(".work-tab.active")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  shownTab = state.activeTab;
 }
 let renderedTab = null;
 // Replacing the view would otherwise drop the keyboard back to the page.
@@ -1283,6 +1289,13 @@ function realtimeRoot(key) {
   );
 }
 
+function realtimeEmptyText(session, kind) {
+  if (session.paused) return "";
+  if (session.id) return tr("아직 도착한 내용이 없어요.");
+  return kind === "sse"
+    ? tr("연결을 누르면 서버가 보낸 이벤트가 여기에 쌓여요.")
+    : tr("연결을 누르면 주고받은 메시지가 여기에 쌓여요.");
+}
 function refreshRealtimeDom(key, event = null) {
   const session = realtimeSessions.get(key);
   const root = realtimeRoot(key);
@@ -1292,6 +1305,8 @@ function refreshRealtimeDom(key, event = null) {
   const sendButton = root.querySelector("[data-role='realtime-send']");
   const countNode = root.querySelector("[data-role='realtime-count']");
   const list = root.querySelector("[data-role='realtime-log']");
+  const emptyNode = root.querySelector("[data-role='realtime-empty']");
+  if (emptyNode) emptyNode.textContent = realtimeEmptyText(session, session.kind);
   if (stateNode) {
     stateNode.textContent = realtimeStatusLabel(session);
     stateNode.className =
@@ -1304,8 +1319,10 @@ function refreshRealtimeDom(key, event = null) {
             ? "error"
             : "idle");
   }
-  if (connectButton)
+  if (connectButton) {
     connectButton.textContent = session.id ? tr("연결 끊기") : tr("연결");
+    connectButton.classList.toggle("primary", !session.id);
+  }
   if (sendButton) sendButton.disabled = !session.connected;
   if (countNode) {
     const count = session.events.filter((item) =>
@@ -1476,7 +1493,7 @@ function realtimeRequestView(col, r) {
         session.id ? tr("연결 끊기") : tr("연결"),
         () => action(() => toggleRealtimeConnection(col, r)),
         {
-          class: "realtime-connect-button",
+          class: session.id ? "realtime-connect" : "realtime-connect primary",
           "data-role": "realtime-connect",
           title: tr("연결 전환 · ⌘Enter"),
         },
@@ -1652,6 +1669,7 @@ function realtimeRequestView(col, r) {
       ),
     ),
     log,
+    el("p", { class: "empty-response", "data-role": "realtime-empty", text: realtimeEmptyText(session, r.type) }),
   );
 
   if (r.type === "websocket") {
@@ -1735,6 +1753,7 @@ function sendButton(col, r) {
         : sendRequest(col, r),
     {
       id: "sendRequest",
+      class: "primary",
       disabled: busy && !mine,
       title: mine
         ? tr("요청 취소")
@@ -1843,6 +1862,7 @@ function requestView(col, r) {
             mark(col);
             render();
           },
+          { "aria-label": tr("본문 형식") },
         ),
         r.bodyType === "form-urlencoded"
           ? null
@@ -2129,8 +2149,8 @@ function responseView(col, r) {
           ...(r.openapi || Object.keys(r.responses || {}).length
             ? [["schema", "Schema"]]
             : []),
-          ["history", tr("History")],
-          ["console", tr("Console")],
+          ["history", "History"],
+          ["console", "Console"],
         ],
         tab,
         showTab,
@@ -2956,7 +2976,7 @@ function runnerView(col) {
           render();
         }, { disabled: busy, "data-remove-step": step.id }),
         el("span", {
-          class: "result " + (!result || result.cancelled ? "pending" : runFailed(result) ? "error" : "metrics"),
+          class: "result " + (!result || result.cancelled ? "pending" : runFailed(result) ? "error" : "ok"),
           text: result?.cancelled
             ? tr("취소됨")
             : result
@@ -3121,7 +3141,7 @@ function gitView(col) {
         button(tr("새 저장소 만들기"), () => createGitRepositoryDialog({
           collectionId: col.id, api, modal, status,
           onCreated(info) { gitInfo.set(col.id, info); render(); },
-        }), { id: "gitCreateRepository", class: "primary" }),
+        }), { id: "gitCreateRepository", class: info ? "" : "primary" }),
         button(tr("저장소 폴더 열기"), () =>
           action(async () => {
             const r = await api["git-open"](col.id);
@@ -3149,12 +3169,6 @@ function gitView(col) {
         text: tr`지난번에 연결한 저장소를 열지 못했습니다. ${gitErrors.get(col.id)}` }));
     return root;
   }
-  root.append(el("h3",{text:tr("최근 컬렉션 커밋")}),
-    info.commits?.length
-      ? el("ul", { class: "commit-list" }, info.commits.map((commit) =>
-          el("li", {}, el("code", { text: commit.hash }), el("span", { text: commit.message }))))
-      : el("p", { class: "muted", text: tr("아직 커밋이 없습니다.") }));
-
   root.append(
     el("p", { text: tr`브랜치: ${info.branch}` }),
     el("pre", {
@@ -3187,6 +3201,11 @@ function gitView(col) {
       text: tr("open-api.collection.json만 커밋합니다. 스테이징한 다른 파일은 그대로 둡니다. Push와 Pull은 쓰던 Git 도구로 하세요."),
     }),
   );
+  root.append(el("h3",{text:tr("최근 컬렉션 커밋")}),
+    info.commits?.length
+      ? el("ul", { class: "commit-list" }, info.commits.map((commit) =>
+          el("li", {}, el("code", { text: commit.hash }), el("span", { text: commit.message }))))
+      : el("p", { class: "muted", text: tr("아직 커밋이 없습니다.") }));
   return root;
 }
 async function commitDialog(col) {

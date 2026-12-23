@@ -591,7 +591,7 @@ function showNetworkMenu(event, entry) {
       disabled: !entry.response?.status || entry.response?.bodyTruncated,
     }),
     button(tr("cURL 복사"), () => copy(curlFor(entry), tr("cURL을 복사했습니다."))),
-  ], { x: event.clientX, y: event.clientY });
+  ], event);
 }
 function renderPanel() {
   updateNetworkButton();
@@ -615,12 +615,12 @@ function renderPanel() {
           renderList();
         },
       }),
-      h("select", { onChange: (event) => { network.method = event.target.value; renderPanel(); } },
+      h("select", { "aria-label": tr("메서드 필터"), onChange: (event) => { network.method = event.target.value; renderPanel(); } },
         ["ALL", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"].map((value) =>
           h("option", { value, text: value === "ALL" ? tr("모든 메서드") : value, selected: network.method === value ? "selected" : null }),
         ),
       ),
-      h("select", { onChange: (event) => { network.status = event.target.value; renderPanel(); } },
+      h("select", { "aria-label": tr("응답 상태 필터"), onChange: (event) => { network.status = event.target.value; renderPanel(); } },
         ["ALL", "2xx", "3xx", "4xx", "5xx", "ERR"].map((value) =>
           h("option", { value, text: value === "ALL" ? tr("모든 상태") : value, selected: network.status === value ? "selected" : null }),
         ),

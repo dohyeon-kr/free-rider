@@ -4,7 +4,6 @@ import { openMenu } from "./menu.js";
 import { modal, showError, status } from "./dialog.js";
 import { tr } from "../i18n.mjs";
 
-const api = window.client;
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const allTabs = () => [...document.querySelectorAll("#workTabs .work-tab")];
@@ -150,7 +149,7 @@ function openTabMenu(event, tab) {
       closeTabs(saved);
     }),
     menuButton(tr("모든 탭 닫기"), () => showBatchCloseDialog(allTabs(), tr("모든 탭 닫기"))),
-  ], { x: event.clientX, y: event.clientY });
+  ], event);
 }
 
 function installTabMenu() {

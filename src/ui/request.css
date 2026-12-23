@@ -7,7 +7,7 @@
 .urlbar { display: flex; align-items: center; gap: 8px; flex: none; min-width: 0; padding: 6px var(--inset) 14px; }
 .urlbar > :is(input, button), .urlbar #httpMethod { min-height: 44px; }
 #requestUrl { flex: 1; font: 14px/1.4 var(--mono); text-overflow: ellipsis; }
-#sendRequest, .realtime-connect-button { min-width: 96px; }
+#sendRequest, .realtime-connect { min-width: 96px; }
 .method-picker { position: relative; flex: none; width: 112px; }
 #httpMethod { width: 100%; font: 600 var(--text)/1.4 var(--mono); color: var(--ok); }
 .method-picker[data-method="POST"] #httpMethod { color: var(--warn); }
@@ -62,10 +62,9 @@
 .metrics.pending b { color: var(--mute); }
 .layout-toggle { margin-left: auto; }
 .response-tools .icon-button { margin-right: -12px; }
-.horizontal .response-toolbar { flex-wrap: wrap; gap: 6px 8px; height: auto; padding-block: 12px 8px; }
-.horizontal .metrics { width: 100%; }
-.horizontal .response-toolbar .subtabs { margin-left: -11px; }
-.response-pane.waiting > :not(.response-toolbar) { opacity: 0.55; }
+.horizontal .response-toolbar { flex-wrap: wrap; gap: 6px 16px; height: auto; padding-block: 8px; }
+.horizontal .response-toolbar .subtabs { order: 1; width: calc(100% + 16px); margin-inline: -8px; }
+.response-pane.waiting > :not(.response-toolbar, .empty-response) { opacity: 0.6; }
 
 .response-body, .header-list, .execution-logs, .response-schema { flex: 1; min-height: 60px; margin: 0; overflow: auto; }
 .response-body { padding: 6px var(--inset) 16px; font: var(--text)/1.7 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; }
@@ -105,7 +104,7 @@
 .schema-block-heading, .schema-response-heading, .schema-heading-meta, .schema-node-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .schema-block-heading { justify-content: space-between; margin-bottom: 6px; }
 .schema-response-heading strong { color: var(--ok); font-family: var(--mono); }
-.parameter-schema-row { display: grid; grid-template-columns: minmax(120px, 1fr) 64px minmax(110px, 0.8fr) 64px; align-items: baseline; gap: 2px 12px; padding: 7px 0; border-top: 1px solid var(--line); }
+.parameter-schema-row { display: grid; grid-template-columns: minmax(80px, 1fr) minmax(48px, 0.4fr) minmax(56px, 0.7fr) auto; align-items: baseline; gap: 2px 10px; padding: 7px 0; border-top: 1px solid var(--line); }
 .parameter-schema-row:first-child { border-top: 0; }
 .parameter-description { grid-column: 1 / -1; }
 .schema-node { min-width: 0; margin-top: 6px; }
@@ -123,17 +122,17 @@
 .realtime-request-state.ok { color: var(--ok); }
 .realtime-request-state.pending { color: var(--warn); }
 .realtime-request-state.error { color: var(--bad); }
-/* Once connected, the main action is no longer to connect. */
-.realtime-request-state:is(.ok, .pending) ~ .realtime-connect-button:enabled { background: transparent; border-color: var(--line-strong); color: var(--ink); font-weight: 500; }
-.realtime-request-layout { display: grid; grid-template-columns: minmax(280px, 0.8fr) minmax(0, 1.2fr); flex: 1; min-height: 0; }
+.realtime-request-layout { display: grid; grid-template-columns: minmax(330px, 0.8fr) minmax(0, 1.2fr); flex: 1; min-height: 0; }
 .realtime-config-pane { border-right: 1px solid var(--line); }
 .realtime-setting { width: fit-content; }
 .realtime-request-dashboard { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); }
 .realtime-dashboard-toolbar { display: flex; align-items: center; gap: 16px; flex: none; min-height: 44px; padding: 0 var(--inset); border-bottom: 1px solid var(--line); }
+.realtime-dashboard-toolbar > * { flex: none; }
 .realtime-dashboard-toolbar strong { font-weight: 600; }
-.realtime-count { margin-right: auto; color: var(--mute); font-size: var(--small); }
+.realtime-count { flex: 0 1 auto; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mute); font-size: var(--small); }
 .realtime-dashboard-toolbar .text-button { color: var(--soft); }
 .realtime-request-log { flex: 1; min-height: 100px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.realtime-request-log:empty, .realtime-request-log:not(:empty) + .empty-response { display: none; }
 .realtime-request-event { padding: 8px var(--inset); border-bottom: 1px solid var(--line); }
 .realtime-request-event-meta { display: flex; align-items: center; gap: 8px; color: var(--mute); font-size: var(--small); }
 .realtime-direction svg.lucide { width: 13px; height: 13px; }
@@ -147,7 +146,8 @@
 @media (max-width: 1100px) {
   .vertical .reason, .openapi-pill { display: none; }
   .response-toolbar { gap: 10px; }
-  .response-toolbar .subtabs button { padding: 0 9px; }
+  :is(.horizontal, .realtime-config-pane) .subtabs { gap: 0; }
+  :is(.horizontal, .realtime-config-pane) .subtabs button { padding: 0 6px; }
 }
 @media (max-height: 720px) {
   .request-heading { min-height: 38px; padding-top: 4px; }
