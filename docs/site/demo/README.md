@@ -23,7 +23,7 @@ The app screens on the landing page are the desktop app's own renderer in sandbo
 | `view` | Screen | Step pressed once when it comes into view |
 | --- | --- | --- |
 | `request` (default) | Request and response | Send |
-| `spec` | OpenAPI change review | Sync specification |
+| `spec` | OpenAPI change review | Sync spec |
 | `git` | Collection diff | Commit, which opens the dialog without committing |
 | `ride` | Requests run in order | Run |
 

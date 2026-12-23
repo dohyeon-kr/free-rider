@@ -9,7 +9,7 @@ Free Rider runs a local HTTP server that returns OpenAPI-based mock JSON for sel
 3. Switch endpoints to **Mock** or keep them as **Proxy**.
 4. Select **Generated from schema**, **OpenAPI example** or **Custom** as the response mode, then check it with **Preview and validate response**.
 5. Click **Start** and point your frontend base URL to http://127.0.0.1:4010 (or the displayed local URL).
-6. Click **Save** to persist rules and local configuration.
+6. Click **Save all** to persist rules and local configuration.
 
 Endpoints without explicit rules proxy by default. Changing the active environment also reconfigures the running Mock server's Upstream; existing explicit overrides remain unchanged. If `baseUrl` is missing or points back to the Mock/MCP server, starting or updating the proxy fails with a configuration error.
 
@@ -50,7 +50,7 @@ Mock and Proxy calls from external clients are listed in **Track** with origin l
 3. Choose a target collection. Matching OpenAPI operations use their route template (for example, /users/{id}) instead of a recorded literal ID path.
 4. Review the sanitized JSON and edit it if needed. Credential-looking keys are replaced with [redacted]; inspect other personal or secret values manually.
 5. Use **Validate schema** before adding. Replacing an existing rule requires an explicit overwrite checkbox.
-6. Click **Add mock rule**, then use the application's main **Save** button to persist workspace changes. Active rules in the same collection are refreshed immediately when possible.
+6. Click **Add mock rule**, then use the app's **Save all** button to persist workspace changes. Active rules in the same collection are refreshed immediately when possible.
 
 Truncated, non-JSON, invalid or bodyless responses are not captured. The original Track entry is never modified; URL query parameters are excluded from the new rule.
 

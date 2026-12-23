@@ -128,7 +128,7 @@ Environment values are read-only in scripts.
 const apiKey = ctx.env.get('API_KEY')
 ```
 
-Returns `undefined` when no value exists. From 0.39.0, it also returns `undefined` for a variable switched off in the `Environment variables` screen.
+Returns `undefined` when no value exists. It also returns `undefined` for a variable switched off in the `Environments` screen.
 
 ## `ctx.vars`
 
@@ -160,7 +160,7 @@ ctx.vars.delete('accessToken')
 
 ## `ctx.log(...args)`
 
-Writes a log entry to the response console.
+Writes a log entry to the response's Console tab.
 
 ```js
 ctx.log('HTTP', res.status, { url: req.url })

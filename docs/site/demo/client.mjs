@@ -108,7 +108,7 @@ export function createDemoClient({ delay = 420, onEvent = () => {}, copy, view =
       const usedOff = off.find(name => !Object.hasOwn(values, name) &&
         [request.url, request.authConfig?.token, ...rows(request.query).map(row => row.enabled !== false && row.value)]
           .some(text => String(text || '').includes(`{{${name}}}`)));
-      if (usedOff) return respond(400, { error: 'variable_off', message: `${usedOff} is switched off in ${environment.name}. Turn it on in Environment variables.` });
+      if (usedOff) return respond(400, { error: 'variable_off', message: `${usedOff} is switched off in ${environment.name}. Turn it on in Environments.` });
       let url;
       try { url = new URL(resolve(request.url)); }
       catch { return respond(400, { error: 'invalid_url', message: 'Use {{baseUrl}} and a sample endpoint.' }); }

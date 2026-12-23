@@ -100,7 +100,7 @@ If there are unsaved changes, Free Rider asks before closing or reloading.
 
 The tab context menu can close the current tab, other tabs, saved tabs, or all tabs.
 
-A collection can be deleted from its menu. After you delete the last one, Free Rider offers to create a new collection or import a file.
+To delete a collection, open the ⋯ menu next to its name in the list and choose **Delete collection**. After you delete the last one, Free Rider offers to create a new collection or import a file.
 
 ### Delete a folder
 
@@ -108,14 +108,14 @@ A collection can be deleted from its menu. After you delete the last one, Free R
 
 ### Export a collection
 
-**Export collection** in the collection menu saves a collection to a file you can share. Environment variables are included by name only, without values. Secrets typed directly into a request's Auth, Headers, Params, Vars, or Form are blanked too, and the dialog lists them before you export. The values in the app do not change. To include them, select **Include secret values as they are**.
+**Export collection** in the ⋯ menu next to a collection's name in the list saves a collection to a file you can share. Environment variables are included by name only, without values. Secrets typed directly into a request's Auth, Headers, Params, Vars, or Form are blanked too, and the dialog lists them before you export. The values in the app do not change. To include them, select **Include secret values as they are**.
 
 Values written directly in URLs, Bodies, Interceptor code, or Mock response bodies are exported as they are, so replace them with variables such as <code v-pre>{{TOKEN}}</code> first. Saving to a Git repository follows the [same rules](./git.md#values-excluded-from-shared-files).
 
-## Responses and console
+## Responses and Console
 
 The Body tab of the response area displays the server response. If no response arrives, the same place shows **No response received** with the reason, and **Open Console** opens the details. If the response arrived but an Interceptor failed, the error appears above the response. A request you cancel is shown as **Cancelled**, not as a failure.
 
-Script logs appear in the console tab. Free Rider reads response bodies up to **10MB**.
+Script logs appear in the Console tab. Free Rider reads response bodies up to **10MB**.
 
 The network timeout is **30 seconds**. HTTP redirects are not followed automatically and are treated as errors.

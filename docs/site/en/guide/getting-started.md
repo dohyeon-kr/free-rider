@@ -56,7 +56,7 @@ A single `Send` uses the **currently edited content**. Ride uses the **saved req
 
 ## Use variables
 
-Create a value such as `BASE_URL=https://api.example.com` in the `Environment variables` screen and reference it in URLs or headers using braces.
+Create a value such as `BASE_URL=https://api.example.com` in the `Environments` screen and reference it in URLs or headers using braces.
 
 ```text
 {{BASE_URL}}/v1/users
