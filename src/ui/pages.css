@@ -1,0 +1,138 @@
+/* Every screen that is not a request: overview, environments, Ride, Mock, Git, OpenAPI, scripts. */
+.view-inner { display: grid; align-content: start; gap: 16px; min-width: 0; padding: var(--gap); }
+.view-inner > * { min-width: 0; }
+.view-inner > button { justify-self: start; }
+.view-inner > .subtabs { margin-left: -8px; }
+.page-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; min-height: var(--control); }
+.view-inner > .page-heading > h2, .view-inner > :is(h1, h2:first-child, .subtabs + h2) { font-size: var(--title); letter-spacing: -0.01em; }
+
+/* Nothing here yet */
+.empty-start { display: grid; align-content: center; justify-content: center; justify-items: start; gap: 8px; min-height: 100%; padding: var(--gap); }
+.empty-start h1 { font-size: 24px; }
+.empty-start > p { color: var(--soft); }
+.empty-start > button { margin-top: 8px; }
+.choices { display: grid; grid-template-columns: repeat(3, minmax(0, 210px)); gap: 12px; margin-top: 24px; }
+.choice { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 16px; padding: 18px; border-radius: 10px; text-align: left; white-space: normal; }
+.choice .icon { width: 32px; height: 32px; border-radius: var(--radius); background: var(--sel); color: var(--soft); }
+.choice.lead .icon { background: var(--lime); color: var(--on-lime); }
+.choice svg.lucide { width: 20px; height: 20px; }
+.choice > span:last-child { display: grid; gap: 5px; }
+.choice strong { font-weight: 600; }
+.choice small { color: var(--mute); font-size: var(--small); }
+
+/* Overview */
+.overview-grid { display: grid; grid-template-columns: minmax(250px, 0.9fr) minmax(300px, 1.3fr); gap: 40px; padding-top: 8px; }
+.overview-grid > div { min-width: 0; }
+.overview-grid h1 { margin-bottom: 14px; }
+.overview-item { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.overview-item > div:last-child { display: grid; justify-items: start; gap: 2px; }
+.overview-item p { color: var(--mute); }
+.overview-icon { align-self: start; padding-top: 2px; color: var(--mute); }
+.documentation { display: grid; align-content: start; justify-items: start; gap: 8px; }
+.documentation h3 { margin-top: 14px; }
+.documentation :is(p, li) { color: var(--soft); line-height: 1.7; white-space: pre-wrap; }
+.documentation ul { margin: 0; padding-left: 18px; }
+.collection-description { min-height: 280px; }
+
+/* Environments */
+.env-layout { display: grid; grid-template-columns: 200px minmax(0, 860px); gap: var(--gap); padding-top: 20px; border-top: 1px solid var(--line); }
+.env-list { display: grid; align-content: start; gap: 2px; min-width: 0; }
+.env-list h3 { padding: 0 8px 6px; color: var(--mute); font-size: var(--small); font-weight: 500; }
+.env-list button { display: block; width: 100%; min-height: var(--row); padding: 0 8px; border-color: transparent; color: var(--soft); text-align: left; overflow: hidden; text-overflow: ellipsis; }
+.env-list button.active { background: var(--sel); color: var(--ink); font-weight: 500; }
+.env-details { display: grid; align-content: start; justify-items: start; gap: 12px; min-width: 0; }
+.env-details > :is(.page-heading, div, textarea) { width: 100%; }
+.env-details > textarea { min-height: 180px; }
+
+/* Ride */
+.ride-toolbar select { width: 220px; }
+.ride-summary { display: flex; align-items: center; gap: 10px; width: fit-content; padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--radius); }
+.ride-summary strong { color: var(--soft); }
+.ride-summary.passed strong { color: var(--ok); }
+.ride-summary.failed strong { color: var(--bad); }
+.run-item { display: flex; align-items: center; gap: 10px; min-height: 44px; border-bottom: 1px solid var(--line); }
+.run-item .method { width: 52px; }
+.run-item .result { margin-left: auto; font-family: var(--mono); font-size: var(--small); white-space: nowrap; }
+.run-item .result.ok { color: var(--ok); }
+.ride-step { gap: 6px; margin-block: -8px; }
+.ride-step > button:not(.text-button) { min-height: 30px; padding: 0 8px; border-color: transparent; color: var(--soft); }
+.ride-step > button[data-lucide] { width: 30px; padding: 0; flex: none; }
+.ride-step > .text-button { flex: 0 1 260px; min-width: 0; margin-right: 8px; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.ride-step-index { width: 20px; color: var(--mute); text-align: right; }
+.ride-insert-palette > input { width: 100%; }
+.endpoint-picker { max-height: min(420px, 50vh); overflow: auto; border-top: 1px solid var(--line); }
+.endpoint-insert-item { width: 100%; padding: 0 8px; border-width: 0 0 1px; border-radius: 0; text-align: left; justify-content: flex-start; }
+.endpoint-insert-item:focus-visible { outline-offset: -2px; }
+.endpoint-insert-name { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.endpoint-insert-item small { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--mute); font-size: var(--small); }
+.insert-hint { margin-left: auto; color: var(--info); font-size: var(--small); }
+
+/* Git */
+#dialogContent .git-create-form { overflow-wrap: anywhere; }
+.git-create-path { display: grid; gap: 6px; min-width: 0; }
+.git-create-path > span { color: var(--soft); font-size: var(--small); }
+.git-create-path code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.commit-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.commit-list li { display: flex; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.commit-list code { color: var(--mute); }
+
+/* OpenAPI review */
+[data-view="spec"] > h2 { margin-top: 8px; }
+.spec-auth { display: grid; gap: 12px; }
+.spec-auth > div:not(.field) { display: grid; gap: 12px; }
+.sync-review { display: grid; gap: 12px; min-width: 0; padding-top: 16px; border-top: 1px solid var(--line); }
+.sync-review > button { justify-self: start; }
+.sync-row { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.sync-row > input { margin-top: 4px; }
+.sync-change { flex: 1; min-width: 0; }
+.sync-change summary { cursor: pointer; overflow-wrap: anywhere; }
+.sync-conflict { margin-left: 12px; color: var(--bad); font-size: var(--small); }
+.sync-conflict:empty { display: none; }
+.sync-field { display: grid; justify-items: start; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.sync-field ul { margin: 0; padding-left: 18px; }
+.sync-values { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }
+.sync-values > div { min-width: 0; padding: 10px 12px; border-radius: var(--radius); background: var(--field); }
+.sync-values small { color: var(--mute); font-size: var(--small); }
+.sync-review pre { max-height: 280px; margin: 4px 0 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+
+/* Mock server */
+.mock-server-view { max-width: calc(960px + 2 * var(--gap)); }
+.mock-card { display: grid; gap: 14px; min-width: 0; padding-top: 18px; border-top: 1px solid var(--line); }
+.mock-card > button { justify-self: start; }
+.mock-server-head, .mock-rule-head, .mock-scenarios-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; min-height: var(--control); }
+.mock-server-head > div:first-child { display: flex; align-items: baseline; gap: 10px; }
+.mock-server-head strong { color: var(--mute); font-weight: 500; }
+.mock-server-head strong[data-on="true"] { color: var(--ok); }
+.mock-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.mock-settings { display: grid; grid-template-columns: 130px minmax(200px, 1fr) minmax(200px, 1fr); gap: 12px; }
+.mock-settings code { display: flex; align-items: center; min-height: var(--control); overflow-wrap: anywhere; color: var(--soft); }
+.mock-rule-search { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.mock-rule-search input { flex: 1; min-width: 190px; max-width: 420px; }
+.mock-rule-search input:placeholder-shown + .text-button { visibility: hidden; }
+.mock-search-count { margin-left: auto; color: var(--mute); font-size: var(--small); }
+.mock-rule { display: grid; gap: 12px; min-width: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); }
+.mock-rule > button, .mock-scenario > button { justify-self: start; }
+.mock-rule .field { max-width: none; }
+.mock-rule-head > code { overflow-wrap: anywhere; font-weight: 500; }
+.mock-rule-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.mock-rule textarea { min-height: 96px; }
+.mock-scenarios-heading { padding-top: 10px; border-top: 1px solid var(--line); }
+.mock-scenario { display: grid; gap: 12px; min-width: 0; padding-top: 12px; border-top: 1px solid var(--line); }
+.mock-preview { max-height: 320px; margin: 0; padding: 12px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: var(--radius); background: var(--field); line-height: 1.6; }
+.mock-message { color: var(--soft); font-size: var(--small); }
+.mock-message:empty { display: none; }
+.mock-capture-summary { font-weight: 600; overflow-wrap: anywhere; }
+.mock-capture-editor { max-height: 36vh; }
+
+/* Scripts */
+[data-view="scripts"] .field { max-width: 960px; }
+[data-view="scripts"] .code-block { max-width: 960px; }
+.script-reference-toolbar { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; max-width: 960px; margin-top: 8px; }
+.script-reference-status { margin-right: auto; color: var(--mute); font-size: var(--small); }
+
+@media (max-width: 1100px) {
+  .env-layout { grid-template-columns: 150px minmax(0, 1fr); gap: 20px; }
+  .overview-grid { gap: 28px; }
+  .mock-settings { grid-template-columns: 130px minmax(0, 1fr); }
+  .mock-settings .field:last-child { grid-column: 1 / -1; }
+}

@@ -566,8 +566,10 @@ function createWindow() {
     height: 940,
     minWidth: 950,
     minHeight: 650,
-    backgroundColor: "#1b1b1b",
+    backgroundColor: "#131415",
     titleBarStyle: "hiddenInset",
+    // Centred in the 48px bar and the 76px menu of style.css.
+    trafficLightPosition: { x: 12, y: 17 },
     title: "Free Rider",
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),

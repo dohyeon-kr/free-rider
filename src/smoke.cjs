@@ -17,7 +17,7 @@ async function start() {
   await fs.writeFile(specPath,JSON.stringify({openapi:"3.0.3",info:{title:"File fixture",version:"1"},paths:{"/file-test":{get:{summary:"File endpoint",responses:{"200":{description:"OK"}}}}}}));
   server = http.createServer((req, res) => {
     res.setHeader("Content-Type", "application/json");
-    if (require("./spec-auth-smoke.cjs").serve(req, res)) return;
+    if (require("./spec-auth-smoke.cjs").serve(req, res) || require("./request-screen-smoke.cjs").serve(req, res)) return;
     if (req.url === "/spec") return res.end(JSON.stringify({
       openapi:"3.0.3",info:{title:"Fixture",version:"1"},
       servers:[{url:"/api"}],paths:{"/review-test":{get:{summary:"Review fixture",responses:{"200":{description:"OK"}}}}}
@@ -141,10 +141,9 @@ async function run(win) {
     throw Error("Collection export menu action failed");
   await js(`document.querySelector('#dialogCancel').click()`);
   await js(`document.querySelector('#tree .tree-row .more').click()`);
-  await poll(() => js(`document.querySelector('#dialog').open`));
-  if (!(await js(`!!document.querySelector('#dialogContent [data-collection-actions]') && [...document.querySelectorAll('#dialogContent button')].some(b=>b.textContent==='컬렉션 삭제')`)))
+  if (!(await js(`document.querySelector('#itemMenu')?.matches(':popover-open') && [...document.querySelectorAll('#itemMenu button')].some(b=>b.textContent==='컬렉션 삭제')`)))
     throw Error("Collection delete action missing");
-  await js(`document.querySelector('#dialogCancel').click()`);
+  await js(`document.querySelector('#itemMenu').hidePopover()`);
   await js(`document.querySelector('#collectionHome').click(); [...document.querySelectorAll('.overview-item button')].find(b=>b.textContent==='Interceptors 설정').click(); const view=document.querySelector('[data-view=scripts]');view.querySelector('input[type=checkbox]').click();const before=view.querySelector('[aria-label="Before Request Interceptor"]');before.value='req.headers.set("X-Global", "active");ctx.log("collection-before");';before.dispatchEvent(new Event('input',{bubbles:true}));const after=view.querySelector('[aria-label="After Response Interceptor"]');after.value='ctx.log("collection-after");';after.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#collectionHome').click()`);
   await js(`document.querySelector('#collectionHome').click(); [...document.querySelectorAll('.overview-item button')].find(b=>b.textContent==='Interceptors 설정').click()`);
   await screenshot("scripts");
@@ -335,6 +334,7 @@ async function run(win) {
   await js(`document.querySelector('#gitButton').click();[...document.querySelectorAll('button')].find(b=>b.textContent==='저장소 폴더 열기').click()`);
   await poll(()=>js(`document.querySelector('[data-view=git]').textContent.includes('최근 컬렉션 커밋')`));
   await screenshot("git");
+  await require("./request-screen-smoke.cjs").run({ js, poll, win, baseUrl });
   await require("./language-smoke.cjs").run({ js, poll, screenshot });
   await require("./git-create-smoke.cjs").run({ js, poll, win, gitPath });
   await require("./spec-auth-smoke.cjs").run({ js, poll, baseUrl, win });

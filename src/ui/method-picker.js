@@ -12,6 +12,7 @@ export function methodPicker(value, onChange) {
   });
   const control = input(value, (next) => {
     onChange(next);
+    paint();
     open();
   }, {
     id: "httpMethod", role: "combobox", "aria-label": tr("HTTP 메서드"),
@@ -43,8 +44,13 @@ export function methodPicker(value, onChange) {
     control.setAttribute("aria-expanded", "false");
     control.removeAttribute("aria-activedescendant");
   }
+  // Its color follows what is written.
+  function paint() {
+    picker.dataset.method = control.value.trim().toUpperCase();
+  }
   function choose(method) {
     control.value = method;
+    paint();
     onChange(method);
     close();
   }
@@ -73,5 +79,7 @@ export function methodPicker(value, onChange) {
     list.scrollTop = 0;
     control.setAttribute("aria-expanded", "true");
   }
-  return el("div", { class: "method-picker" }, control, list);
+  const picker = el("div", { class: "method-picker" }, control, list);
+  paint();
+  return picker;
 }

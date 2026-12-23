@@ -32,7 +32,7 @@ export function specAuthEditor(initial = { type: "none" }, onChange = () => {}) 
 
   draw();
   return {
-    element: el("div", { "data-spec-auth": "" }, field(tr("명세를 받을 때 쓸 인증"), type), details),
+    element: el("div", { class: "spec-auth", "data-spec-auth": "" }, field(tr("명세를 받을 때 쓸 인증"), type), details),
     value: () => structuredClone(auth),
     reset() {
       auth = { type: "none" };

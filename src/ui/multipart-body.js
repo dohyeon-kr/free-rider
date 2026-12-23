@@ -153,7 +153,7 @@ function renderEditor(root, textarea, config) {
         valueCell.append(value);
       }
 
-      const remove = makeButton("×", tr("필드 삭제"), () => {
+      const remove = makeButton("", tr("필드 삭제"), () => {
         if (part.kind === "file") {
           availability.delete(part.id);
           api["request-file-release"](part.id).catch(() => {});
@@ -161,8 +161,9 @@ function renderEditor(root, textarea, config) {
         config.parts = config.parts.filter((candidate) => candidate !== part);
         save();
         drawRows();
-      }, "multipart-remove");
+      }, "multipart-remove icon-button");
       remove.setAttribute("aria-label", tr("multipart 필드 삭제"));
+      remove.dataset.lucide = "x";
 
       row.append(enabled, kind, key, valueCell, remove);
       rows.append(row);

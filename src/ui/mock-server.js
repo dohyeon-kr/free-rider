@@ -98,7 +98,8 @@ export function mockServerView(col,{state,mark,render,status,modal}){
     try{
       const next=await api["mock-state"]();runtime=next;
       if(running.isConnected){
-        running.textContent=next.enabled?(next.collectionId===col.id?tr("● 실행 중"):tr("다른 컬렉션 실행 중")):tr("○ 중지됨");
+        running.textContent=next.enabled?(next.collectionId===col.id?tr("실행 중"):tr("다른 컬렉션 실행 중")):tr("멈춤");
+        running.dataset.on=String(!!next.enabled&&next.collectionId===col.id);
         startServer.disabled=!!next.enabled&&next.collectionId===col.id;
         stopServer.disabled=!next.enabled;
       }
@@ -149,7 +150,7 @@ export function mockServerView(col,{state,mark,render,status,modal}){
       el("p",{class:"hint",text:tr("기본 규칙은 항상 사용됩니다. 선택한 시나리오의 규칙은 같은 경로의 기본 규칙보다 우선합니다. 편집 중인 프로필을 서버에 적용하려면 '실행 서버에 적용'을 누르세요.")}),
       field(tr("새 시나리오 이름"),input("",v=>{newScenarioName=v;},{placeholder:tr("예: 로그인 실패, 느린 서버")})),
       el("div",{class:"mock-actions"},
-        button(tr("+ 시나리오 생성"),()=>{
+        button(tr("새 시나리오"),()=>{
           const name=newScenarioName.trim();
           if(!name||name.length>100){setMessage(tr("시나리오 이름은 1~100자여야 합니다."));return;}
           const id=crypto.randomUUID();
@@ -177,7 +178,7 @@ export function mockServerView(col,{state,mark,render,status,modal}){
     ),
     el("section",{class:"mock-card"},
       el("div",{class:"mock-server-head"},el("h2",{text:editorScenarioId?"Scenario Rules":"Endpoint Rules"}),
-        button(tr("+ 사용자 정의 경로"),()=>{
+        button(tr("경로 추가"),()=>{
           const existing=new Set(col.mock.rules.map(r=>r.method+" "+r.path));
           let path="/new-endpoint",n=1;
           while(existing.has("GET "+path))path="/new-endpoint-"+(++n);
@@ -294,7 +295,7 @@ export function mockServerView(col,{state,mark,render,status,modal}){
         panel.append(
           el("div",{class:"mock-scenarios-heading"},
             el("strong",{text:tr("조건별 응답")}),
-            button(tr("+ 조건 추가"),()=>{
+            button(tr("조건 추가"),()=>{
               const serial=col.mock.rules.filter(r=>r.method===method&&r.path===path&&(r.scenarioId||"")===editorScenarioId).length+1;
               const available=Object.keys(request?.responses||{}).find(code=>/^[2-5]\d\d$/.test(code));
               col.mock.rules.push({

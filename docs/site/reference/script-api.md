@@ -160,7 +160,7 @@ ctx.vars.delete('accessToken')
 
 ## `ctx.log(...args)`
 
-응답 콘솔에 로그를 남깁니다.
+응답의 Console 탭에 로그를 남깁니다.
 
 ```js
 ctx.log('HTTP', res.status, { url: req.url })

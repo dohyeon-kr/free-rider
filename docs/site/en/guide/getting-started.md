@@ -43,8 +43,8 @@ Free Rider uses Electron 44 and therefore requires macOS 13 Ventura or later. Au
 
 ## Send your first request
 
-1. In the sidebar, choose `+` for an empty collection or `Start from OpenAPI`.
-2. Add a request with `+ Request` at the top or `+` in the tab bar.
+1. Open the `Collection menu` (⋯), choose `New collection`, then select `Start with an empty collection` or `Start from OpenAPI`.
+2. Add a request with `+` next to the request search box or in the tab bar.
 3. Enter an HTTP method and absolute URL.
 4. Configure Params / Headers / Body / Auth / Vars / Docs as needed.
 5. Run the current editor state with `Send`.

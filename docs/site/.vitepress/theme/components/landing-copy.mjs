@@ -49,7 +49,7 @@ const copy = {
       storage: '내 Mac에 암호화해서 저장해요', network: 'MCP와 Mock Server는 127.0.0.1에서만 연결을 받아요',
       secrets: 'Git으로 공유하는 파일에는 넣지 않아요', tests: '모든 pull request에서 실행해요', signing: 'Developer ID 서명과 Apple 공증을 거쳐야 배포돼요',
     },
-    guides: { requests: 'HTTP, SSE, WebSocket 요청을 보내요.', variables: '환경별로 값을 정하고, 요청 전과 응답 후에 스크립트를 실행해요.', mock: '고른 경로는 가짜 응답을 주고, 나머지는 실제 서버로 보내요.', tests: '상태 코드가 400 미만이고 스크립트 오류가 없으면 PASS예요.' },
+    guides: { requests: 'HTTP, SSE, WebSocket 요청을 보내요.', variables: '환경별로 값을 정하고 켜거나 꺼요. 요청 전과 응답 후에 스크립트도 실행해요.', mock: '고른 경로는 가짜 응답을 주고, 나머지는 실제 서버로 보내요.', tests: '상태 코드가 400 미만이고 스크립트 오류가 없으면 PASS예요.' },
     download: { body: '공식 기능은 모두 무료이고, 유료 요금제는 없어요.', silicon: 'M 시리즈 Mac용이에요', intel: 'Intel 프로세서 Mac용이에요', brew: '터미널에서 cask로 설치해요.', copyFailed: '복사하지 못했어요. 텍스트를 선택해서 직접 복사해 주세요.' },
   },
   en: {
@@ -76,7 +76,7 @@ const copy = {
       storage: 'Encrypted on your Mac', network: 'MCP and Mock Server listen only on 127.0.0.1',
       secrets: 'Left out of the shared Git file', tests: 'Run on every pull request', signing: 'Developer ID signing and Apple notarization required to publish',
     },
-    guides: { requests: 'Send HTTP, SSE and WebSocket requests.', variables: 'Set values per environment and run scripts before a request or after a response.', mock: 'Fake the paths you pick and pass everything else to the real server.', tests: 'A request passes when its status is below 400 and its scripts run without errors.' },
+    guides: { requests: 'Send HTTP, SSE and WebSocket requests.', variables: 'Set values per environment, switch them on or off, and run scripts before a request or after a response.', mock: 'Fake the paths you pick and pass everything else to the real server.', tests: 'A request passes when its status is below 400 and its scripts run without errors.' },
     download: { body: 'Every official feature is free, and there is no paid tier.', silicon: 'M-series Macs', intel: 'Macs with Intel processors', brew: 'Install the cask from your terminal.', copyFailed: 'Copy failed. Select the text and copy it.' },
   },
 }

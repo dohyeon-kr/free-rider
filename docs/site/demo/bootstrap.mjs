@@ -12,8 +12,6 @@ const channel = 'free-rider-demo';
 const query = new URLSearchParams(location.search);
 const locale = query.get('lang') === 'en' ? 'en' : 'ko';
 const view = VIEWS.includes(query.get('view')) ? query.get('view') : 'request';
-// Side by side needs room for both halves; the app's own toggle still switches it.
-const layout = innerWidth >= 1200 ? 'horizontal' : 'vertical';
 const text = locale === 'en' ? {
   ready: 'Sample workspace · Nothing leaves this demo',
   missing: 'This sample request was removed. Reset the demo to restore it.',
@@ -83,7 +81,7 @@ export async function startDemo(scripts) {
     const flight = view === 'request' ? createFlight() : null;
     const samples = ['spec', 'git'].includes(view) ? (await import('./samples.mjs')).default : null;
     window.client = createDemoClient({
-      view, layout, samples, delay: view === 'request' ? 620 : 420,
+      view, samples, delay: view === 'request' ? 620 : 420,
       onEvent: event => {
         // A visitor who already pressed Send does not need the opening one.
         if (event.type === 'request-start') { played = true; flight?.send(); }
