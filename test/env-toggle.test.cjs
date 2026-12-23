@@ -36,13 +36,19 @@ test("a captured token does not bring a switched-off variable back", () => {
 
 test("a request says that the variable is off, not that it is missing", async () => {
   const env = environment();
+  const sent = () => assert.fail("nothing may be sent");
   for (const request of [
     { method: "GET", url: "{{baseUrl}}/{{token}}" },
     { method: "GET", url: "{{baseUrl}}/", headers: { "X-Token": "{{token}}" } },
     { method: "GET", url: "{{baseUrl}}/", query: [{ key: "q", value: "{{token}}" }] },
     { method: "GET", url: "{{baseUrl}}/", auth: true },
+    { method: "GET", url: "{{baseUrl}}/", authConfig: { type: "bearer", token: "" } },
+    { method: "GET", url: "{{baseUrl}}/", authConfig: { type: "basic", username: "me", password: "{{token}}" } },
+    { method: "POST", url: "{{baseUrl}}/", body: '{"t":"{{token}}"}' },
+    { method: "POST", url: "{{baseUrl}}/", bodyType: "form-urlencoded", form: [{ key: "t", value: "{{token}}" }] },
+    { method: "POST", url: "{{baseUrl}}/", bodyType: "multipart", body: JSON.stringify({ __freeRiderMultipart: 1, parts: [{ kind: "text", key: "t", value: "{{token}}" }] }) },
   ])
-    await assert.rejects(execute(request, activeValues(env)), (error) => {
+    await assert.rejects(execute(request, activeValues(env), undefined, undefined, undefined, undefined, sent), (error) => {
       assert.equal(error.missingVariable, "token");
       assert.match(explainOff(error, env).message, /^Local 환경에서 token 변수를 꺼 두어/);
       return true;
