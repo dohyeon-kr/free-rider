@@ -943,8 +943,9 @@ function createMcpServer(options) {
       const { baseline, ...shown } = redactSettings(request);
       return {
         ...shown,
-        // A request made from a spec has no auth of its own until someone sets it.
-        authConfig: shown.authConfig || { type: "inherit" },
+        // Without its own setting a request inherits, except one whose spec asks
+        // for auth: the app sends {{token}} with it.
+        authConfig: shown.authConfig || (request.auth === true ? { type: "bearer", token: "{{token}}" } : { type: "inherit" }),
         environment: environment?.name || "",
         usedVariables: usedVariables(collection, request, environment, capturedFor(collection, environment)),
       };

@@ -255,6 +255,24 @@ test("an OpenAPI document fills a new collection, and removing requests is asked
   assert.match((await app.raw("review_openapi", { collectionId, document: "{" })).text, /./);
 });
 
+test("a request from a spec that asks for auth says that it sends {{token}}, and a login can fill it", async (t) => {
+  const { server, app } = await open(t);
+  const { id: collectionId } = await app.call("set_collection", { title: "Shop from code", baseUrl: server.url });
+  const responses = { 200: { description: "OK" } };
+  const document = JSON.stringify({ openapi: "3.0.3", info: { title: "Shop", version: "1" }, paths: {
+    "/login": { post: { summary: "Log in", responses } },
+    "/orders": { get: { summary: "Orders", security: [{ bearer: [] }], responses } },
+  } });
+  await app.call("apply_openapi_review", { selectedIds: ["*"], reviewId: (await app.call("review_openapi", { collectionId, document })).reviewId });
+  const orders = await app.call("get_request", { collectionId, requestId: "GET /orders" });
+  assert.deepEqual(orders.authConfig, { type: "bearer", token: "{{token}}" });
+  assert.deepEqual(orders.usedVariables.find(({ name }) => name === "token"), { name: "token", source: "missing" });
+  await app.call("set_request", { collectionId, requestId: "POST /login", extract: { token: "$.accessToken" } });
+  const { id: courseId } = await app.call("set_course", { collectionId, name: "Log in first", requestIds: ["POST /login", "GET /orders"], stopOnFailure: true });
+  await app.call("ride_course", { collectionId, courseId });
+  assert.match(server.seen.at(-1).headers.authorization, /^Bearer .+/);
+});
+
 test("Git: a refused commit leaves the file as it was, an allowed one commits only that file", async (t) => {
   let reply = false;
   const { app } = await open(t, { answer: () => reply });

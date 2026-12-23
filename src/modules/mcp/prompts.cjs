@@ -66,7 +66,7 @@ Steps:
 1. Find every route in the code: method, path, path and query parameters, request body fields, auth, and the response of each status the handler can return. Use the code, not guesses. If the repository already has an OpenAPI document, use that.
 2. Find the local address (port) the server listens on, and create the collection with set_collection (title, baseUrl). If one with this title exists, ask before changing it.
 3. Write one OpenAPI 3.0 JSON document for all routes: summary (a short request name), tags (the folder), parameters, requestBody with example values that work, responses with schemas including error responses, and security for routes that need a login. Pass it as document to review_openapi, then apply_openapi_review with selectedIds ["*"].
-4. Fix what OpenAPI cannot say: with set_request, set extract on the login request, and put authConfig {"type":"bearer","token":"{{accessToken}}"} on the collection with set_collection. Requests with security in the document inherit it, so they need no authConfig of their own. Put secrets in environment variables and leave their value for the user.
+4. Fix what OpenAPI cannot say. Requests with security in the document send "Bearer {{token}}", so on the login request set extract with that name, for example {"token":"$.data.accessToken"}, using set_request. If the API wants another kind of auth, set authConfig on those requests. A path parameter keeps its example in query: to use an id from an earlier response, extract it and put {{name}} there. Put secrets in environment variables and leave their value for the user.
 5. If the server is running locally, send the safe GET requests and run check_responses to see whether the document matches the real server. Correct the document, not the server.
 6. Tell the user how many requests you made, in which folders, what you could not work out from the code, and what they need to fill in.`,
   },
@@ -110,7 +110,7 @@ It runs on 2xx responses. The value stays for the same collection and environmen
 ## Requests
 - query, headers, vars and form are rows: [{"key":"page","value":"1","enabled":true}].
 - bodyType is json, text, none, form-urlencoded (rows in form) or multipart. Files for multipart are picked by the user in the app.
-- authConfig: {"type":"inherit"} takes the folder's or collection's auth.
+- authConfig: {"type":"inherit"} takes the folder's or collection's auth. A request made from a spec that asks for auth sends "Bearer {{token}}" until you set authConfig.
 
 ## Scripts (collection interceptors)
 Plain JavaScript function bodies. before runs right before sending, after runs once the response is in.
