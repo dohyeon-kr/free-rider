@@ -19,6 +19,10 @@ const stop = () => {
 };
 for (const name of SIGNALS) process.on(name, stop);
 
+// Whoever reads the output may close it early, as `head` does. Only the text ends then.
+for (const stream of [process.stdout, process.stderr])
+  stream.on("error", (error) => { if (error.code !== "EPIPE") throw error; });
+
 const written = (stream) => new Promise((resolve) => stream.write("", () => resolve()));
 // Something that is still awaited, such as a token, must not keep the process.
 async function end(code) {

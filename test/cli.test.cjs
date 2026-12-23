@@ -377,6 +377,18 @@ test("a signal while a token is awaited ends the process as soon as the report i
   assert.equal(JSON.parse(await fs.readFile(json, "utf8")).state, "stopped");
 });
 
+test("closing the output early, as head does, stops neither the Ride nor the report", { timeout: 20000 }, async (t) => {
+  let run;
+  const { url, seen } = await api(t, { "/first": ({ send }) => { run.child.stdout.destroy(); run.child.stderr.destroy(); setTimeout(() => send(200, {}), 100); }, "/ok": ({ send }) => send(200, {}) });
+  const folder = await project(t, { requests: [request("First", "GET", "/first"), request("Next", "GET", "/ok")], rides: [course("Smoke", ["First", "Next", "Next"])] });
+  const json = path.join(folder, "r.json");
+  run = command(["run", folder, "--env-var", `baseUrl=${url}`, "--reporter-json", json]);
+  t.after(() => run.child.kill("SIGKILL"));
+  assert.equal((await run.ended).code, 0);
+  assert.equal(seen.length, 3);
+  assert.equal(JSON.parse(await fs.readFile(json, "utf8")).passed, 3);
+});
+
 test("after the first signal any other one ends the process at once", { skip: process.platform === "win32", timeout: 10000 }, async (t) => {
   let asked;
   const waiting = new Promise((resolve) => { asked = resolve; });
