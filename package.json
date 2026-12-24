@@ -32,6 +32,9 @@
       "package.json"
     ],
     "asar": true,
+    "electronFuses": {
+      "enableCookieEncryption": true
+    },
     "mac": {
       "icon": "build/icon.icns",
       "target": [

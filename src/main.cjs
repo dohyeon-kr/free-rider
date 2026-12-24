@@ -37,6 +37,8 @@ const { hasAuthOwner } = require("./modules/runner/context.cjs");
 const { TokenStore } = require("./modules/auth/token-store.cjs");
 const { createUpdateController } = require("./modules/update/index.cjs");
 const { LanguagePreference } = require("./modules/language.cjs");
+const { deleteSavedCookies, openCookies } = require("./modules/cookies/index.cjs");
+const { NO_CACHE, removeResponseCache } = require("./modules/response-cache.cjs");
 const { setLanguage, tr } = require("./i18n.mjs");
 // The smoke test must not touch the settings of the person running it.
 const languagePreference = new LanguagePreference(process.argv.includes("--smoke-test")
@@ -57,6 +59,7 @@ let win,
   workspace,
   networkStore,
   apiSession,
+  cookiesKept = true, // Not when there is no key to encrypt them with.
   updater,
   dirty = false,
   started = false,
@@ -318,8 +321,10 @@ handle("cookie-jar", (url) =>
 );
 handle("cookie-clear", async () => {
   await apiSession.clearStorageData({ dataTypes: ["cookies"] });
+  if (!cookiesKept) await deleteSavedCookies(app.getPath("userData"));
   return true;
 });
+handle("cookies-kept", () => cookiesKept);
 handle("cancel", () => controller?.abort());
 handle("clear-tokens", () => {
   runtime.clear();
@@ -635,7 +640,13 @@ app.whenReady().then(async () => {
   if (smokeTest)
     await require("./smoke.cjs").start();
   session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false));
-  apiSession = session.fromPartition(smokeTest ? "free-rider-api-smoke" : "persist:free-rider-api");
+  if (smokeTest) apiSession = session.fromPartition("free-rider-api-smoke", NO_CACHE);
+  else {
+    const { partition, kept } = await openCookies({ app, session, safeStorage });
+    apiSession = session.fromPartition(partition, NO_CACHE);
+    cookiesKept = kept;
+    if (app.isPackaged) removeResponseCache(app.getPath("userData")); // No session has it open, so nothing waits for this.
+  }
   workspace = new WorkspaceStore(
     smokeTest ? require("./smoke.cjs").workspacePath : path.join(app.getPath("userData"), "workspace.enc"),
     safeStorage,

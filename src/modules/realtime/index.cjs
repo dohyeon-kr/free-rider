@@ -278,8 +278,9 @@ class RealtimeManager {
       if (state.closed) break;
       const controller = new AbortController();
       state.controller = controller;
-      const headers = { Accept: "text/event-stream", "Cache-Control": "no-cache", ...state.headers };
-      if (state.lastEventId && !Object.keys(headers).some((key) => key.toLowerCase() === "last-event-id"))
+      const headers = { ...state.headers }, typed = (name) => Object.keys(headers).some((key) => key.toLowerCase() === name);
+      if (!typed("accept")) headers.Accept = "text/event-stream";
+      if (state.lastEventId && !typed("last-event-id"))
         headers["Last-Event-ID"] = state.lastEventId;
       try {
         const response = await this.fetcher(state.url, {

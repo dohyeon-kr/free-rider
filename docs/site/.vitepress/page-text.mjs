@@ -92,6 +92,16 @@ const PAGES = {
       description: 'Connect Claude Code, Codex or Cursor to Free Rider over MCP to create and send API requests. Secrets are hidden, and deletes and commits ask first.',
     },
   },
+  'guide/concurrent-requests': {
+    ko: {
+      title: '같은 API 요청을 동시에 여러 개 보내기',
+      description: '같은 API 요청을 최대 100개까지 동시에 보내 쿠폰, 결제, 재고가 두 번 처리되는지 확인하는 방법이에요. 모두 1,000개까지 이어서 보내며 느려지는지도 봐요.',
+    },
+    en: {
+      title: 'Send the Same API Request Many Times at Once',
+      description: 'Send up to 100 copies of an API request at once to see whether a coupon, payment or stock change happens twice, or keep sending to see if it slows down.',
+    },
+  },
   'guide/test-sse': {
     ko: {
       title: '맥에서 SSE 응답 테스트하기',
