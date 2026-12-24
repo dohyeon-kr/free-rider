@@ -90,7 +90,7 @@ Implicit과 Password 방식은 [더 이상 권장하지 않는 방식](https://w
 
 폴더 이름을 바꾸거나 주소, Client ID, Scope를 고치면 다시 로그인해야 합니다. WebSocket에는 헤더를 넣을 수 없어서 토큰도 보내지 않습니다.
 
-## SSE와 WebSocket
+## SSE와 WebSocket {#sse-websocket}
 
 **새 요청** 창의 **종류**에서 HTTP, SSE, WebSocket 중 하나를 고릅니다. **연결** 또는 <kbd>Cmd</kbd> + <kbd>Enter</kbd>로 연결하고, **연결 끊기**로 닫습니다.
 
@@ -112,6 +112,8 @@ Settings 탭의 **자동 재연결**은 기본으로 켜져 있습니다. SSE는
 이벤트 하나 또는 메시지 하나는 최대 1MB이고, 화면에는 최근 이벤트 300개를 남깁니다.
 
 컬렉션 Interceptors는 SSE와 WebSocket 연결에서 실행되지 않습니다. Ride에는 HTTP 요청만 넣을 수 있습니다.
+
+테스트 서버를 띄워 따라 해 보려면 [맥에서 SSE 응답 테스트하기](./test-sse.md)와 [맥에서 WebSocket 연결 테스트하기](./test-websocket.md)를 보세요.
 
 ## 저장과 탭
 
