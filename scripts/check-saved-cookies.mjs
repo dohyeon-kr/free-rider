@@ -109,14 +109,16 @@ function rows() {
     };
   } finally { db.close(); }
 }
-// Files that hold any value ever sent, also in unused parts and in journals.
-const leaks = () => fs.readdirSync(data, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
-  .map((entry) => path.join(entry.parentPath, entry.name))
-  .filter((name) => { const bytes = fs.readFileSync(name); return marks.some((mark) => bytes.includes(mark)); })
+// Files that hold any of these texts. A running app deletes some files meanwhile.
+const unlessGone = (read, otherwise) => { try { return read(); } catch (error) { if (error.code !== "ENOENT") throw error; return otherwise; } };
+const filesIn = (folder) => unlessGone(() => fs.readdirSync(folder, { withFileTypes: true }), [])
+  .flatMap((entry) => { const name = path.join(folder, entry.name); return entry.isDirectory() ? filesIn(name) : entry.isFile() ? [name] : []; });
+const holding = (texts) => filesIn(data)
+  .filter((name) => { const bytes = unlessGone(() => fs.readFileSync(name), Buffer.alloc(0)); return texts.some((text) => bytes.includes(text)); })
   .map((name) => path.relative(data, name));
+// Any value ever sent, also in unused parts and in journals.
+const leaks = () => holding(marks), answersIn = () => holding([ANSWER]);
 const cache = path.join(path.dirname(file), "Cache");
-const answersIn = () => fs.readdirSync(data, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
-  .map((entry) => path.join(entry.parentPath, entry.name)).filter((name) => fs.readFileSync(name).includes(ANSWER)).map((name) => path.relative(data, name));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 try {
@@ -160,7 +162,15 @@ try {
   app = await start([packaged], "after source");
   check(same(await app.jar(), next), `and all ${next.length} are still there afterwards`);
   await app.stop();
-  check(!fs.readdirSync(data).some((name) => name.startsWith("cookies-to-encrypt")), "the working copy is gone");
+  // The session that encrypted the copy can still write its settings while the folder
+  // is being deleted. That holds no cookies, and the next start deletes it.
+  const work = () => fs.readdirSync(data).filter((name) => name.startsWith("cookies-to-encrypt"));
+  const copies = work().flatMap((name) => fs.readdirSync(path.join(data, name)).map((entry) => `${name}/${entry}`));
+  check(!copies.some((name) => path.basename(name).startsWith("Cookies")) && !leaks().some((name) => name.startsWith("cookies-to-encrypt")), `the working copy is gone ${copies}`);
+  app = await start([packaged], "last");
+  check(same(await app.jar(), next), `all ${next.length} are still there`);
+  await app.stop();
+  check(work().length === 0, `and its folder too ${work()}`);
 } finally {
   server.closeAllConnections();
   server.close();
