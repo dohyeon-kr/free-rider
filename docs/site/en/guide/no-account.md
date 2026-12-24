@@ -1,6 +1,6 @@
 # An API Client Without an Account
 
-Free Rider is an API client for Mac that needs no sign-up and no login. Open it and you can create a request right away. This page covers what that means: where your data stays, when the app goes online and what you give up. It is based on the code of version 0.44.0 and the files that version saved.
+Free Rider is an API client for Mac that needs no sign-up and no login. Open it and you can create a request right away. This page covers what that means: where your data stays, when the app goes online and what you give up. It is based on the code of the app and the files it saved.
 
 <img src="./images/no-account-en.webp" width="1200" height="760" alt="Free Rider, not logged in, after sending a request that returned 200 OK" />
 
@@ -19,12 +19,14 @@ Your data is saved on this Mac in `~/Library/Application Support/open-api-client
 | Collections and environment values | `workspace.enc` | Yes |
 | The last 200 requests | `network-history.enc` | Yes |
 | OAuth tokens | `oauth-tokens.enc` | Yes |
-| Cookies set by APIs | `Partitions/free-rider-api/Cookies` | No |
+| Cookies set by APIs | `Partitions/free-rider-api/Cookies` | Cookie values only |
 | Response cache | `Partitions/free-rider-api/Cache` | No |
 
-The encrypted files are locked with a key kept in the macOS Keychain. Copied to another computer, they do not open.
+The key is kept in the macOS Keychain. Copied to another computer, the encrypted contents cannot be read.
 
-Cookies and the response cache are written by the browser engine inside the app. The cache can hold request addresses and response bodies. A response with `Cache-Control: no-store` [is not stored in it](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control#no-store). If you share the Mac or worry about losing it, turn on [FileVault](https://support.apple.com/guide/mac-help/mh11785/mac), which encrypts the whole disk.
+The value of a cookie is encrypted. Its name, domain and expiry are saved as they are. Cookies that an older version saved without encryption are encrypted when you first open the updated app. If you go back to an older version after that, it cannot read the saved cookies, and you need to log in to your APIs again.
+
+The response cache is not encrypted. It can hold request addresses and response bodies. A response with `Cache-Control: no-store` [is not stored in it](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control#no-store). If you share the Mac or worry about losing it, turn on [FileVault](https://support.apple.com/guide/mac-help/mh11785/mac), which encrypts the whole disk.
 
 ## When the app goes online
 

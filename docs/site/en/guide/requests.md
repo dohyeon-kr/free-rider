@@ -119,7 +119,7 @@ To follow along with a test server, see [Test an SSE Response on Mac](./test-sse
 
 <kbd>Cmd</kbd> + <kbd>S</kbd> saves the open request, and <kbd>Shift</kbd> + <kbd>Cmd</kbd> + <kbd>S</kbd> saves the whole workspace. The workspace is encrypted and stays on this Mac. The file from just before the last save is kept as `workspace.enc.bak`.
 
-Cookies set by APIs are saved encrypted too. Cookies without an expiry are gone when you quit the app. The response cache is not encrypted.
+The values of cookies set by APIs are saved encrypted too. Cookies without an expiry are gone when you quit the app. The response cache is not encrypted.
 
 If there are unsaved changes, Free Rider asks before closing or reloading.
 
