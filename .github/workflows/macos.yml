@@ -264,7 +264,9 @@ jobs:
 
       - name: Unsigned validation build
         if: steps.signing.outputs.mode == 'pr-unsigned' || steps.signing.outputs.mode == 'ci-unsigned'
-        run: npm run dist:mac -- --${{ matrix.arch }} -c.mac.identity=null -c.mac.notarize=false
+        # Turning on cookie encryption changes the app, and Apple silicon only opens
+        # it when it is signed again. Release builds get the Developer ID signature.
+        run: npm run dist:mac -- --${{ matrix.arch }} -c.mac.identity=null -c.mac.notarize=false -c.electronFuses.resetAdHocDarwinSignature=true
 
       - name: Verify packaged application
         timeout-minutes: 2
@@ -305,6 +307,13 @@ jobs:
           fi
 
           shasum -a 256 dist/*.dmg dist/*.zip > "dist/SHA256SUMS-${{ matrix.arch }}.txt"
+
+      - name: Check saved cookies in the packaged application
+        # Cookie encryption is on in the packaged app only. This needs no keychain.
+        timeout-minutes: 3
+        run: |
+          APP_PATH=$(find dist -maxdepth 2 -name '*.app' -type d -print -quit)
+          node scripts/check-saved-cookies.mjs "$APP_PATH/Contents/MacOS/Free Rider"
 
       - name: Upload unsigned main validation artifacts
         if: ${{ github.event_name != 'pull_request' && steps.signing.outputs.mode == 'ci-unsigned' }}

@@ -81,7 +81,7 @@ npm start
 - 탭을 닫을 때 변경이 있으면 저장·버리기·취소를 선택합니다.
 - 탭 우클릭 메뉴에서 현재 탭 닫기, 다른 탭 닫기, 왼쪽 탭 닫기, 오른쪽 탭 닫기, 저장된 탭 닫기, 모든 탭 닫기를 사용할 수 있습니다.
 - 목록의 컬렉션 이름 옆 ⋯에서 **컬렉션 삭제**로 컬렉션 전체를 지울 수 있습니다. 마지막 컬렉션까지 지우면 새로 만들거나 파일을 가져오는 화면이 나옵니다.
-- Cmd+S는 열린 요청을, Shift+Cmd+S는 워크스페이스 전체를 저장합니다. 워크스페이스는 암호화해서 이 Mac에 보관합니다.
+- Cmd+S는 열린 요청을, Shift+Cmd+S는 워크스페이스 전체를 저장합니다. 워크스페이스와 API가 보낸 쿠키는 암호화해서 이 Mac에 보관합니다.
 - 응답을 받지 못하면 응답 자리에 실패한 이유를 표시합니다. 자세한 기록과 스크립트 로그는 **Console** 탭에 남습니다.
 - GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS, QUERY와 사용자 메서드를 입력할 수 있습니다. CONNECT 터널과 TRACE/TRACK은 현재 전송 엔진에서 지원하지 않습니다.
 - **Compare** 탭에서 지난 응답이나 다른 환경의 응답과 비교해 바뀐 곳만 봅니다. 매번 바뀌는 시각과 id는 뺄 수 있습니다.
@@ -217,10 +217,13 @@ npm run preview
 ```sh
 npm test
 npm run test:electron
-npm run dist:mac -- --config.mac.identity=null
+npm run dist:mac -- --config.mac.identity=null --config.electronFuses.resetAdHocDarwinSignature=true
+node scripts/check-saved-cookies.mjs "dist/mac-arm64/Free Rider.app/Contents/MacOS/Free Rider"
 ```
 
-마지막 명령은 명령을 실행한 Mac과 같은 아키텍처의 서명하지 않은 DMG/ZIP을 만듭니다. 배포용은 GitHub Actions가 Apple Silicon(`arm64`)과 Intel(`x64`)용을 각각 빌드합니다.
+세 번째 명령은 명령을 실행한 Mac과 같은 아키텍처의 서명하지 않은 DMG/ZIP을 만듭니다. 배포용은 GitHub Actions가 Apple Silicon(`arm64`)과 Intel(`x64`)용을 각각 빌드합니다.
+
+쿠키 암호화는 패키징한 앱에서만 켜집니다. 마지막 명령은 암호화하지 않은 쿠키가 든 폴더를 새 앱으로 열어, 쿠키가 남는지와 파일에 값이 그대로 보이지 않는지를 확인합니다. Intel Mac에서는 `dist/mac` 폴더를 씁니다. 시험용 폴더와 가짜 키체인을 쓰므로 쓰던 데이터는 건드리지 않습니다.
 
 Electron smoke는 임시 파일·저장소·HTTP 서버로 테스트하며 사용자 워크스페이스를 사용하지 않습니다. 화면 캡처는 `test-results/`에 생성됩니다.
 

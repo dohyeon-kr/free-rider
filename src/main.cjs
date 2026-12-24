@@ -36,6 +36,7 @@ const { hasAuthOwner } = require("./modules/runner/context.cjs");
 const { TokenStore } = require("./modules/auth/token-store.cjs");
 const { createUpdateController } = require("./modules/update/index.cjs");
 const { LanguagePreference } = require("./modules/language.cjs");
+const { sealSavedCookies } = require("./modules/cookies/seal.cjs");
 const { setLanguage, tr } = require("./i18n.mjs");
 // The smoke test must not touch the settings of the person running it.
 const languagePreference = new LanguagePreference(process.argv.includes("--smoke-test")
@@ -641,6 +642,24 @@ function createWindow() {
       if (process.argv.includes("--smoke-test")) app.exit(1);
     });
 }
+// Where the cookies of the APIs are kept.
+async function apiPartition() {
+  if (smokeTest) return "free-rider-api-smoke";
+  const name = "free-rider-api";
+  if (!app.isPackaged) return `persist:${name}`; // Only a packaged app encrypts cookies.
+  // Chromium deletes saved cookies that it cannot decrypt. Without the key, leave
+  // the file alone and keep cookies in memory until the app is closed.
+  if (!safeStorage.isEncryptionAvailable()) {
+    console.error("no encryption key: cookies are not saved this time");
+    return name;
+  }
+  await sealSavedCookies({
+    userData: app.getPath("userData"),
+    partitions: [name],
+    openSession: (folder) => session.fromPath(folder, { cache: false }),
+  });
+  return `persist:${name}`;
+}
 app.whenReady().then(async () => {
   applyLanguage();
   if (process.platform === "darwin") {
@@ -650,7 +669,7 @@ app.whenReady().then(async () => {
   if (smokeTest)
     await require("./smoke.cjs").start();
   session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false));
-  apiSession = session.fromPartition(smokeTest ? "free-rider-api-smoke" : "persist:free-rider-api");
+  apiSession = session.fromPartition(await apiPartition());
   workspace = new WorkspaceStore(
     smokeTest ? require("./smoke.cjs").workspacePath : path.join(app.getPath("userData"), "workspace.enc"),
     safeStorage,
