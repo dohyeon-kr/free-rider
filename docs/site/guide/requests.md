@@ -106,6 +106,7 @@ WebSocket URL에 `http://` 또는 `https://`를 입력하면 `ws://` 또는 `wss
 - WebSocket은 사용자 정의 handshake 헤더를 보낼 수 없습니다. 인증에는 query parameter나 Protocols 탭의 subprotocol을 사용합니다.
 - WebSocket 메시지는 입력한 뒤 **보내기**를 눌러 전송합니다.
 - SSE는 직접 입력한 `Cookie` 헤더와 이전 로그인에서 저장한 쿠키를 함께 보냅니다. 이름이 같으면 직접 입력한 값을 씁니다.
+- SSE는 `Cache-Control: no-cache`를 자동으로 보내지 않습니다. 필요하면 Headers에 직접 넣습니다.
 
 Settings 탭의 **자동 재연결**은 기본으로 켜져 있습니다. SSE는 첫 연결에서 서버가 HTTP 오류(예: 404)로 답하거나 응답이 `text/event-stream`이 아니면 오류를 표시하고 멈춥니다.
 

@@ -106,6 +106,7 @@ If you enter an `http://` or `https://` URL for WebSocket, it is converted to `w
 - WebSocket cannot send custom handshake headers. To authenticate, use query parameters or a subprotocol in the Protocols tab.
 - To send a WebSocket message, type it and press **Send**.
 - SSE sends cookies saved from earlier logins along with a `Cookie` header you typed. If names match, the typed value wins.
+- SSE does not send `Cache-Control: no-cache` on its own. Add it in Headers if you need it.
 
 **Reconnect automatically** in the Settings tab is on by default. SSE stops with an error if the server answers the first connection with an HTTP error (for example, 404) or the response is not `text/event-stream`.
 

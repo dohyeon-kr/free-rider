@@ -8,6 +8,7 @@ const path = require("node:path");
 const { removeResponseCache } = require("../src/modules/response-cache.cjs");
 const { createMockServer } = require("../src/modules/mock/server.cjs");
 const { createRealtimeManager } = require("../src/modules/realtime/index.cjs");
+const { createCookieJar } = require("../src/modules/cli/cookies.cjs");
 const { fetchText } = require("../src/network.cjs");
 const { readSpecSource } = require("../src/modules/sync/source.cjs");
 
@@ -58,6 +59,14 @@ test("the Mock upstream gets every request, with only the headers of the client"
   }
   assert.equal(await get({ "cache-control": "max-age=0" }), 200);
   assert.deepEqual(about(seen.pop()), { "cache-control": "max-age=0" });
+});
+
+test("a Ride in the terminal sends each request, with only the typed headers", async (t) => {
+  const { seen, url } = await upstream(t), jar = createCookieJar();
+  for (let i = 0; i < 3; i++) assert.equal((await jar.send(url, { headers: {} })).status, 200);
+  assert.deepEqual(seen.splice(0).map(about), [{}, {}, {}]);
+  assert.equal((await jar.send(url, { headers: { "If-None-Match": '"v1"' } })).status, 304);
+  assert.deepEqual(about(seen.pop()), { "if-none-match": '"v1"' });
 });
 
 test("a specification is downloaded each time", async (t) => {

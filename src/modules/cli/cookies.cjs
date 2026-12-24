@@ -66,7 +66,9 @@ function createCookieJar({ fetcher = fetch, userAgent = "", now = Date.now } = {
     }
     if (userAgent && !Object.keys(headers).some((name) => name.toLowerCase() === "user-agent")) headers["User-Agent"] = userAgent;
     // A redirect is not followed, but the app keeps the cookies that came with it.
-    const response = await fetcher(address, { ...options, headers, redirect: "manual" });
+    // Node keeps no cache. But with If-None-Match, its default adds Pragma and
+    // Cache-Control headers that nobody typed. "force-cache" does not.
+    const response = await fetcher(address, { ...options, headers, redirect: "manual", cache: "force-cache" });
     keep(address, response.headers.getSetCookie());
     if (options.redirect === "error" && [301, 302, 303, 307, 308].includes(response.status) && response.headers.has("location")) {
       await response.body?.cancel();
