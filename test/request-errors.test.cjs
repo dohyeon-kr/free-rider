@@ -33,6 +33,13 @@ test("messages the app wrote itself pass through unchanged", () => {
   assert.equal(requestError(error, { url: "http://api.test" }), error);
 });
 
+test("a Node error without a name of its own shows its cause", () => {
+  const failed = (cause) => requestError(TypeError("fetch failed", { cause }), { url: "http://api.test/a?key=secret" }).message;
+  assert.match(failed(Error("expect header not supported")), /보내지 못했습니다\. \(expect header not supported\)/);
+  assert.match(failed(Object.assign(new AggregateError([]), { code: "EHOSTUNREACH" })), /보내지 못했습니다\. \(EHOSTUNREACH\)/);
+  assert.match(failed(undefined), /^요청을 보내지 못했습니다\.$/);
+});
+
 test("a header the browser cannot send is explained", () => {
   assert.match(
     requestError(TypeError("Cannot convert argument to a ByteString because the character at index 0 has a value of 54620 which is greater than 255.")).message,
@@ -70,4 +77,15 @@ test("an endless interceptor names the time limit and a cancelled one is a cance
     execute(request, {}, controller.signal, { enabled: true, before: "while(true){}" }),
     { message: cancelled() },
   );
+});
+
+test("the names that Node uses say the same as those of the app", () => {
+  for (const [cause, expected] of [
+    [{ code: "UND_ERR_CONNECT_TIMEOUT" }, /응답이 없습니다.*ERR_CONNECTION_TIMED_OUT/],
+    [{ code: "UND_ERR_SOCKET" }, /연결을 끊었습니다.*ERR_CONNECTION_CLOSED/],
+    [{ code: "DEPTH_ZERO_SELF_SIGNED_CERT" }, /인증서.*ERR_CERT_AUTHORITY_INVALID/],
+    [{ code: "ERR_SSL_WRONG_VERSION_NUMBER" }, /http:\/\/.*ERR_SSL_PROTOCOL_ERROR/],
+    [Error("bad port"), /포트.*ERR_UNSAFE_PORT/],
+  ])
+    assert.match(requestError(TypeError("fetch failed", { cause }), { url: "https://api.test" }).message, expected);
 });

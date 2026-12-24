@@ -37,7 +37,7 @@ kim@example.com,token-1
 lee@example.com,token-2
 ```
 
-요청에는 <code v-pre>{{email}}</code>, <code v-pre>{{token}}</code>처럼 적습니다. 목록의 값은 같은 이름의 다른 변수보다 먼저 씁니다. 목록이 없어도 <code v-pre>{{$index}}</code>는 1부터 매기는 순번입니다. 요청을 하나만 보낼 때 <code v-pre>{{$index}}</code>는 1입니다.
+요청에는 <code v-pre>{{email}}</code>, <code v-pre>{{token}}</code>처럼 적습니다. 목록의 값은 같은 이름의 다른 변수보다 먼저 씁니다. 목록이 없어도 <code v-pre>{{$index}}</code>는 1부터 매기는 순번입니다. 요청을 하나만 보낼 때와 Ride의 모든 단계에서 <code v-pre>{{$index}}</code>는 1입니다.
 
 JSON 목록의 숫자는 적힌 그대로 보냅니다. `9007199254740993`처럼 큰 ID도 바뀌지 않습니다.
 

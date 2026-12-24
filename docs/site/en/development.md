@@ -28,6 +28,14 @@ npm run dist:mac -- --config.mac.identity=null --config.electronFuses.resetAdHoc
 
 The distribution pipeline produces DMG/ZIP artifacts for Apple Silicon (`arm64`) and Intel (`x64`).
 
+## Command for the terminal
+
+```sh
+npm run build:cli
+```
+
+This makes `dist/free-rider-cli.tgz`, which [Terminal and CI](./guide/cli.md) describes. The release workflow adds it to the release, and `.github/workflows/cli.yml` runs the example in `docs/examples/ci` for pull requests.
+
 ## VitePress docs
 
 Documentation source lives in `docs/site/`. VitePress is isolated as a docs-only package so it does not affect application runtime dependencies.

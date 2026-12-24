@@ -139,6 +139,17 @@ API:
 
 **Ride 실행**으로 코스를 실행하고 요청별 결과를 확인합니다. **실패 시 중단**은 기본으로 켜져 있어 첫 실패에서 멈추며, 실행 중에 직접 중지할 수도 있습니다. 상태 코드가 400 미만이고 스크립트 오류가 없으면 PASS입니다. 앞 요청에서 꺼낸 변수는 다음 요청에서 쓸 수 있습니다. 코스에서 step을 빼도 원본 요청은 남습니다. 코스는 저장해야 보관됩니다.
 
+### 터미널과 CI
+
+컬렉션 파일에 저장한 코스를 앱 없이 실행합니다. Node.js 22.12 이상이면 되고, 화면이 없는 Linux에서도 돌아갑니다.
+
+```sh
+FREE_RIDER_VAR_password=… npx --yes https://github.com/dohyeon-kr/free-rider/releases/download/vX.Y.Z/free-rider-cli.tgz \
+  run open-api.collection.json --ride "주문 흐름" --env CI --env-var baseUrl=https://staging.example.com --reporter-junit results.xml
+```
+
+모두 통과하면 종료 코드가 0, 실패하면 1, 잘못 불렀으면 2입니다. 비밀값은 `FREE_RIDER_VAR_<이름>` 환경 변수로 받고 출력과 보고서에서 가립니다. `vX.Y.Z`에 넣을 버전과 GitHub Actions 예시는 [터미널과 CI 문서](https://dohyeon-kr.github.io/free-rider/guide/cli)에 있습니다.
+
 ## Mock Server
 
 선택한 경로에는 Mock 응답을 주고, 나머지 요청은 Upstream으로 전달합니다. `127.0.0.1`에서만 연결을 받으며 기본으로 꺼져 있습니다. 응답은 OpenAPI 스키마나 예시에서 만들거나 직접 작성합니다. 쿼리·헤더·본문 조건별로 다른 응답을 주거나, 지연·HTTP 504·연결 끊기를 흉내 낼 수 있습니다. 자세한 내용은 [Mock Server 문서](https://dohyeon-kr.github.io/free-rider/guide/mock-server)를 참고하세요.
@@ -226,6 +237,8 @@ node scripts/check-saved-cookies.mjs "dist/mac-arm64/Free Rider.app/Contents/Mac
 세 번째 명령은 명령을 실행한 Mac과 같은 아키텍처의 서명하지 않은 DMG/ZIP을 만듭니다. 배포용은 GitHub Actions가 Apple Silicon(`arm64`)과 Intel(`x64`)용을 각각 빌드합니다.
 
 쿠키 암호화는 패키징한 앱에서만 켜집니다. 마지막 명령은 암호화하지 않은 쿠키가 든 폴더를 새 앱으로 열어, 쿠키가 남는지와 파일에 쿠키 값과 응답이 그대로 보이지 않는지를 확인합니다. Intel Mac에서는 `dist/mac` 폴더를 씁니다. 시험용 폴더와 가짜 키체인을 쓰므로 쓰던 데이터는 건드리지 않습니다.
+
+`npm run build:cli`는 터미널용 명령을 `dist/free-rider-cli.tgz`로 묶습니다. 릴리즈 워크플로가 이 파일을 릴리즈에 올립니다.
 
 Electron smoke는 임시 파일·저장소·HTTP 서버로 테스트하며 사용자 워크스페이스를 사용하지 않습니다. 화면 캡처는 `test-results/`에 생성됩니다.
 

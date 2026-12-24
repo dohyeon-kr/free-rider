@@ -83,3 +83,18 @@ test("Course drops steps whose requests no longer exist", async () => {
   assert.deepEqual(executionSteps(col), []);
   assert.equal(activeRide(col).steps.length, 0);
 });
+
+test("a Ride goes on as its Course says and knows a failed step", async () => {
+  const { rideSteps, stepFailed } = await import("../src/modules/runner/ride.mjs");
+  assert.deepEqual([{ status: 200 }, { status: 399 }, { status: 400 }, { status: 0 }, { status: 200, scriptError: "x" }, null].map(stepFailed),
+    [false, false, true, true, true, true]);
+  const ride = async (options, answers = [200, 500, 200]) => {
+    const seen = [];
+    await rideSteps(answers, { send: async (status) => ({ status }), onStep: (_step, { status }, failed) => seen.push([status, failed]), ...options });
+    return seen;
+  };
+  assert.deepEqual(await ride({}), [[200, false], [500, true]]);
+  assert.deepEqual(await ride({ stopOnFailure: false }), [[200, false], [500, true], [200, false]]);
+  let asked = 0;
+  assert.deepEqual(await ride({ stopOnFailure: false, stopped: () => asked++ === 1 }), [[200, false]]);
+});

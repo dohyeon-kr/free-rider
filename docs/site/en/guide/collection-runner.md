@@ -41,6 +41,10 @@ Enable `Stop on failure` to stop at the first failed step. Manual cancellation i
 Ride executes the last saved request, not the draft currently in the editor. Save with <kbd>Cmd</kbd> + <kbd>S</kbd> before running.
 :::
 
+## Ride in the terminal and CI
+
+One command runs the same Course without the app. [Terminal and CI](./cli.md) explains its exit codes and its JSON and JUnit reports, with an example for GitHub Actions.
+
 ## Configure and Ride Courses through MCP
 
 AI tools connected through [MCP](/en/guide/mcp) can build and run Courses too. The `build_ride` prompt turns a flow you describe into an order with its variables connected.

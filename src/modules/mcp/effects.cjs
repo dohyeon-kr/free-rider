@@ -106,10 +106,15 @@ function effectsOf(before, after, created) {
         compare(item, now.get(JSON.stringify([to.id, ...rest])));
       }
     }
-    // A login that was not there before is a new place these requests send to.
+    // A login that was not there before is a new place these requests send to. One in
+    // a new environment is not, where the person's own ones send the same to it already.
     const existed = new Set((old.requests || []).map((item) => item.id));
+    const known = new Set([...was.values()].filter((item) => item.part && !environments.has(item.environmentId))
+      .map((item) => JSON.stringify([item.requestId, item.part, item.origin])));
+    const had = new Set((old.environments || []).map((item) => item.id));
+    const sameLogin = (item) => !had.has(item.environmentId) && item.origin !== UNCLEAR && known.has(JSON.stringify([item.requestId, item.part, item.origin]));
     for (const [id, item] of now)
-      if (item.part && !was.has(id) && existed.has(item.requestId) && !mine.has(item.requestId)) compare({ ...item, origin: "" }, item);
+      if (item.part && !was.has(id) && !sameLogin(item) && existed.has(item.requestId) && !mine.has(item.requestId)) compare({ ...item, origin: "" }, item);
     if (moves.size || values.size || switched || inherited.length)
       effects.push({ collection: next, inherited, moves: [...moves.values()], values: [...values.values()], switched: switched ? { before: from.name, after: to.name } : null });
   }

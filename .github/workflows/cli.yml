@@ -1,0 +1,78 @@
+name: Command line
+
+# Packs the command and runs the GitHub Actions example of the documentation
+# (docs/site/guide/cli.md) with it, against the example server.
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "scripts/build-cli.cjs"
+      - "docs/examples/ci/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/cli.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cli-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ride:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22.12.0", "24"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Pack the command and start the example server
+        run: |
+          npm ci --ignore-scripts --omit=dev
+          npm run build:cli
+          node docs/examples/ci/server.cjs 4600 &
+          python3 -m http.server 4601 --bind 127.0.0.1 --directory dist &
+          for port in 4600 4601; do
+            curl --silent --output /dev/null --retry 20 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$port/"
+          done
+
+      # From here on as in the documentation. The registry cannot be reached, to
+      # show that the file holds everything.
+      - name: Run the Course
+        env:
+          FREE_RIDER_VAR_password: example-password
+          FREE_RIDER_VAR_clientSecret: example-client-secret
+          npm_config_registry: http://127.0.0.1:1
+        run: >
+          npx --yes http://127.0.0.1:4601/free-rider-cli.tgz
+          run docs/examples/ci/open-api.collection.json
+          --ride "Order flow"
+          --env CI
+          --env-var baseUrl=http://127.0.0.1:4600
+          --reporter-json results/ride.json
+          --reporter-junit results/ride.xml
+
+      - name: A failing Course ends with 1, a wrong call with 2
+        env:
+          FREE_RIDER_VAR_password: example-password
+          npm_config_registry: http://127.0.0.1:1
+        run: |
+          ride() { npx --yes http://127.0.0.1:4601/free-rider-cli.tgz run docs/examples/ci --env CI --env-var baseUrl=http://127.0.0.1:4600 "$@"; }
+          code=0; ride --ride "Failing flow" --reporter-junit results/failing.xml || code=$?; test "$code" = 1
+          code=0; ride --ride "No such Course" || code=$?; test "$code" = 2
+          grep -q '<failure message="HTTP 500' results/failing.xml
+          if grep -rE 'example-(password|client-secret|session-token|access-token)' results; then echo "A secret is in a report"; exit 1; fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ride-results-node-${{ matrix.node }}
+          path: results/
+          retention-days: 7

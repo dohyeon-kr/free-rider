@@ -345,9 +345,42 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --clobber
 
+  command-line:
+    # The command for terminals and CI, next to the app on the release page.
+    needs: release
+    if: ${{ needs.release.outputs.released == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Pack and upload the command
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.release.outputs.tag }}
+        shell: bash
+        run: |
+          # A draft from before there was a command can still be resumed.
+          if [[ ! -f scripts/build-cli.cjs ]]; then
+            echo "### $RELEASE_TAG has no command line" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          npm ci --ignore-scripts --omit=dev
+          npm run build:cli
+          node src/cli.cjs --version | grep -Fx "${RELEASE_TAG#v}"
+          (cd dist && sha256sum free-rider-cli.tgz > SHA256SUMS-cli.txt)
+          gh release upload "$RELEASE_TAG" dist/free-rider-cli.tgz dist/SHA256SUMS-cli.txt --repo "$GITHUB_REPOSITORY" --clobber
+
   publish-release:
-    needs: [release, build]
-    if: ${{ needs.release.outputs.released == 'true' && needs.build.result == 'success' }}
+    needs: [release, build, command-line]
+    if: ${{ needs.release.outputs.released == 'true' && needs.build.result == 'success' && needs.command-line.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
