@@ -251,7 +251,10 @@ function createMockServer({onEntry=()=>{},fetchImpl=fetch,beforeForward=null}={}
         await beforeForward?.({collection:current.collection,url:target.href});
         const upstream=await fetchImpl(target,{method,headers,
           body:["GET","HEAD"].includes(method)?undefined:requestBody,
-          signal:AbortSignal.timeout(30000),redirect:"manual"});
+          signal:AbortSignal.timeout(30000),redirect:"manual",
+          // Node keeps no cache here. But for a request with If-None-Match, the default adds
+          // Pragma and Cache-Control headers that the client did not send. This does not.
+          cache:"force-cache"});
         statusCode=upstream.status;
         copyResponseHeaders(upstream.headers,res);
         mediaType=upstream.headers.get("content-type")||"";

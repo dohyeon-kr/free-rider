@@ -20,13 +20,14 @@ Free Rider는 회원 가입이나 로그인 없이 쓰는 맥용 API 클라이�
 | 최근 요청 기록 200개 | `network-history.enc` | 해요 |
 | OAuth 토큰 | `oauth-tokens.enc` | 해요 |
 | API가 보낸 쿠키 | `Partitions/free-rider-api/Cookies` | 쿠키 값만 해요 |
-| 응답 캐시 | `Partitions/free-rider-api/Cache` | 하지 않아요 |
 
 맥의 키체인에 보관한 키로 암호화해요. 파일만 다른 컴퓨터로 옮기면 암호화한 내용을 읽을 수 없어요.
 
 쿠키는 값을 암호화하고, 쿠키 이름과 도메인, 만료 시각은 그대로 저장해요. 예전 버전에서 암호화하지 않고 저장한 쿠키는 업데이트한 앱을 처음 켤 때 암호화해요. 그 뒤에 예전 버전으로 돌아가면 저장된 쿠키가 지워져요. 다시 업데이트해도 돌아오지 않아서 API에 새로 로그인해야 해요.
 
-응답 캐시는 암호화하지 않아요. 캐시에는 요청 주소와 응답 내용이 남을 수 있어요. 서버가 응답에 `Cache-Control: no-store`를 넣으면 [캐시에 저장하지 않아요](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control#no-store). 맥을 여럿이 쓰거나 잃어버릴 때가 걱정된다면 디스크 전체를 암호화하는 [FileVault](https://support.apple.com/guide/mac-help/mh11785/mac)를 켜 두세요.
+응답을 캐시에 저장하지 않아요. 요청은 보낼 때마다 서버로 가요. 예전 버전이 `Partitions/free-rider-api/Cache`에 남긴 응답은 업데이트한 앱을 켤 때 지워요. 받은 응답은 최근 요청 기록에 암호화해서 남아요.
+
+맥을 여럿이 쓰거나 잃어버릴 때가 걱정된다면 디스크 전체를 암호화하는 [FileVault](https://support.apple.com/guide/mac-help/mh11785/mac)를 켜 두세요.
 
 ## 앱이 인터넷에 접속할 때
 

@@ -1,3 +1,4 @@
+// What an app leaves on the disk: cookies only encrypted, and no answers of APIs.
 // Cookie encryption is a switch inside the packaged app, so only a packaged app
 // can show that it works. This logs in with an app that saves readable cookies,
 // opens the same folder with the packaged app, and looks into the files.
@@ -42,13 +43,14 @@ const answers = {
   "/logout": () => Array.from({ length: 10 }, (_, i) => `c${40 + i}=; Max-Age=0; Path=/`),
   "/new": () => [...cookies(0, 5), ...cookies(300, 303)],
 };
-const sent = {};
+const sent = {}, times = {}, ANSWER = "an answer of the API ".repeat(20);
 const server = http.createServer((req, res) => {
   sent[req.url] = req.headers.cookie || "";
+  times[req.url] = (times[req.url] || 0) + 1;
   const list = answers[req.url]?.();
   if (list?.length) res.setHeader("Set-Cookie", list);
   res.setHeader("Cache-Control", "max-age=600");
-  res.end("{}");
+  res.end(JSON.stringify({ ANSWER }));
 });
 await new Promise((done) => server.listen(0, "localhost", done));
 const address = `http://localhost:${server.address().port}`;
@@ -112,6 +114,9 @@ const leaks = () => fs.readdirSync(data, { recursive: true, withFileTypes: true 
   .map((entry) => path.join(entry.parentPath, entry.name))
   .filter((name) => { const bytes = fs.readFileSync(name); return marks.some((mark) => bytes.includes(mark)); })
   .map((name) => path.relative(data, name));
+const cache = path.join(path.dirname(file), "Cache");
+const answersIn = () => fs.readdirSync(data, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
+  .map((entry) => path.join(entry.parentPath, entry.name)).filter((name) => fs.readFileSync(name).includes(ANSWER)).map((name) => path.relative(data, name));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 try {
@@ -122,7 +127,10 @@ try {
   await app.stop();
   if (!older) fs.renameSync(path.join(data, "Partitions", "free-rider-api-dev"), path.dirname(file));
   const before = rows();
+  // The source no longer keeps answers, so put one where older versions did.
+  if (!older) { fs.mkdirSync(path.join(cache, "Cache_Data"), { recursive: true }); fs.writeFileSync(path.join(cache, "Cache_Data", "0_0"), ANSWER); }
   check(before.plain > 100 && before.locked === 0 && leaks().includes(path.relative(data, file)), `an older app leaves ${before.plain} readable cookies`);
+  check(answersIn().length > 0, "and readable answers");
 
   app = await start([packaged], "updated");
   const updated = rows();
@@ -130,13 +138,15 @@ try {
   check(updated.about === before.about, "everything else about them stayed as it was");
   check(leaks().length === 0, `no value is readable in any file ${leaks()}`);
   check(same(await app.jar(), jar), `the app still has all ${jar.length} cookies`);
-  await app.request("/me/again"); // Not /me: that answer may come from the cache.
-  check(same(sent["/me/again"].split("; ").sort(), cookieHeader), "and sends the same ones");
+  for (let i = 0; i < 3; i++) await app.request("/again/me");
+  check(same(sent["/again/me"].split("; ").sort(), cookieHeader), "and sends the same ones");
+  check(times["/again/me"] === 3, `the server got ${times["/again/me"]} of 3 requests whose answer may be kept`);
   await app.request("/new");
   const next = await app.jar();
   check(next.length === jar.length + 3, "an API can set more");
   await app.stop();
   check(rows().plain === 0 && rows().count === next.length && leaks().length === 0, `new cookies are saved encrypted too ${leaks()}`);
+  check(!fs.existsSync(cache) && answersIn().length === 0, `no answer is left in any file ${answersIn()}`);
 
   app = await start([packaged], "again");
   check(same(await app.jar(), next), `all ${next.length} are there after a restart`);

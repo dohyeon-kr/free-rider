@@ -28,6 +28,8 @@ Supported methods include `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTI
 - Credentials in URLs such as `user:password@host` are not allowed. Use Auth or the `Authorization` header.
 - `GET` and `HEAD` requests do not send a Body.
 
+Every request goes to the server each time you send it. An earlier response is never used again, even with `Cache-Control: max-age`. If you add `If-None-Match` yourself, it is sent as typed, and a 304 from the server is shown as 304.
+
 ## Params and Headers
 
 Only enabled entries are sent. A Params entry with an empty string value is not added to the query string.
@@ -119,7 +121,7 @@ To follow along with a test server, see [Test an SSE Response on Mac](./test-sse
 
 <kbd>Cmd</kbd> + <kbd>S</kbd> saves the open request, and <kbd>Shift</kbd> + <kbd>Cmd</kbd> + <kbd>S</kbd> saves the whole workspace. The workspace is encrypted and stays on this Mac. The file from just before the last save is kept as `workspace.enc.bak`.
 
-The values of cookies set by APIs are saved encrypted too. Cookies without an expiry are gone when you quit the app. The response cache is not encrypted.
+The values of cookies set by APIs are saved encrypted too. Cookies without an expiry are gone when you quit the app.
 
 If there are unsaved changes, Free Rider asks before closing or reloading.
 

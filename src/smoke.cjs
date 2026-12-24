@@ -338,6 +338,7 @@ async function run(win) {
   await poll(()=>js(`document.querySelector('[data-view=git]').textContent.includes('최근 컬렉션 커밋')`));
   await screenshot("git");
   await require("./request-screen-smoke.cjs").run({ js, poll, win, baseUrl });
+  await require("./cache-smoke.cjs").run({ js, poll });
   await require("./pause-smoke.cjs").run({ win });
   await require("./daily-smoke.cjs").run({ js, poll, win, baseUrl, screenshot });
   await require("./concurrent-smoke.cjs").run({ js, poll, win, baseUrl, screenshot });
