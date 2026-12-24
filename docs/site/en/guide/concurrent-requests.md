@@ -99,7 +99,7 @@ An HTTP/2 server can limit how many requests it takes at once on one connection.
 
 ## When it is not available {#limits}
 
-- SSE and WebSocket requests
+- SSE and WebSocket requests. Check those one connection at a time with [Test an SSE Response](./test-sse.md) and [Test a WebSocket Connection](./test-websocket.md)
 - Addresses that go through a proxy
 - Servers that need a client certificate
 - The `TE` header (except `trailers`) and the `HTTP2-Settings` header with an HTTP/2 server. HTTP/2 does not allow them, so nothing is sent and you see why

@@ -113,6 +113,8 @@ One event or message can be up to 1MB. The screen keeps the latest 300 events.
 
 Collection Interceptors do not run on SSE or WebSocket connections. These requests cannot be added to a Ride, which takes HTTP requests only.
 
+To follow along with a test server, see [Test an SSE Response on Mac](./test-sse.md) and [Test a WebSocket Connection on Mac](./test-websocket.md).
+
 ## Saving and tabs
 
 <kbd>Cmd</kbd> + <kbd>S</kbd> saves the open request, and <kbd>Shift</kbd> + <kbd>Cmd</kbd> + <kbd>S</kbd> saves the whole workspace. The workspace is encrypted and stays on this Mac. The file from just before the last save is kept as `workspace.enc.bak`.
