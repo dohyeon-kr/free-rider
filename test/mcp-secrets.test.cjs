@@ -30,6 +30,12 @@ test("no tool, resource or error gives away Auth, environment values, cookies or
     await run("send_request", { ...shop, requestId });
     await run("get_last_response", { ...shop, requestId });
   }
+  for (const requestId of ["login", "orders", "fail"]) {
+    const { runId } = JSON.parse(await run("send_concurrent", { ...shop, requestId, concurrency: 3 }));
+    await run("get_concurrent_result", { runId, includeRequests: true });
+    await run("get_concurrent_result", { runId, number: 2, maxBodyChars: 100000 });
+    await run("stop_concurrent", { runId });
+  }
   await run("check_responses", shop);
   await run("get_collection_interceptors", shop);
   await run("list_courses", shop);

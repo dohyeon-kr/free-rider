@@ -17,7 +17,7 @@ async function start() {
   await fs.writeFile(specPath,JSON.stringify({openapi:"3.0.3",info:{title:"File fixture",version:"1"},paths:{"/file-test":{get:{summary:"File endpoint",responses:{"200":{description:"OK"}}}}}}));
   server = http.createServer((req, res) => {
     res.setHeader("Content-Type", "application/json");
-    if (require("./spec-auth-smoke.cjs").serve(req, res) || require("./request-screen-smoke.cjs").serve(req, res) || require("./daily-smoke.cjs").serve(req, res) || require("./window-smoke.cjs").serve(req, res) || require("./dialog-smoke.cjs").serve(req, res)) return;
+    if (require("./spec-auth-smoke.cjs").serve(req, res) || require("./request-screen-smoke.cjs").serve(req, res) || require("./daily-smoke.cjs").serve(req, res) || require("./concurrent-smoke.cjs").serve(req, res) || require("./window-smoke.cjs").serve(req, res) || require("./dialog-smoke.cjs").serve(req, res)) return;
     if (req.url === "/spec") return res.end(JSON.stringify({
       openapi:"3.0.3",info:{title:"Fixture",version:"1"},
       servers:[{url:"/api"}],paths:{"/review-test":{get:{summary:"Review fixture",responses:{"200":{description:"OK"}}}}}
@@ -338,7 +338,9 @@ async function run(win) {
   await poll(()=>js(`document.querySelector('[data-view=git]').textContent.includes('최근 컬렉션 커밋')`));
   await screenshot("git");
   await require("./request-screen-smoke.cjs").run({ js, poll, win, baseUrl });
+  await require("./pause-smoke.cjs").run({ win });
   await require("./daily-smoke.cjs").run({ js, poll, win, baseUrl, screenshot });
+  await require("./concurrent-smoke.cjs").run({ js, poll, win, baseUrl, screenshot });
   await require("./language-smoke.cjs").run({ js, poll, screenshot });
   await require("./oauth-smoke.cjs").run({ js, poll, win, screenshot });
   await require("./git-create-smoke.cjs").run({ js, poll, win, gitPath });

@@ -104,7 +104,8 @@ export function changesEveryTime(name, value) {
   if (ID_NAME.test(name) || (TIME_NAME.test(name) && isTime(value))) return true;
   return typeof value === "string" && value.length < 80 && (exactly(DATE_TIME, value) || exactly(UUID, value));
 }
-const maskText = (line) => line.replace(DATE_TIME, "<time>").replace(UUID, "<id>");
+// Also for grouping the answers of a run (concurrent/store.cjs).
+export const maskText = (line) => line.replace(DATE_TIME, "<time>").replace(UUID, "<id>");
 
 /* ---- JSON ---- */
 
