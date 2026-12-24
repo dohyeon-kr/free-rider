@@ -42,6 +42,16 @@ const PAGES = {
       description: 'Save a flow such as login, then fetch, as a Course. Run its API requests in order, pass values between them and see each result.',
     },
   },
+  'guide/cli': {
+    ko: {
+      title: '터미널과 GitHub Actions에서 API 테스트 실행하기',
+      description: '저장한 API 요청 코스를 앱 없이 npx로 실행하는 방법이에요. 종료 코드와 JSON, JUnit 보고서로 CI에서 결과를 확인해요.',
+    },
+    en: {
+      title: 'Run API Tests in the Terminal and GitHub Actions',
+      description: 'Run saved API requests with npx, without the app. Check the result in CI with exit codes and JSON or JUnit reports.',
+    },
+  },
   'guide/openapi-sync': {
     ko: {
       title: 'OpenAPI 변경 검토하고 골라서 반영하기',

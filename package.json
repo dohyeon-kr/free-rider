@@ -10,6 +10,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test",
+    "build:cli": "node scripts/build-cli.cjs",
     "prepare:icon": "node scripts/prepare-icon.cjs",
     "dist:mac": "npm run prepare:icon && electron-builder --mac --publish never",
     "test:electron": "electron . --smoke-test"

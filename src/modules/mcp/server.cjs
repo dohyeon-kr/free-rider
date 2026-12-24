@@ -10,6 +10,7 @@ const {requireConfig} = require("../mock/server.cjs");
 const { resolveRideUpstream, routeRideThroughMockProxy } = require("../../ui/ride-proxy.mjs");
 const { mockUpstreamSetting } = require("../../ui/mock-upstream.mjs");
 const { mergeAuth } = require("../auth/config.mjs");
+const { stepFailed } = require("../runner/ride.mjs");
 const { refusal } = require("./access.cjs");
 const { annotate, readsOnly } = require("./annotations.cjs");
 const { concurrentToolDefinitions, createConcurrentTools } = require("./concurrent-tools.cjs");
@@ -1312,13 +1313,8 @@ function createMcpServer(options) {
           error = cause?.message || String(cause);
         }
 
-        const stepFailed =
-          !!error ||
-          !result ||
-          !!result.scriptError ||
-          !result.status ||
-          result.status >= 400;
-        if (stepFailed) failed += 1;
+        const failedStep = !!error || stepFailed(result);
+        if (failedStep) failed += 1;
         await refreshMask();
         const seen = result ? sentView(result, request, calls.getStore().mask, limit) : {};
 
@@ -1333,7 +1329,7 @@ function createMcpServer(options) {
           elapsed: result?.elapsed || 0,
           error: redactText(error || result?.error || ""),
           scriptError: seen.scriptError || "",
-          passed: !stepFailed,
+          passed: !failedStep,
           ...(result ? {
             entryId: result.entryId || "",
             savedVariables: result.variables || [],
@@ -1344,7 +1340,7 @@ function createMcpServer(options) {
           } : {}),
         });
 
-        if (stepFailed && course.stopOnFailure !== false) break;
+        if (failedStep && course.stopOnFailure !== false) break;
       }
       }finally{
         if(scenarioLease)await mockReleaseScenario(scenarioLease.token);

@@ -37,7 +37,7 @@ kim@example.com,token-1
 lee@example.com,token-2
 ```
 
-In the request, write <code v-pre>{{email}}</code> and <code v-pre>{{token}}</code>. A value from the list wins over another variable with the same name. Without a list, <code v-pre>{{$index}}</code> still gives the number of the request, starting at 1. When you send a single request, <code v-pre>{{$index}}</code> is 1.
+In the request, write <code v-pre>{{email}}</code> and <code v-pre>{{token}}</code>. A value from the list wins over another variable with the same name. Without a list, <code v-pre>{{$index}}</code> still gives the number of the request, starting at 1. When you send a single request, and in every step of a Ride, <code v-pre>{{$index}}</code> is 1.
 
 Numbers in a JSON list are sent as written. A large ID such as `9007199254740993` does not change.
 

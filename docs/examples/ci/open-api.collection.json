@@ -1,0 +1,228 @@
+{
+  "id": "example-shop",
+  "version": 3,
+  "title": "Example shop",
+  "source": "",
+  "description": "",
+  "authConfig": {
+    "type": "bearer",
+    "token": "{{accessToken}}"
+  },
+  "environments": [
+    {
+      "id": "local",
+      "name": "Local",
+      "values": {
+        "baseUrl": "",
+        "clientSecret": "",
+        "password": ""
+      }
+    },
+    {
+      "id": "ci",
+      "name": "CI",
+      "values": {
+        "baseUrl": "",
+        "clientSecret": "",
+        "password": ""
+      }
+    }
+  ],
+  "requests": [
+    {
+      "id": "login",
+      "name": "Log in",
+      "group": "",
+      "type": "http",
+      "method": "POST",
+      "url": "{{baseUrl}}/login",
+      "query": [],
+      "headers": [],
+      "vars": [],
+      "body": "{\"password\":\"{{password}}\"}",
+      "bodyType": "json",
+      "authConfig": {
+        "type": "none"
+      },
+      "extract": {
+        "accessToken": "accessToken"
+      },
+      "sse": {
+        "autoReconnect": true
+      },
+      "websocket": {
+        "protocols": [],
+        "autoReconnect": true,
+        "messages": []
+      }
+    },
+    {
+      "id": "order",
+      "name": "Place an order",
+      "group": "",
+      "type": "http",
+      "method": "POST",
+      "url": "{{baseUrl}}/orders",
+      "query": [],
+      "headers": [],
+      "vars": [],
+      "body": "{\"item\":\"notebook\",\"count\":2}",
+      "bodyType": "json",
+      "authConfig": {
+        "type": "inherit"
+      },
+      "extract": {},
+      "sse": {
+        "autoReconnect": true
+      },
+      "websocket": {
+        "protocols": [],
+        "autoReconnect": true,
+        "messages": []
+      }
+    },
+    {
+      "id": "orders",
+      "name": "Read the orders",
+      "group": "",
+      "type": "http",
+      "method": "GET",
+      "url": "{{baseUrl}}/orders",
+      "query": [],
+      "headers": [],
+      "vars": [],
+      "body": "",
+      "bodyType": "none",
+      "authConfig": {
+        "type": "inherit"
+      },
+      "extract": {},
+      "sse": {
+        "autoReconnect": true
+      },
+      "websocket": {
+        "protocols": [],
+        "autoReconnect": true,
+        "messages": []
+      }
+    },
+    {
+      "id": "report",
+      "name": "Read the report",
+      "group": "",
+      "type": "http",
+      "method": "GET",
+      "url": "{{baseUrl}}/report",
+      "query": [],
+      "headers": [],
+      "vars": [],
+      "body": "",
+      "bodyType": "none",
+      "authConfig": {
+        "type": "oauth2",
+        "grantType": "client_credentials",
+        "tokenUrl": "{{baseUrl}}/oauth/token",
+        "clientId": "ci",
+        "password": "{{clientSecret}}",
+        "scope": "",
+        "audience": "",
+        "clientAuth": "header"
+      },
+      "extract": {},
+      "sse": {
+        "autoReconnect": true
+      },
+      "websocket": {
+        "protocols": [],
+        "autoReconnect": true,
+        "messages": []
+      }
+    },
+    {
+      "id": "unstable",
+      "name": "Unstable request",
+      "group": "",
+      "type": "http",
+      "method": "GET",
+      "url": "{{baseUrl}}/unstable",
+      "query": [],
+      "headers": [],
+      "vars": [],
+      "body": "",
+      "bodyType": "none",
+      "authConfig": {
+        "type": "inherit"
+      },
+      "extract": {},
+      "sse": {
+        "autoReconnect": true
+      },
+      "websocket": {
+        "protocols": [],
+        "autoReconnect": true,
+        "messages": []
+      }
+    }
+  ],
+  "rides": [
+    {
+      "id": "order-flow",
+      "name": "Order flow",
+      "steps": [
+        {
+          "id": "order-flow-1",
+          "requestId": "login"
+        },
+        {
+          "id": "order-flow-2",
+          "requestId": "order"
+        },
+        {
+          "id": "order-flow-3",
+          "requestId": "orders"
+        },
+        {
+          "id": "order-flow-4",
+          "requestId": "report"
+        }
+      ],
+      "stopOnFailure": true,
+      "mockScenarioId": "",
+      "useMockProxy": false
+    },
+    {
+      "id": "failing-flow",
+      "name": "Failing flow",
+      "steps": [
+        {
+          "id": "failing-flow-1",
+          "requestId": "login"
+        },
+        {
+          "id": "failing-flow-2",
+          "requestId": "unstable"
+        },
+        {
+          "id": "failing-flow-3",
+          "requestId": "orders"
+        }
+      ],
+      "stopOnFailure": true,
+      "mockScenarioId": "",
+      "useMockProxy": false
+    }
+  ],
+  "activeRideId": "order-flow",
+  "folders": [],
+  "mock": {
+    "rules": [],
+    "scenarios": []
+  },
+  "vars": [],
+  "headers": [],
+  "interceptors": {
+    "enabled": false,
+    "before": "",
+    "after": ""
+  }
+}

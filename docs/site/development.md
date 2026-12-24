@@ -26,6 +26,14 @@ npm run dist:mac -- --config.mac.identity=null
 
 배포 파이프라인은 Apple Silicon(`arm64`)과 Intel(`x64`)용 DMG/ZIP을 생성합니다.
 
+## 터미널용 명령
+
+```sh
+npm run build:cli
+```
+
+[터미널과 CI](./guide/cli.md)에서 쓰는 `dist/free-rider-cli.tgz`를 만듭니다. 릴리즈 워크플로가 이 파일을 릴리즈에 올리고, `.github/workflows/cli.yml`이 Pull Request에서 `docs/examples/ci`의 예시를 실행합니다.
+
 ## VitePress 문서
 
 문서 소스는 `docs/site/`에 있습니다. VitePress는 문서 전용 package로 분리되어 애플리케이션 런타임 dependency에 영향을 주지 않습니다.
