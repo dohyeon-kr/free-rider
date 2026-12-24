@@ -6,6 +6,8 @@
 //
 // Without an older app it uses the Electron in node_modules with this source:
 // that one has no encryption, like every version before it was turned on.
+// The app from source keeps its cookies under another name, so they are moved first.
+// At the end it opens the folder too, which must not touch the encrypted cookies.
 // It uses a folder of its own and, on a Mac, never the real keychain.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -19,7 +21,7 @@ import { DatabaseSync } from "node:sqlite";
 const [packaged, older] = process.argv.slice(2);
 if (!packaged) throw Error("usage: check-saved-cookies.mjs <packaged app> [older app]");
 const root = path.join(import.meta.dirname, "..");
-const readable = older ? [older] : [createRequire(import.meta.url)("electron"), root];
+const source = [createRequire(import.meta.url)("electron"), root], readable = older ? [older] : source;
 const data = fs.mkdtempSync(path.join(os.tmpdir(), "free-rider-cookies-"));
 const file = path.join(data, "Partitions", "free-rider-api", "Cookies");
 const flags = [...(process.platform === "darwin" ? ["--use-mock-keychain"] : []), ...(process.env.APP_FLAGS?.split(" ") || [])];
@@ -118,6 +120,7 @@ try {
   await app.request("/me");
   const jar = await app.jar(), cookieHeader = sent["/me"].split("; ").filter((c) => !c.startsWith("session=")).sort();
   await app.stop();
+  if (!older) fs.renameSync(path.join(data, "Partitions", "free-rider-api-dev"), path.dirname(file));
   const before = rows();
   check(before.plain > 100 && before.locked === 0 && leaks().includes(path.relative(data, file)), `an older app leaves ${before.plain} readable cookies`);
 
@@ -138,6 +141,14 @@ try {
   app = await start([packaged], "again");
   check(same(await app.jar(), next), `all ${next.length} are there after a restart`);
   check(!/encrypt/i.test(app.log()), "no complaint about encryption");
+  await app.stop();
+
+  app = await start(source, "source");
+  check((await app.jar()).length === 0, "an app started from source does not use them");
+  await app.request("/new");
+  await app.stop();
+  app = await start([packaged], "after source");
+  check(same(await app.jar(), next), `and all ${next.length} are still there afterwards`);
   await app.stop();
   check(!fs.readdirSync(data).some((name) => name.startsWith("cookies-to-encrypt")), "the working copy is gone");
 } finally {

@@ -7,6 +7,8 @@ npm ci
 npm start
 ```
 
+The app started from source uses the same data folder as the installed app, and keeps only its cookies apart. A branch from before that change deletes the saved cookies of the installed app. Start such a branch with another folder, for example `npm start -- --user-data-dir=/tmp/free-rider-dev`.
+
 ## Tests
 
 ```sh
@@ -21,7 +23,7 @@ Electron smoke tests use temporary files, a temporary repository, and a temporar
 To check a local build without signing:
 
 ```sh
-npm run dist:mac -- --config.mac.identity=null
+npm run dist:mac -- --config.mac.identity=null --config.electronFuses.resetAdHocDarwinSignature=true
 ```
 
 The distribution pipeline produces DMG/ZIP artifacts for Apple Silicon (`arm64`) and Intel (`x64`).

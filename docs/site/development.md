@@ -7,6 +7,8 @@ npm ci
 npm start
 ```
 
+소스로 켠 앱은 설치한 앱과 같은 데이터 폴더를 쓰고, 쿠키만 따로 저장합니다. 쿠키를 따로 저장하기 전의 브랜치를 그대로 켜면 설치한 앱에 저장된 쿠키가 지워집니다. 그런 브랜치는 `npm start -- --user-data-dir=/tmp/free-rider-dev`처럼 다른 폴더로 켜세요.
+
 ## 테스트
 
 ```sh
@@ -21,7 +23,7 @@ Electron smoke test는 임시 파일, 임시 저장소, 임시 HTTP 서버를 �
 서명 없이 로컬 빌드를 확인할 때:
 
 ```sh
-npm run dist:mac -- --config.mac.identity=null
+npm run dist:mac -- --config.mac.identity=null --config.electronFuses.resetAdHocDarwinSignature=true
 ```
 
 배포 파이프라인은 Apple Silicon(`arm64`)과 Intel(`x64`)용 DMG/ZIP을 생성합니다.

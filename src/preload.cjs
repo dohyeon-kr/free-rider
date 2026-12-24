@@ -32,6 +32,7 @@ for (const name of [
   "network-clear",
   "cookie-jar",
   "cookie-clear",
+  "cookies-kept",
   "cancel",
   "clear-tokens",
   "request-file-select",

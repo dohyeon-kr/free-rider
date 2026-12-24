@@ -195,7 +195,7 @@ export function createDemoClient({ delay = 420, onEvent = () => {}, copy, view =
   };
   for (const name of [
     'import-spec', 'sync-spec', 'sync-spec-file', 'merge-spec', 'network-replay',
-    'network-history', 'network-clear', 'cookie-jar', 'cookie-clear',
+    'network-history', 'network-clear', 'cookie-jar', 'cookie-clear', 'cookies-kept',
     'request-file-select', 'request-file-status', 'request-file-release',
     'import-env', 'env-connect', 'env-read', 'env-write', 'env-parse',
     'open-collection', 'save-collection', 'git-open', 'git-status', 'git-save',

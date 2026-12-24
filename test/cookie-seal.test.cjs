@@ -4,7 +4,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
-const { sealCookies, sealSavedCookies } = require("../src/modules/cookies/seal.cjs");
+const { sealCookies } = require("../src/modules/cookies/seal.cjs");
+const { deleteSavedCookies, openCookies } = require("../src/modules/cookies/index.cjs");
 const { build } = require("../package.json");
 
 const KEYS = "host_key, top_frame_site_key, has_cross_site_ancestor, name, path, source_scheme, source_port";
@@ -100,13 +101,10 @@ test("a cookie that changed meanwhile keeps its new value", async (t) => {
   assert.deepEqual(read(file), [["a", "new", ""], ["b", "", "locked:secret-b"]]);
 });
 
-test("a copy left by a start that was cut off is removed", async (t) => {
+test("no cookie file is made when there is none", async (t) => {
   const { file, work } = setup(t);
-  fs.mkdirSync(work);
-  fs.writeFileSync(path.join(work, "Cookies"), "secret");
   assert.deepEqual(await sealCookies({ file, work, openSession: chromium }), { sealed: 0, left: 0 });
-  assert.equal(fs.existsSync(work), false);
-  assert.equal(fs.existsSync(file), false, "and no cookie file is made");
+  assert.equal(fs.existsSync(file), false);
 });
 
 test("an older file is left to Chromium", async (t) => {
@@ -115,14 +113,79 @@ test("an older file is left to Chromium", async (t) => {
   assert.deepEqual(read(file), [["a", "secret-a", ""]]);
 });
 
+// An app with a data folder: encrypted cookies of an API, and the copy of a start that was cut off.
+function appFolder(t, { isPackaged = true, ...codec } = {}) {
+  const { folder } = setup(t), api = path.join(folder, "Partitions", "free-rider-api", "Cookies"), copy = path.join(folder, "cookies-to-encrypt-1");
+  cookieFile(api, [["a", "", "locked:a"], ["b", "secret-b"]]);
+  cookieFile(path.join(copy, "Cookies"), [["b", "secret-b"]], 23);
+  const reports = [], opened = [];
+  return { folder, api, copy, reports, opened, start: () => openCookies({
+    app: { isPackaged, getPath: () => folder },
+    session: { fromPath: (name) => (opened.push(name), chromium(name)) },
+    safeStorage: { isEncryptionAvailable: () => true, encryptString: (text) => `key:${text}`, decryptStringAsync: async (text) => ({ result: text.slice(4) }), ...codec },
+    wait: 50,
+    report: (...args) => reports.push(args.join(" ")),
+  }) };
+}
+
+test("with the key, saved cookies are encrypted and kept", async (t) => {
+  const { api, copy, reports, start } = appFolder(t);
+  assert.deepEqual(await start(), { partition: "persist:free-rider-api", kept: true });
+  assert.deepEqual(read(api), [["a", "", "locked:a"], ["b", "", "locked:secret-b"]]);
+  assert.equal(fs.existsSync(copy), false);
+  assert.deepEqual(reports, []);
+});
+
+test("an app started from source never opens the cookies of the installed one", async (t) => {
+  const { api, opened, start } = appFolder(t, { isPackaged: false, isEncryptionAvailable: () => assert.fail("it needs no key") });
+  const before = fs.readFileSync(api);
+  assert.deepEqual(await start(), { partition: "persist:free-rider-api-dev", kept: true });
+  assert.deepEqual(fs.readFileSync(api), before);
+  assert.deepEqual(opened, []);
+});
+
+test("without the key for cookies, their file is not opened and only the readable copy goes away", async (t) => {
+  const failures = {
+    "no key at all": { isEncryptionAvailable: () => false },
+    "only the second read fails": { decryptStringAsync: async () => { throw Error("temporarily unavailable"); } },
+    "the second read never ends": { decryptStringAsync: () => new Promise(() => {}) },
+    "the second read gives another key": { decryptStringAsync: async () => ({ result: "?" }) },
+  };
+  for (const [what, codec] of Object.entries(failures)) {
+    const { api, copy, opened, reports, start } = appFolder(t, codec), before = read(api);
+    assert.deepEqual(await start(), { partition: "free-rider-api", kept: false }, what);
+    assert.deepEqual(read(api), before, what);
+    assert.deepEqual(opened, [], what);
+    assert.equal(fs.existsSync(copy), false, what);
+    assert.equal(reports.length, 1, what);
+  }
+});
+
+test("the readable copy stays while the real file is missing or broken", async (t) => {
+  for (const codec of [{}, { isEncryptionAvailable: () => false }])
+    for (const spoil of [(file) => fs.rmSync(file), (file) => fs.writeFileSync(file, "not a database")]) {
+      const { api, copy, start } = appFolder(t, codec);
+      spoil(api);
+      await start();
+      assert.deepEqual(read(path.join(copy, "Cookies")), [["b", "secret-b", ""]]);
+    }
+});
+
+test("deleting all cookies without the key empties the disk too", async (t) => {
+  const { folder, api, copy, start } = appFolder(t, { isEncryptionAvailable: () => false });
+  await start();
+  fs.mkdirSync(copy, { recursive: true });
+  await deleteSavedCookies(folder);
+  for (const name of [api, copy]) assert.equal(fs.existsSync(name), false);
+  await deleteSavedCookies(folder); // Nothing there is fine.
+});
+
 test("one broken cookie file does not hold back the others or the app", async (t) => {
-  const { folder, file } = setup(t);
-  const api = path.join(folder, "Partitions", "api", "Cookies"), reports = [];
-  fs.writeFileSync(file, "not a database");
-  cookieFile(api, [["a", "secret-a"]]);
-  await sealSavedCookies({ userData: folder, partitions: ["api"], openSession: chromium, report: (...args) => reports.push(args.join(" ")) });
-  assert.deepEqual(read(api), [["a", "", "locked:secret-a"]]);
-  assert.equal(fs.readFileSync(file, "utf8"), "not a database");
+  const { folder, api, reports, start } = appFolder(t);
+  fs.writeFileSync(path.join(folder, "Cookies"), "not a database");
+  assert.equal((await start()).kept, true);
+  assert.deepEqual(read(api), [["a", "", "locked:a"], ["b", "", "locked:secret-b"]]);
+  assert.equal(fs.readFileSync(path.join(folder, "Cookies"), "utf8"), "not a database");
   assert.equal(reports.length, 1);
   assert.ok(!reports[0].includes("secret"));
 });

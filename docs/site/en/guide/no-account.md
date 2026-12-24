@@ -24,7 +24,7 @@ Your data is saved on this Mac in `~/Library/Application Support/open-api-client
 
 The key is kept in the macOS Keychain. Copied to another computer, the encrypted contents cannot be read.
 
-The value of a cookie is encrypted. Its name, domain and expiry are saved as they are. Cookies that an older version saved without encryption are encrypted when you first open the updated app. If you go back to an older version after that, it cannot read the saved cookies, and you need to log in to your APIs again.
+The value of a cookie is encrypted. Its name, domain and expiry are saved as they are. Cookies that an older version saved without encryption are encrypted when you first open the updated app. If you go back to an older version after that, the saved cookies are deleted. Updating again does not bring them back, so you need to log in to your APIs again.
 
 The response cache is not encrypted. It can hold request addresses and response bodies. A response with `Cache-Control: no-store` [is not stored in it](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control#no-store). If you share the Mac or worry about losing it, turn on [FileVault](https://support.apple.com/guide/mac-help/mh11785/mac), which encrypts the whole disk.
 

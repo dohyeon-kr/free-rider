@@ -696,6 +696,8 @@ export const ENGLISH = {
   "모두 삭제": "Delete all",
   "쿠키 모두 삭제": "Delete all cookies",
   "저장된 쿠키 {0}개를 삭제할까요? 쿠키로 유지되던 로그인이 모두 풀립니다.": "Delete {0} saved {0|cookie|cookies}? All logins kept by cookies will be signed out.",
+  "전에 저장한 쿠키까지 모두 삭제할까요? 쿠키로 유지되던 로그인이 모두 풀립니다.": "Delete all cookies, including the ones saved before? All logins kept by cookies will be signed out.",
+  "키체인에서 암호화 키를 읽지 못했어요. 그래서 이번에는 쿠키를 저장하지 않고, 전에 저장한 쿠키도 쓰지 않아요. 앱을 다시 켜면 키를 다시 읽어요.": "The encryption key could not be read from the Keychain, so cookies are not saved this time and the ones saved before are not used. The app reads the key again when you reopen it.",
   "Cookie Jar를 비웠습니다.": "Cookie Jar cleared.",
   "URL, 이름, 상태 검색": "Search URL, name, status",
   "모든 메서드": "All methods",

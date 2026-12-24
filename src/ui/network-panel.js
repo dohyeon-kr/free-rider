@@ -569,16 +569,18 @@ function renderJar() {
         h("div", {}, h("strong", { text: "Cookie Jar" }), h("span", { text: `${network.jar.length} cookies` })),
         h("div", { class: "network-inline-actions" },
           button(tr("모두 삭제"), () => modal(tr("쿠키 모두 삭제"),
-            h("p", { text: tr`저장된 쿠키 ${network.jar.length}개를 삭제할까요? 쿠키로 유지되던 로그인이 모두 풀립니다.` }),
+            h("p", { text: network.jarKept ? tr`저장된 쿠키 ${network.jar.length}개를 삭제할까요? 쿠키로 유지되던 로그인이 모두 풀립니다.`
+              : tr("전에 저장한 쿠키까지 모두 삭제할까요? 쿠키로 유지되던 로그인이 모두 풀립니다.") }),
             async () => {
               await api["cookie-clear"]();
               network.jar = [];
               network.message = tr("Cookie Jar를 비웠습니다.");
               renderPanel();
-            }, tr("모두 삭제")), { disabled: !network.jar.length }),
+            }, tr("모두 삭제")), { disabled: network.jarKept && !network.jar.length }),
           button(tr("닫기"), () => { network.jar = null; renderPanel(); }),
         ),
       ),
+      network.jarKept ? null : h("p", { class: "network-jar-note", text: tr("키체인에서 암호화 키를 읽지 못했어요. 그래서 이번에는 쿠키를 저장하지 않고, 전에 저장한 쿠키도 쓰지 않아요. 앱을 다시 켜면 키를 다시 읽어요.") }),
       cookieTable(network.jar),
     ),
   );
@@ -631,6 +633,7 @@ function renderPanel() {
       button(tr("Mock Proxy 연결"), connectProxy, { title: tr("로컬 Mock Proxy 연결 및 Upstream 설정") }),
       button("Cookie Jar", async () => {
         try {
+          network.jarKept = await api["cookies-kept"]();
           network.jar = await api["cookie-jar"]();
         } catch (error) {
           network.message = error.message;

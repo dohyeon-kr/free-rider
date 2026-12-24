@@ -91,6 +91,7 @@ body.network-cookie-resizing, body.network-cookie-resizing * { cursor: col-resiz
 .network-jar-head { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; background: var(--pane); }
 .network-jar-head > div:first-child { display: flex; align-items: baseline; gap: 8px; }
 .network-jar-head span { color: var(--mute); font-size: var(--small); }
+.network-jar-note { margin: 0 0 10px; color: var(--mute); font-size: var(--small); }
 .network-jar .network-cookie-table th { top: 0; }
 
 @media (max-width: 1100px) {

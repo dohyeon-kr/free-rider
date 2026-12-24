@@ -26,22 +26,32 @@ const count = (db) => db.prepare(`SELECT count(*) AS n FROM main.cookies WHERE $
 
 async function within(ms, promise) {
   let timer;
-  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(Error("Encrypting saved cookies took too long.")), ms); });
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(Error("It took too long.")), ms); });
   try { return await Promise.race([promise, late]); } finally { clearTimeout(timer); }
+}
+
+function open(name) {
+  const { DatabaseSync } = require("node:sqlite");
+  const db = new DatabaseSync(name, { timeout: 2000 });
+  db.exec("PRAGMA secure_delete = ON");
+  return db;
+}
+
+// A start that was cut off leaves its readable copy behind. The real file still
+// has every cookie then; if it cannot be read, keep the copy.
+async function removeCopy({ file, work }) {
+  if (!(await exists(work)) || !(await exists(file))) return;
+  const db = open(file);
+  try { count(db); } finally { db.close(); }
+  await fs.rm(work, { recursive: true, force: true });
 }
 
 // file: the cookie file. work: a folder of its own for the copy.
 // openSession(folder): an Electron session that keeps its data in that folder.
 // Returns how many cookies were encrypted and how many are still readable.
 async function sealCookies({ file, work, openSession, wait = WAIT_MS }) {
-  await fs.rm(work, { recursive: true, force: true }); // From a start that was cut off.
+  await removeCopy({ file, work });
   if (!(await exists(file))) return { sealed: 0, left: 0 };
-  const { DatabaseSync } = require("node:sqlite");
-  const open = (name) => {
-    const db = new DatabaseSync(name, { timeout: 2000 });
-    db.exec("PRAGMA secure_delete = ON");
-    return db;
-  };
   const db = open(file);
   try {
     const version = Number(db.prepare("SELECT value FROM meta WHERE key = 'version'").get()?.value);
@@ -82,20 +92,4 @@ async function sealCookies({ file, work, openSession, wait = WAIT_MS }) {
   }
 }
 
-// Every cookie file of the app. One that fails must not hold back the app.
-async function sealSavedCookies({ userData, partitions, openSession, report = console.error }) {
-  const folders = ["", ...partitions.map((name) => path.join("Partitions", name))];
-  for (const [index, folder] of folders.entries())
-    try {
-      const { left } = await sealCookies({
-        file: path.join(userData, folder, "Cookies"),
-        work: path.join(userData, `cookies-to-encrypt-${index}`),
-        openSession,
-      });
-      if (left) report(`${left} saved cookies are not encrypted yet`);
-    } catch (error) {
-      report("encrypting saved cookies failed", error);
-    }
-}
-
-module.exports = { sealCookies, sealSavedCookies };
+module.exports = { removeCopy, sealCookies, within };
