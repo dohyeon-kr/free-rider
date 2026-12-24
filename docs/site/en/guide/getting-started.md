@@ -86,3 +86,4 @@ See [Development and Docs Build](/en/development) for tests and macOS builds.
 - [Requests and Saving](/en/guide/requests) — request editing, multipart, Auth, tabs, and responses
 - [Environments and Vars](/en/guide/variables-and-scripts) — variable precedence and collection Interceptors
 - [OpenAPI Sync](/en/guide/openapi-sync) — review and selectively apply specification changes
+- [An API Client Without an Account](/en/guide/no-account) — where data is saved and what the app connects to

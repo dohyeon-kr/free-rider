@@ -99,7 +99,7 @@ HTTP/2 서버는 연결 하나에서 동시에 받을 요청 수를 정해 둘 �
 
 ## 쓸 수 없는 경우 {#limits}
 
-- SSE와 WebSocket 요청
+- SSE와 WebSocket 요청. 이 연결은 [SSE 테스트](./test-sse.md)와 [WebSocket 테스트](./test-websocket.md)를 따라 하나씩 확인합니다
 - 프록시를 거쳐야 하는 주소
 - 클라이언트 인증서가 필요한 서버
 - HTTP/2 서버에 보내는 `TE`(`trailers`는 제외), `HTTP2-Settings` 헤더. HTTP/2에서 쓸 수 없는 헤더라서 보내지 않고 알려 줍니다

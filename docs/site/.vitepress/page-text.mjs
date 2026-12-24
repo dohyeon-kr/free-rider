@@ -92,6 +92,36 @@ const PAGES = {
       description: 'Connect Claude Code, Codex or Cursor to Free Rider over MCP to create and send API requests. Secrets are hidden, and deletes and commits ask first.',
     },
   },
+  'guide/test-sse': {
+    ko: {
+      title: '맥에서 SSE 응답 테스트하기',
+      description: '테스트 서버를 띄우고 SSE 이벤트를 맥 앱과 curl로 받아 보는 방법이에요. 끊긴 뒤 이어 받는지 확인하고, 이벤트가 안 오거나 몰려 올 때 볼 곳도 정리했어요.',
+    },
+    en: {
+      title: 'Test an SSE Response on Mac',
+      description: 'Start a test server and receive Server-Sent Events in a Mac app and with curl. Check that the stream resumes, and fix events that never arrive or arrive late.',
+    },
+  },
+  'guide/test-websocket': {
+    ko: {
+      title: '맥에서 WebSocket 연결 테스트하기',
+      description: '테스트 서버에 WebSocket으로 연결해 메시지를 주고받고, 끊긴 이유와 종료 코드를 확인하는 방법이에요. 맥 앱, wscat, curl로 따라 해요.',
+    },
+    en: {
+      title: 'Test a WebSocket Connection on Mac',
+      description: 'Connect to a test WebSocket server, exchange messages and see why a connection closed. Follow along in a Mac app, or with wscat and curl.',
+    },
+  },
+  'guide/no-account': {
+    ko: {
+      title: '로그인 없이 쓰는 맥용 API 클라이언트',
+      description: '계정 없는 API 클라이언트는 데이터를 어디에 저장하고 언제 인터넷에 접속할까요? Free Rider의 저장 파일과 접속하는 곳, 계정이 없어서 안 되는 일을 정리했어요.',
+    },
+    en: {
+      title: 'An API Client for Mac Without an Account',
+      description: 'Where an API client without an account keeps your data and when it goes online: the files Free Rider saves, the places it connects to and what you give up.',
+    },
+  },
   'reference/script-api': {
     ko: {
       title: '스크립트 API: req, res, ctx',
